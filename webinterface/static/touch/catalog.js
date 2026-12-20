@@ -135,10 +135,10 @@
           window.sessionStorage.setItem(storeKey, JSON.stringify(data));
         } catch (e) { /* private mode */ }
       },
-      rememberScroll: function () {
-        // Called on every scroll event: touches no reactive data.
+      rememberScroll: function (list) {
+        // Called on every scroll event with the list element ($event.currentTarget):
+        // touches no reactive data and does not resolve $refs (which walks the DOM in Alpine 2).
         var self = this;
-        var list = this.$refs.list;
         clearTimeout(scrollTimer);
         scrollTimer = setTimeout(function () {
           if (!list) return;
