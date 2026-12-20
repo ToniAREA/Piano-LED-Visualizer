@@ -1,0 +1,44 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Administración · Sistema{% endblock %}
+{% block body %}
+<main class="screen" x-data="adminSystem()" x-init="init()">
+  <header class="topbar">
+    <a class="btn btn-round btn-ghost" href="/touch/admin" aria-label="Volver">{{ icons.back() }}</a>
+    <div class="grow"><h1 class="hello">Sistema</h1></div>
+    <span class="admin-badge">{{ icons.lock() }} Modo adulto</span>
+  </header>
+
+  <section class="system-list" x-show="ready" style="display:none">
+    <button type="button" class="system-action" :disabled="!!waiting" @click="run('restart_visualizer')">
+      <span class="system-icon">{{ icons.restart() }}</span>
+      <span class="system-text">
+        <span class="system-label">Reiniciar el programa</span>
+        <span class="system-hint">Si las luces o la pantalla dejan de responder. Tarda menos de un minuto.</span>
+      </span>
+    </button>
+    <button type="button" class="system-action" :disabled="!!waiting" @click="run('restart_rpi')">
+      <span class="system-icon">{{ icons.restart() }}</span>
+      <span class="system-text">
+        <span class="system-label">Reiniciar la Pi</span>
+        <span class="system-hint">Si reiniciar el programa no lo arregla. Tarda un par de minutos.</span>
+      </span>
+    </button>
+    <button type="button" class="system-action is-danger" :disabled="!!waiting" @click="run('turnoff_rpi')">
+      <span class="system-icon">{{ icons.power() }}</span>
+      <span class="system-text">
+        <span class="system-label">Apagar la Pi</span>
+        <span class="system-hint">Antes de desenchufar el piano de la corriente.</span>
+      </span>
+    </button>
+  </section>
+
+  <div class="system-wait" x-show="waiting" style="display:none" role="status" aria-live="polite">
+    <span class="system-wait-icon" :class="{ spin: waiting !== 'turnoff_rpi' }">
+      <span x-show="waiting !== 'turnoff_rpi'">{{ icons.restart() }}</span>
+      <span x-show="waiting === 'turnoff_rpi'">{{ icons.power() }}</span>
+    </span>
+    <p class="system-wait-text" x-text="waitText()"></p>
+  </div>
+</main>
+{% endblock %}

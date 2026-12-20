@@ -1,0 +1,39 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Administración{% endblock %}
+{% macro tile(href, label, hint, icon, tone, ready=True) %}
+  {% if ready %}
+  <a class="hub-tile tone-{{ tone }}" href="{{ href }}">
+  {% else %}
+  <span class="hub-tile tone-{{ tone }} is-soon" aria-disabled="true">
+  {% endif %}
+    <span class="hub-icon">{{ icon }}</span>
+    <span class="hub-text">
+      <span class="hub-label">{{ label }}</span>
+      <span class="hub-hint">{% if ready %}{{ hint }}{% else %}Muy pronto{% endif %}</span>
+    </span>
+  {% if ready %}</a>{% else %}</span>{% endif %}
+{% endmacro %}
+{% block body %}
+<main class="screen admin-hub" x-data="adminHub()" x-init="init()">
+  <header class="topbar">
+    <button type="button" class="btn btn-round btn-ghost" @click="logout()" aria-label="Salir de administración">{{ icons.back() }}</button>
+    <div class="grow"><h1 class="hello">Administración</h1></div>
+    <span class="admin-badge">{{ icons.lock() }} Modo adulto</span>
+  </header>
+
+  <nav class="hub-grid" x-show="ready" style="display:none">
+    {{ tile("/touch/admin/usuarios", "Usuarios", "Crear, renombrar, borrar", icons.users(), "a") }}
+    {{ tile("/touch/admin/colores", "Colores de manos", "Un color por mano", icons.palette(), "b") }}
+    {{ tile("/touch/admin/luces", "Luces", "Encender y elegir color", icons.bulb(), "a", ready.luces) }}
+    {{ tile("/touch/admin/canciones", "Canciones", "Subir y ordenar", icons.music(), "b", ready.canciones) }}
+    {{ tile("/touch/admin/sistema", "Sistema", "Reiniciar o apagar", icons.power(), "a") }}
+    {{ tile("/", "Web completa", "Todos los ajustes", icons.globe(), "b") }}
+  </nav>
+
+  <footer class="admin-foot" x-show="ready" style="display:none">
+    <button type="button" class="btn" @click="changePin()">{{ icons.key() }} Cambiar PIN</button>
+    <button type="button" class="btn btn-ghost" @click="logout()">{{ icons.logout() }} Salir de administración</button>
+  </footer>
+</main>
+{% endblock %}

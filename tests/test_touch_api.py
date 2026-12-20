@@ -16,8 +16,9 @@ def _admin(client, pin="1234"):
 
 def test_first_pin_then_create_and_delete_profile(env):
     client, state = env
-    assert client.get("/touch/api/admin/status").get_json() == {
-        "success": True, "pin_set": False, "is_admin": False, "locked_seconds": 0}
+    status = client.get("/touch/api/admin/status").get_json()
+    assert status.pop("server_id")  # Phase 3: lets the system page see a restart
+    assert status == {"success": True, "pin_set": False, "is_admin": False, "locked_seconds": 0}
     _admin(client)
     assert client.get("/touch/api/admin/status").get_json()["is_admin"] is True
     r = client.post("/touch/api/admin/profiles", json={"name": "Ana"})

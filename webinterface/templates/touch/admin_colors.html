@@ -1,0 +1,58 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Administración · Colores de manos{% endblock %}
+{% block body %}
+<main class="screen" x-data="adminColors()" x-init="init()">
+  <header class="topbar">
+    <a class="btn btn-round btn-ghost" href="/touch/admin" aria-label="Volver">{{ icons.back() }}</a>
+    <div class="grow"><h1 class="hello">Colores de manos</h1></div>
+    <span class="admin-badge">{{ icons.lock() }} Modo adulto</span>
+  </header>
+
+  <p class="admin-intro muted" x-show="ready" style="display:none">Las luces de cada mano se encienden con estos colores cuando ese usuario practica.</p>
+
+  <section class="user-list" x-show="ready" style="display:none">
+    <template x-for="p in profiles" :key="p.id">
+      <div class="user-row color-row">
+        <template x-if="p.avatar"><img class="avatar" :src="avatarBase + p.avatar + '.svg'" alt=""></template>
+        <template x-if="!p.avatar"><span class="avatar-initial" x-text="initial(p.name)"></span></template>
+        <span class="name-box">
+          <span class="name" x-text="p.name"></span>
+          <span class="same-hint" x-show="p.lh === p.rh">Las dos manos tendrán el mismo color</span>
+        </span>
+        <button type="button" class="hand-swatch" @click="pick(p, 'lh')" :aria-label="'Mano izquierda: ' + colorName(p.lh)">
+          <span class="dot" :style="dotStyle(p.lh)"><span class="hand-icon left">{{ icons.hand() }}</span></span>
+          <span class="hand-text">Izquierda</span>
+        </button>
+        <button type="button" class="hand-swatch" @click="pick(p, 'rh')" :aria-label="'Mano derecha: ' + colorName(p.rh)">
+          <span class="dot" :style="dotStyle(p.rh)"><span class="hand-icon">{{ icons.hand() }}</span></span>
+          <span class="hand-text">Derecha</span>
+        </button>
+      </div>
+    </template>
+    <p class="empty-note muted" x-show="profiles.length === 0">Todavía no hay usuarios. Créalos en «Usuarios».</p>
+  </section>
+
+  <div class="overlay" x-show="sheet" @click.self="closeSheet()" style="display:none">
+    <div class="sheet palette-sheet" role="dialog" aria-modal="true">
+      <div class="filter-head">
+        <h2 x-text="sheetTitle()"></h2>
+        <button type="button" class="btn btn-round btn-ghost" @click="closeSheet()" aria-label="Cerrar">{{ icons.close() }}</button>
+      </div>
+      <div class="palette-grid">
+        <template x-for="(c, i) in palette" :key="i">
+          <button type="button" class="palette-choice" :class="{ 'is-current': sheet && sheet.p[sheet.hand] === i }"
+                  :disabled="busy" @click="choose(i)" :aria-label="colorName(i)">
+            <span class="dot" :style="dotStyle(i)">
+              <span class="tick" x-show="sheet && sheet.p[sheet.hand] === i">{{ icons.check() }}</span>
+            </span>
+            <span class="palette-name" x-text="colorName(i)"></span>
+            <span class="other-hand" x-show="sheet && sheet.p[otherHand()] === i" x-text="otherHandLabel()"></span>
+          </button>
+        </template>
+      </div>
+      <p class="same-hint sheet-hint" x-show="sheet && sheet.p.lh === sheet.p.rh">Las dos manos tendrán el mismo color</p>
+    </div>
+  </div>
+</main>
+{% endblock %}

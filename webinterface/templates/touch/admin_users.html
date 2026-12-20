@@ -4,7 +4,7 @@
 {% block body %}
 <main class="screen" x-data="adminUsers()" x-init="init()">
   <header class="topbar">
-    <button type="button" class="btn btn-round btn-ghost" @click="logout()" aria-label="Volver">{{ icons.back() }}</button>
+    <a class="btn btn-round btn-ghost" href="/touch/admin" aria-label="Volver">{{ icons.back() }}</a>
     <div class="grow"><h1 class="hello">Usuarios</h1></div>
     <span class="admin-badge">{{ icons.lock() }} Modo adulto</span>
   </header>
@@ -24,10 +24,6 @@
 
   <footer class="admin-foot" x-show="ready" style="display:none">
     <button type="button" class="btn btn-accent" @click="create()">{{ icons.plus() }} Nuevo usuario</button>
-    <div class="admin-foot-right">
-      <button type="button" class="btn" @click="changePin()">{{ icons.key() }} Cambiar PIN</button>
-      <button type="button" class="btn btn-ghost" @click="logout()">{{ icons.logout() }} Salir de administración</button>
-    </div>
   </footer>
 </main>
 {% endblock %}

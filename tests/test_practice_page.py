@@ -187,4 +187,4 @@ def test_practice_page_copy(env):
     err = html[html.index('class="prac-error"'):]
     err = err[:err.index("</section>")]
     assert "Volver" not in err and "Canciones</a>" in err
-    assert 'invalid_song: "Esa canción no se puede abrir."' in _read("touch.js")
+    assert 'invalid_song: "Esa canción no se puede usar."' in _read("touch.js")

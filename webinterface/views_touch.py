@@ -4,6 +4,7 @@ import os
 import sqlite3
 import threading
 import time
+import uuid
 
 from flask import current_app, flash, jsonify, redirect, render_template, request, session, url_for
 
@@ -125,11 +126,17 @@ def touch_me_favorites_set():
 
 
 # --- admin status / login (unguarded) ---------------------------------------
+# Changes on every start, so the system page can tell a restarted server from one
+# that never went away (a restart command that failed).
+_SERVER_ID = uuid.uuid4().hex[:12]
+
+
 @webinterface.route("/touch/api/admin/status", methods=["GET"])
 def touch_admin_status():
     auth = app_state.admin_auth
     return jsonify({"success": True, "pin_set": auth.is_pin_set(),
-                    "is_admin": auth.is_admin(session), "locked_seconds": auth.locked_seconds()})
+                    "is_admin": auth.is_admin(session), "locked_seconds": auth.locked_seconds(),
+                    "server_id": _SERVER_ID})
 
 
 @webinterface.route("/touch/api/admin/login", methods=["POST"])
@@ -448,6 +455,39 @@ def touch_admin_users_page():
     if _needs_first_pin():
         return redirect(url_for("touch_first_pin_page"))
     return render_template("touch/admin_users.html", theme=PICKER_THEME)
+
+
+def _has_page(path):
+    """True when a GET route exists for path (hub tiles for pages added by later tasks)."""
+    try:
+        webinterface.url_map.bind("localhost").match(path, method="GET")
+        return True
+    except Exception:
+        return False
+
+
+@webinterface.route("/touch/admin/")
+@webinterface.route("/touch/admin")  # applied first, so url_for() gives "/touch/admin"
+def touch_admin_hub_page():
+    # Like the users page: no secrets here, the JS asks for the PIN before showing the tiles.
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    ready = {"luces": _has_page("/touch/admin/luces"), "canciones": _has_page("/touch/admin/canciones")}
+    return render_template("touch/admin_hub.html", theme=PICKER_THEME, ready=ready)
+
+
+@webinterface.route("/touch/admin/colores")
+def touch_admin_colors_page():
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    return render_template("touch/admin_colors.html", theme=PICKER_THEME)
+
+
+@webinterface.route("/touch/admin/sistema")
+def touch_admin_system_page():
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    return render_template("touch/admin_system.html", theme=PICKER_THEME)
 
 
 # --- song notes -----------------------------------------------------------

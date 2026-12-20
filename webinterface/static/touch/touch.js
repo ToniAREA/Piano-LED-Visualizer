@@ -22,7 +22,14 @@
     invalid_avatar: "Ese avatar no existe.",
     admin_required: "Hace falta el PIN de administrador.",
     cancelled: "Hace falta el PIN de administrador.",
-    invalid_song: "Esa canción no se puede abrir.",
+    invalid_song: "Esa canción no se puede usar.",
+    invalid_color: "Ese color no se puede usar.",
+    exists: "Ya hay una canción con ese nombre.",
+    not_midi: "El archivo no es un MIDI válido.",
+    too_large: "El archivo es demasiado grande (máx. 5 MB).",
+    song_in_use: "Esa canción está sonando; párala primero.",
+    invalid_field: "Algún dato no es válido.",
+    catalog_error: "No se pudo guardar el catálogo.",
     network: "No hay conexión con el piano. Prueba otra vez."
   };
 
@@ -48,14 +55,13 @@
 
   function goFirstPin() { window.location.href = "/touch/primer-pin"; }
 
-  /** POST to a guarded admin endpoint; on admin_required ask for the PIN and retry once. */
-  function adminCall(path, body) {
-    var payload = body === undefined ? {} : body;
-    return api(path, payload).then(function (res) {
+  /** Run send() against a guarded endpoint; on admin_required ask for the PIN and retry once. */
+  function adminRequest(send) {
+    return send().then(function (res) {
       if (res.status === 403 && res.data.error === "admin_required") {
         return requestPin().then(function (ok) {
           if (!ok) return { ok: false, status: 403, data: { error: "cancelled" } };
-          return api(path, payload);
+          return send();
         });
       }
       return res;
@@ -63,6 +69,17 @@
       if (res.data.error === "pin_not_set") goFirstPin();
       return res;
     });
+  }
+
+  /** POST to a guarded admin endpoint (PIN pad + one retry when the session has expired). */
+  function adminCall(path, body) {
+    var payload = body === undefined ? {} : body;
+    return adminRequest(function () { return api(path, payload); });
+  }
+
+  /** GET a guarded endpoint, e.g. the original /api/change_setting?setting_name=… */
+  function adminGet(path) {
+    return adminRequest(function () { return api(path); });
   }
 
   /** Resolve true when this browser is (or becomes, after the PIN) an admin session. */
@@ -491,7 +508,7 @@
       },
       settings: function () {
         ensureAdmin().then(function (ok) {
-          if (ok) window.location.href = "/touch/admin/usuarios";
+          if (ok) window.location.href = "/touch/admin";
         });
       }
     };
@@ -586,27 +603,204 @@
           self.load();
         });
       },
-      changePin: function () {
-        ensureAdmin().then(function (ok) {
-          if (!ok) return false;
-          return requestPin({ mode: "change" });
-        }).then(function (changed) {
-          if (changed) toast("PIN cambiado.");
+    };
+  }
+
+  /** Change the admin PIN: current PIN, new PIN, repeat (the PIN pad's "change" mode). */
+  function changePinFlow() {
+    return ensureAdmin().then(function (ok) {
+      if (!ok) return false;
+      return requestPin({ mode: "change" });
+    }).then(function (changed) {
+      if (changed) toast("PIN cambiado.");
+      return changed;
+    });
+  }
+
+  function adminLogout() {
+    return api("/touch/api/admin/logout", {}).then(function () {
+      toastNextPage("Has salido de administración.");
+      window.location.href = "/touch";
+    });
+  }
+
+  /** Shared start of every admin page: ask for the PIN or leave to the picker. */
+  function adminPageInit(component, then) {
+    ensureAdmin().then(function (ok) {
+      if (!ok) { window.location.href = "/touch"; return; }
+      component.ready = true;
+      if (then) then.call(component);
+    });
+  }
+
+  function adminHub() {
+    return {
+      ready: false,
+      init: function () { adminPageInit(this); },
+      changePin: function () { changePinFlow(); },
+      logout: function () { adminLogout(); }
+    };
+  }
+
+  // Names for hand_colorList indexes 0..7 (8, black, is never offered).
+  var HAND_COLOR_NAMES = ["Verde", "Azul", "Naranja", "Amarillo", "Cian", "Magenta", "Rojo", "Blanco"];
+
+  function adminColors() {
+    return {
+      ready: false,
+      busy: false,
+      profiles: [],
+      palette: [],
+      sheet: null,  // { p: profile, hand: "lh" | "rh" } while the palette is open
+      avatarBase: "/static/touch/avatars/",
+      init: function () { adminPageInit(this, this.load); },
+      load: function () {
+        var self = this;
+        return adminGet("/touch/api/admin/hand_colors").then(function (res) {
+          if (res.ok) {
+            self.palette = res.data.palette || [];
+            self.profiles = res.data.profiles || [];
+          } else if (res.data.error === "cancelled") {
+            window.location.href = "/touch";
+          } else {
+            toast(errorText(res.data.error));
+          }
         });
       },
-      logout: function () {
-        api("/touch/api/admin/logout", {}).then(function () {
-          toastNextPage("Has salido de administración.");
-          window.location.href = "/touch";
+      initial: function (name) { return (name || "?").charAt(0).toUpperCase(); },
+      colorName: function (i) { return HAND_COLOR_NAMES[i] || "Color " + (i + 1); },
+      rgb: function (i) { return this.palette[i] || [128, 128, 128]; },
+      dotStyle: function (i) {
+        var c = this.rgb(i);
+        // Dark ink on light colours (yellow, white, cyan…), light ink on dark ones.
+        var light = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] > 150;
+        return "background-color: rgb(" + c[0] + ", " + c[1] + ", " + c[2] + "); color: " +
+          (light ? "#14182e" : "#ffffff");
+      },
+      pick: function (p, hand) { if (!this.busy) this.sheet = { p: p, hand: hand }; },
+      closeSheet: function () { if (!this.busy) this.sheet = null; },
+      otherHand: function () { return this.sheet && this.sheet.hand === "lh" ? "rh" : "lh"; },
+      otherHandLabel: function () { return this.otherHand() === "lh" ? "Izquierda" : "Derecha"; },
+      sheetTitle: function () {
+        if (!this.sheet) return "";
+        return (this.sheet.hand === "lh" ? "Mano izquierda" : "Mano derecha") + " de " + this.sheet.p.name;
+      },
+      choose: function (i) {
+        if (!this.sheet || this.busy) return;
+        var p = this.sheet.p;
+        var hand = this.sheet.hand;
+        if (p[hand] === i) { this.sheet = null; return; }
+        var body = { profile_id: p.id, lh: p.lh, rh: p.rh };
+        body[hand] = i;
+        var self = this;
+        this.busy = true;
+        adminCall("/touch/api/admin/hand_colors", body).then(function (res) {
+          self.busy = false;
+          if (res.ok) {
+            p[hand] = i;
+            self.sheet = null;
+            toast("Colores guardados");
+            return;
+          }
+          if (res.data.error === "cancelled") return;
+          if (res.data.error === "not_found") { self.sheet = null; self.load(); }
+          toast(errorText(res.data.error));
         });
       }
     };
   }
 
+  var SYSTEM_ACTIONS = {
+    restart_visualizer: {
+      title: "¿Reiniciar el programa?",
+      text: "Las luces y esta pantalla se apagan un momento y vuelven solas.",
+      ok: "Reiniciar", wait: "Reiniciando… espera un minuto",
+      fail: "No se ha podido reiniciar el programa.", giveUpMs: 25000
+    },
+    restart_rpi: {
+      title: "¿Reiniciar la Pi?",
+      text: "Se apaga todo y vuelve a arrancar. Tarda un par de minutos.",
+      ok: "Reiniciar", wait: "Reiniciando… espera un minuto",
+      fail: "No se ha podido reiniciar la Pi.", giveUpMs: 45000
+    },
+    turnoff_rpi: {
+      title: "¿Apagar la Pi?",
+      text: "Para volver a encenderla hay que desenchufarla y enchufarla otra vez.",
+      ok: "Apagar", wait: "Apagando… cuando se apague la luz verde de la Pi, ya puedes desenchufarla",
+      fail: "No se ha podido apagar la Pi.", giveUpMs: 45000
+    }
+  };
+  var SYSTEM_POLL_MS = 3000;
+
+  function adminSystem() {
+    return {
+      ready: false,
+      waiting: null,  // setting name while the full-screen message is up
+      _poll: null,
+      init: function () { adminPageInit(this); },
+      waitText: function () { return this.waiting ? SYSTEM_ACTIONS[this.waiting].wait : ""; },
+      run: function (setting) {
+        var action = SYSTEM_ACTIONS[setting];
+        if (!action || this.waiting) return;
+        var self = this;
+        ensureAdmin().then(function (ok) {
+          if (!ok) return false;
+          return confirmAsk({ title: action.title, text: action.text, okLabel: action.ok, danger: true });
+        }).then(function (yes) {
+          if (!yes) return null;
+          return api("/touch/api/admin/status");
+        }).then(function (before) {
+          if (!before) return;
+          self.start(setting, before.ok ? before.data.server_id : null);
+        });
+      },
+      /* Send the command and watch the server. Success: it goes away (restart/shutdown under way) or
+         answers with a new server_id (restarted). Failure: the command returns an error, or the same
+         server keeps answering long after the command returned (e.g. sudo refused on a dev Mac). */
+      start: function (setting, serverId) {
+        var action = SYSTEM_ACTIONS[setting];
+        var self = this;
+        var watch = { sentOk: 0, wentDown: false, over: false };
+        this.waiting = setting;
+
+        var finish = function (failText) {
+          if (watch.over) return;
+          watch.over = true;
+          clearInterval(self._poll);
+          self._poll = null;
+          if (failText) { self.waiting = null; toast(failText); }
+        };
+        var back = function () { finish(null); window.location.href = "/touch"; };
+
+        adminGet("/api/change_setting?setting_name=" + encodeURIComponent(setting) + "&value=0")
+          .then(function (res) {
+            if (watch.over) return;
+            if (res.ok) { watch.sentOk = Date.now(); return; }
+            if (res.status === 0) { watch.wentDown = true; return; }  // cut off mid-request: on its way
+            finish(res.data.error === "cancelled" ? errorText("cancelled") : action.fail);
+          });
+
+        this._poll = setInterval(function () {
+          api("/touch/api/admin/status").then(function (res) {
+            if (watch.over) return;
+            if (!res.ok) {
+              watch.wentDown = true;
+              if (setting === "turnoff_rpi") finish(null);  // nothing to come back to: keep the message
+              return;
+            }
+            var restarted = watch.wentDown || (serverId && res.data.server_id && res.data.server_id !== serverId);
+            if (restarted) { if (setting !== "turnoff_rpi") back(); return; }
+            if (watch.sentOk && Date.now() - watch.sentOk > action.giveUpMs) finish(action.fail);
+          });
+        }, SYSTEM_POLL_MS);
+      }
+    };
+  }
+
   window.Touch = {
-    api: api, adminCall: adminCall, ensureAdmin: ensureAdmin, requestPin: requestPin,
+    api: api, adminCall: adminCall, adminGet: adminGet, ensureAdmin: ensureAdmin, requestPin: requestPin,
     requestText: requestText, confirmAsk: confirmAsk, toast: toast, errorText: errorText,
-    toggleNoteNames: toggleNoteNames
+    toggleNoteNames: toggleNoteNames, changePinFlow: changePinFlow
   };
   window.pinPad = pinPad;
   window.onScreenKeyboard = onScreenKeyboard;
@@ -615,4 +809,7 @@
   window.pickerPage = pickerPage;
   window.profilePage = profilePage;
   window.adminUsers = adminUsers;
+  window.adminHub = adminHub;
+  window.adminColors = adminColors;
+  window.adminSystem = adminSystem;
 })();

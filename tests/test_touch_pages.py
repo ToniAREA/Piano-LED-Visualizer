@@ -197,13 +197,14 @@ def test_classic_index_loads_admin_pin_script_first(env):
     assert html.index("admin_pin.js") < html.index("js/ui.js")
 
 
-def test_admin_users_back_button_logs_out(env):
+def test_admin_users_back_button_returns_to_hub(env):
+    # Phase 3: logging out moved to the admin hub; "Volver" goes back to it.
     client, _ = env
     _with_pin(client)
     html = client.get("/touch/admin/usuarios").get_data(as_text=True)
     back = re.search(r'<[^>]*aria-label="Volver"[^>]*>', html).group(0)
-    assert "logout()" in back
-    assert "href" not in back
+    assert 'href="/touch/admin"' in back
+    assert "logout()" not in back
 
 
 @pytest.fixture
