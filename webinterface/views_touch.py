@@ -1,4 +1,5 @@
 """Touch-screen UI: pages, plus the JSON API for profiles, preferences, favorites and admin PIN."""
+import ast
 import os
 import sqlite3
 import threading
@@ -14,7 +15,7 @@ _STATUS = {
     "bad_request": 400, "no_profile": 400, "invalid_theme": 400, "invalid_avatar": 400,
     "empty": 400, "too_long": 400, "duplicate": 400, "invalid_pin": 400,
     "wrong_pin": 401, "pin_already_set": 403, "pin_not_set": 403,
-    "invalid_song": 400, "not_found": 404, "locked": 429,
+    "invalid_song": 400, "invalid_color": 400, "not_found": 404, "locked": 429,
 }
 
 
@@ -223,6 +224,51 @@ def touch_admin_delete_profile(profile_id):
     pm.delete_profile(profile_id)
     if app_state.current_profile_id == profile_id:
         app_state.current_profile_id = None
+    return jsonify({"success": True})
+
+
+_DEFAULT_PALETTE = [[0, 255, 0], [0, 0, 255], [255, 128, 0], [255, 255, 0],
+                    [0, 255, 255], [255, 0, 255], [255, 0, 0], [255, 255, 255]]
+
+
+def _hand_palette():
+    """First 8 entries of hand_colorList from the user settings, else the built-in list."""
+    try:
+        raw = app_state.usersettings.get_setting_value("hand_colorList")
+        colors = ast.literal_eval(raw) if isinstance(raw, str) else raw
+        palette = [[int(c) for c in rgb] for rgb in colors[:8]]
+        if len(palette) == 8 and all(len(rgb) == 3 for rgb in palette):
+            return palette
+    except Exception:
+        pass
+    return [list(c) for c in _DEFAULT_PALETTE]
+
+
+@webinterface.route("/touch/api/admin/hand_colors", methods=["GET"])
+def touch_admin_get_hand_colors():
+    pm = app_state.profile_manager
+    profiles = [{"id": p["id"], "name": p["name"], "avatar": p["avatar"], **pm.get_hand_colors(p["id"])}
+                for p in pm.get_profiles_with_prefs()]
+    return jsonify({"success": True, "palette": _hand_palette(), "profiles": profiles})
+
+
+@webinterface.route("/touch/api/admin/hand_colors", methods=["POST"])
+def touch_admin_set_hand_colors():
+    data = _json_body()
+    if data is None or isinstance(data.get("profile_id"), bool) or not isinstance(data.get("profile_id"), int):
+        return _error("bad_request")
+    pid = data["profile_id"]
+    pm = app_state.profile_manager
+    if pm.get_prefs(pid) is None:
+        return _error("not_found")
+    try:
+        pm.set_hand_colors(pid, data.get("lh"), data.get("rh"))
+    except ValueError as e:
+        return _error("invalid_color" if str(e) == "invalid_color" else "not_found")
+    if pid == app_state.current_profile_id:
+        loaded = getattr(getattr(app_state, "learning", None), "is_loaded_midi", None)
+        if loaded is not None and hasattr(loaded, "clear"):
+            loaded.clear()
     return jsonify({"success": True})
 
 

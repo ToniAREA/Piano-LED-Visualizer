@@ -119,6 +119,15 @@ class ProfileManager:
                 )
                 """
             )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS profile_defaults (
+                    profile_id INTEGER PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+                    lh_color INTEGER NOT NULL DEFAULT 5,
+                    rh_color INTEGER NOT NULL DEFAULT 0
+                )
+                """
+            )
             # Migration: note names in the note heads, on by default (Phase 2)
             cur.execute("PRAGMA table_info(profile_prefs)")
             if "note_names" not in {r[1] for r in cur.fetchall()}:
@@ -271,6 +280,35 @@ class ProfileManager:
             row = cur.fetchone()
             return row[0] if row else None
 
+    # --------------- Hand colours (per user defaults) ---------------
+    def get_hand_colors(self, profile_id: int) -> Dict[str, int]:
+        with self._lock, self._connect() as conn:
+            return self._hand_colors(conn.cursor(), profile_id)
+
+    @staticmethod
+    def _hand_colors(cur, profile_id: int) -> Dict[str, int]:
+        cur.execute("SELECT lh_color, rh_color FROM profile_defaults WHERE profile_id=?", (profile_id,))
+        row = cur.fetchone()
+        return {"lh": row[0], "rh": row[1]} if row else {"lh": 5, "rh": 0}
+
+    def set_hand_colors(self, profile_id: int, lh: int, rh: int) -> None:
+        for v in (lh, rh):
+            if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 7:
+                raise ValueError("invalid_color")
+        with self._lock, self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT 1 FROM profiles WHERE id=?", (profile_id,))
+            if cur.fetchone() is None:
+                raise ValueError("not_found")
+            cur.execute(
+                "INSERT INTO profile_defaults(profile_id, lh_color, rh_color) VALUES(?,?,?) "
+                "ON CONFLICT(profile_id) DO UPDATE SET lh_color=excluded.lh_color, rh_color=excluded.rh_color",
+                (profile_id, lh, rh)
+            )
+            cur.execute("UPDATE learning_settings SET lh_color=?, rh_color=? WHERE profile_id=?",
+                        (lh, rh, profile_id))
+            conn.commit()
+
     # --------------- Highscore and Learning segment operations ---------------
     def ensure_song_entries(self, profile_id: int):
         songs = self._list_song_files()
@@ -278,14 +316,15 @@ class ProfileManager:
             return
         with self._lock, self._connect() as conn:
             cur = conn.cursor()
+            hc = self._hand_colors(cur, profile_id)
             for song in songs:
                 cur.execute(
                     "INSERT OR IGNORE INTO highscores(profile_id, song_name, high_score) VALUES(?,?,0)",
                     (profile_id, song)
                 )
                 cur.execute(
-                    "INSERT OR IGNORE INTO learning_settings(profile_id, song_name, loop, tempo, hands, mute_hands, wrong_notes, future_notes, mistakes, start, end, lh_color, rh_color, prev_lh_color, prev_rh_color, lh_active, rh_active) VALUES(?,?,1,100,0,0,1,0,0,0,100,5,0,0,0,1,1)",
-                    (profile_id, song)
+                    "INSERT OR IGNORE INTO learning_settings(profile_id, song_name, loop, tempo, hands, mute_hands, wrong_notes, future_notes, mistakes, start, end, lh_color, rh_color, prev_lh_color, prev_rh_color, lh_active, rh_active) VALUES(?,?,1,100,0,0,1,0,0,0,100,?,?,0,0,1,1)",
+                    (profile_id, song, hc["lh"], hc["rh"])
                 )
             conn.commit()
 
@@ -344,10 +383,11 @@ class ProfileManager:
             return False
         with self._lock, self._connect() as conn:
             cur = conn.cursor()
+            hc = self._hand_colors(cur, profile_id)
             # Make sure row exists, we enter defaults first
             cur.execute(
-                "INSERT OR IGNORE INTO learning_settings(profile_id, song_name, loop, tempo, hands, mute_hands, wrong_notes, future_notes, mistakes, start, end, lh_color, rh_color, prev_lh_color, prev_rh_color, lh_active, rh_active) VALUES(?,?,1,100,0,0,1,0,0,0,100,0,0,0,0,1,1)",
-                (profile_id, song_name)
+                "INSERT OR IGNORE INTO learning_settings(profile_id, song_name, loop, tempo, hands, mute_hands, wrong_notes, future_notes, mistakes, start, end, lh_color, rh_color, prev_lh_color, prev_rh_color, lh_active, rh_active) VALUES(?,?,1,100,0,0,1,0,0,0,100,?,?,0,0,1,1)",
+                (profile_id, song_name, hc["lh"], hc["rh"])
             )
             # Update
             cur.execute(
