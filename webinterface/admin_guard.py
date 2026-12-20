@@ -41,10 +41,12 @@ OPEN_ROUTES = frozenset(
 # Touch admin endpoints that must work without a session.
 _UNGUARDED_TOUCH = frozenset({
     "/touch/api/admin/login", "/touch/api/admin/status", "/touch/api/admin/first_pin",
+    "/touch/api/admin/logout",
 })
 
 
 def _normalize(path: str) -> str:
+    # Repeated slashes are not handled here: they rely on Werkzeug routing (merge_slashes or 404).
     if len(path) > 1 and path.endswith("/"):
         path = path[:-1]
     return path
