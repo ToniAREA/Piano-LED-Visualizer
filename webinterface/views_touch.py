@@ -2,7 +2,7 @@
 import os
 import sqlite3
 
-from flask import jsonify, redirect, render_template, request, session, url_for
+from flask import current_app, jsonify, redirect, render_template, request, session, url_for
 
 from webinterface import webinterface, app_state
 
@@ -10,7 +10,7 @@ _STATUS = {
     "bad_request": 400, "no_profile": 400, "invalid_theme": 400, "invalid_avatar": 400,
     "empty": 400, "too_long": 400, "duplicate": 400, "invalid_pin": 400,
     "wrong_pin": 401, "pin_already_set": 403, "pin_not_set": 403,
-    "not_found": 404, "locked": 429,
+    "invalid_song": 400, "not_found": 404, "locked": 429,
 }
 
 
@@ -294,6 +294,47 @@ def touch_admin_users_page():
     if _needs_first_pin():
         return redirect(url_for("touch_first_pin_page"))
     return render_template("touch/admin_users.html", theme=PICKER_THEME)
+
+
+# --- song notes -----------------------------------------------------------
+_NOTES_CACHE = {}  # (path, mtime) -> extract_notes() result; at most 8 entries
+
+
+def _songs_root():
+    return os.path.realpath(current_app.config.get("PLV_SONGS_DIR", "Songs"))
+
+
+def _resolve_song(song):
+    """Absolute path of a .mid inside the songs directory, or None when invalid."""
+    if not isinstance(song, str) or not song or "\0" in song or os.path.isabs(song) \
+            or not song.lower().endswith(".mid"):
+        return None
+    root = _songs_root()
+    path = os.path.realpath(os.path.join(root, song))
+    return path if path.startswith(root + os.sep) else None
+
+
+@webinterface.route("/touch/api/song_notes", methods=["GET"])
+def touch_song_notes():
+    from lib.song_notes import extract_notes
+    song = request.args.get("song", "")
+    path = _resolve_song(song)
+    if path is None:
+        return _error("invalid_song")
+    try:
+        key = (path, os.path.getmtime(path))
+    except OSError:
+        return _error("not_found")
+    result = _NOTES_CACHE.get(key)
+    if result is None:
+        try:
+            result = extract_notes(path)
+        except Exception:
+            return _error("invalid_song")
+        if len(_NOTES_CACHE) >= 8:
+            _NOTES_CACHE.pop(next(iter(_NOTES_CACHE)))
+        _NOTES_CACHE[key] = result
+    return jsonify(dict(result, success=True, song=song))
 
 
 def _register_dev_routes():
