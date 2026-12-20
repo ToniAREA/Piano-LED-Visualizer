@@ -4,7 +4,7 @@
 {% block body %}
 <main class="screen" x-data="adminUsers()" x-init="init()">
   <header class="topbar">
-    <a class="btn btn-round btn-ghost" href="{{ url_for('touch_home') }}" aria-label="Volver">{{ icons.back() }}</a>
+    <button type="button" class="btn btn-round btn-ghost" @click="logout()" aria-label="Volver">{{ icons.back() }}</button>
     <div class="grow"><h1 class="hello">Usuarios</h1></div>
     <span class="admin-badge">{{ icons.lock() }} Modo adulto</span>
   </header>

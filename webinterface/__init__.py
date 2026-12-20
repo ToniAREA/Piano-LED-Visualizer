@@ -37,6 +37,7 @@ class AppState:
         self.ledemu_clients = set()  # Track active LED emulator clients
         self.ledemu_pause = False
         self.current_profile_id = None
+        self.admin_auth = None  # set below once the data dir is known
         # Currently selected profile id (set by web UI); None if not selected
         self.practice_active = False  # Track when practice tab is active
         self.led_calibration = None  # LED strip auto-align in progress (lib.led_calibration)
@@ -278,6 +279,7 @@ try:
     from lib.admin_auth import AdminAuth, load_or_create_secret_key
     _data_dir = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), 'data')
     webinterface.secret_key = load_or_create_secret_key(_os.path.join(_data_dir, 'secret_key'))
+    webinterface.config['SESSION_COOKIE_SAMESITE'] = 'Strict'
     app_state.admin_auth = AdminAuth(_data_dir)
 except Exception as e:
     logger.warning(f"AdminAuth init failed: {e}")

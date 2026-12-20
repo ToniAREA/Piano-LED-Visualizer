@@ -195,3 +195,12 @@ def test_classic_index_loads_admin_pin_script_first(env):
     # patched before the other app scripts and before jQuery
     assert html.index("admin_pin.js") < html.index("jquery-1.11.1.min.js") < html.index("static/index.js")
     assert html.index("admin_pin.js") < html.index("js/ui.js")
+
+
+def test_admin_users_back_button_logs_out(env):
+    client, _ = env
+    _with_pin(client)
+    html = client.get("/touch/admin/usuarios").get_data(as_text=True)
+    back = re.search(r'<[^>]*aria-label="Volver"[^>]*>', html).group(0)
+    assert "logout()" in back
+    assert "href" not in back

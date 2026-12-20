@@ -27,10 +27,11 @@ _OPEN_GET = (
     "get_colormap_gradients", "get_local_address", "get_sequences",
     "get_steps_list", "get_sequence_setting", "get_idle_animation_settings",
     "get_timezones", "get_ports", "presets", "get_practice_backup_list",
+    "get_practice_backup",
 )
 _OPEN_POST = (
     "set_current_profile", "update_highscore", "set_practice_active",
-    "clear_websocket_midi_queue", "save_practice_backup", "get_practice_backup",
+    "clear_websocket_midi_queue", "save_practice_backup",
 )
 
 OPEN_ROUTES = frozenset(

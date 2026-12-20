@@ -266,7 +266,12 @@
       submitFirst: function (pin) {
         var self = this;
         api("/touch/api/admin/first_pin", { pin: pin }).then(function (res) {
-          if (res.ok || res.data.error === "pin_already_set") {
+          if (res.data && res.data.error === "pin_already_set") {
+            toastNextPage("Ya hay un PIN de administrador.");
+            window.location.href = "/touch";
+            return;
+          }
+          if (res.ok) {
             self.msg = "¡PIN creado!";
             self.msgOk = true;
             toastNextPage("¡Listo! Ahora crea los usuarios con «+ Nuevo».");

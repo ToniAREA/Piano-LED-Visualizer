@@ -94,6 +94,17 @@ class AdminAuth:
                 raise PermissionError("wrong_pin")
         self._write_hash(generate_password_hash(new_pin))
 
+    def set_first_pin(self, pin: str) -> None:
+        """Atomically create the first PIN; also clears any in-memory lockout."""
+        with self._lock:
+            if self._read_hash() is not None:
+                raise PermissionError("pin_already_set")
+            if not _valid_pin_format(pin):
+                raise ValueError("invalid_pin")
+            self._write_hash(generate_password_hash(pin))
+            self._failures = 0
+            self._locked_until = 0.0
+
     def check_pin(self, pin: str) -> bool:
         with self._lock:
             now = self._clock()
@@ -112,10 +123,13 @@ class AdminAuth:
             return False
 
     # --- session -------------------------------------------------------
+    def grant_session(self, session) -> None:
+        session["admin_until"] = self._clock() + SESSION_SECONDS
+
     def login(self, session, pin: str) -> bool:
         if not self.check_pin(pin):
             return False
-        session["admin_until"] = self._clock() + SESSION_SECONDS
+        self.grant_session(session)
         return True
 
     def is_admin(self, session) -> bool:

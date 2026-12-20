@@ -135,3 +135,41 @@ def test_first_pin_invalid_format(env):
     r = client.post("/touch/api/admin/first_pin", json={"pin": "12"})
     assert r.status_code == 400 and r.get_json()["error"] == "invalid_pin"
     assert not state.admin_auth.is_pin_set()
+
+
+def test_first_pin_succeeds_while_locked_and_grants_session(env):
+    client, state = env
+    import os
+    state.admin_auth.set_pin("1234")
+    for _ in range(5):
+        state.admin_auth.check_pin("0000")
+    assert state.admin_auth.locked_seconds() > 0
+    os.remove(os.path.join(state.admin_auth._dir, "admin.json"))
+    assert client.post("/touch/api/admin/first_pin", json={"pin": "5678"}).status_code == 200
+    assert client.get("/touch/api/admin/status").get_json()["is_admin"] is True
+    r = client.post("/touch/api/admin/first_pin", json={"pin": "9999"})
+    assert r.status_code == 403 and r.get_json()["error"] == "pin_already_set"
+
+
+def test_profile_page_with_vanished_profile_redirects(env):
+    client, state = env
+    _admin(client)
+    pid = client.post("/touch/api/admin/profiles", json={"name": "Ana"}).get_json()["profile"]["id"]
+    client.post("/touch/api/select", json={"profile_id": pid})
+    state.profile_manager.get_profiles_with_prefs = lambda: []
+    r = client.get("/touch/perfil")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/touch")
+
+
+def test_session_cookie_samesite_strict(env):
+    from webinterface import webinterface
+    assert webinterface.config["SESSION_COOKIE_SAMESITE"] == "Strict"
+
+
+def test_touch_pages_503_without_admin_auth(env):
+    client, state = env
+    state.admin_auth = None
+    for path in ("/touch", "/touch/perfil", "/touch/admin/usuarios", "/touch/primer-pin"):
+        r = client.get(path)
+        assert r.status_code == 503, path
+        assert "no disponible" in r.get_data(as_text=True)

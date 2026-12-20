@@ -1,4 +1,5 @@
 import touch_harness  # noqa: F401  (puts repo root on sys.path)
+import os
 import json
 import pytest
 
@@ -120,3 +121,19 @@ def test_secret_key_persists(tmp_path):
     k1 = load_or_create_secret_key(p)
     k2 = load_or_create_secret_key(p)
     assert len(k1) == 32 and k1 == k2
+
+
+def test_set_first_pin_clears_lockout_and_rejects_second(tmp_path):
+    auth = AdminAuth(str(tmp_path), clock=lambda: 100.0)
+    auth.set_pin("1234")
+    for _ in range(5):
+        auth.check_pin("0000")
+    assert auth.locked_seconds() > 0
+    os.remove(tmp_path / "admin.json")
+    auth.set_first_pin("4321")
+    assert auth.locked_seconds() == 0
+    assert auth.check_pin("4321")
+    with pytest.raises(PermissionError, match="pin_already_set"):
+        auth.set_first_pin("9999")
+    with pytest.raises(ValueError):
+        AdminAuth(str(tmp_path / "other")).set_first_pin("12")

@@ -100,8 +100,8 @@
 
 Reglas (lista cerrada; todo lo que no esté aquí exige administrador):
 - `OPEN_SETTINGS` (para `/api/change_setting`, según `request.args["setting_name"]`): `learning_load_song`, `start_learning_song`, `stop_learning_song`, `change_practice`, `change_tempo`, `change_hands`, `change_mute_hand`, `learning_start_point`, `learning_end_point`, `set_current_time_as_start_point`, `set_current_time_as_end_point`, `change_wrong_notes`, `change_future_notes`, `change_learning_loop`, `number_of_mistakes`, `change_left_led_active`, `change_right_led_active`, `start_midi_play`, `stop_midi_play`, `songs_per_page`, `sort_by`, `download_song`, `download_sheet_music`.
-- `OPEN_ROUTES` con GET: `get_homepage_data`, `get_led_power`, `get_system_time`, `get_settings`, `get_learning_status`, `get_songs`, `get_song_list_setting`, `get_profiles`, `get_highscores`, `get_current_profile`, `get_recording_status`, `get_colormap_gradients`, `get_local_address`, `get_sequences`, `get_steps_list`, `get_sequence_setting`, `get_idle_animation_settings`, `get_timezones`, `get_ports`, `presets` y `get_practice_backup_list`, todas bajo `/api/`.
-- `OPEN_ROUTES` con POST: `/api/set_current_profile`, `/api/update_highscore`, `/api/set_practice_active`, `/api/clear_websocket_midi_queue`, `/api/save_practice_backup` y `/api/get_practice_backup`.
+- `OPEN_ROUTES` con GET: `get_homepage_data`, `get_led_power`, `get_system_time`, `get_settings`, `get_learning_status`, `get_songs`, `get_song_list_setting`, `get_profiles`, `get_highscores`, `get_current_profile`, `get_recording_status`, `get_colormap_gradients`, `get_local_address`, `get_sequences`, `get_steps_list`, `get_sequence_setting`, `get_idle_animation_settings`, `get_timezones`, `get_ports`, `presets`, `get_practice_backup_list` y `get_practice_backup`, todas bajo `/api/`.
+- `OPEN_ROUTES` con POST: `/api/set_current_profile`, `/api/update_highscore`, `/api/set_practice_active`, `/api/clear_websocket_midi_queue` y `/api/save_practice_backup`.
 - Sin PIN configurado, el error es `pin_not_set`. Con PIN y sin sesión, `admin_required`.
 
 - [ ] **Step 1:** Escribe los tests:

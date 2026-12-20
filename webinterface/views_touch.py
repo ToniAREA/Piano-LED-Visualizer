@@ -146,12 +146,12 @@ def touch_admin_first_pin():
     if auth.is_pin_set():
         return _error("pin_already_set")
     try:
-        auth.set_pin(data.get("pin"))
+        auth.set_first_pin(data.get("pin"))
     except ValueError:
         return _error("invalid_pin")
     except PermissionError:  # a PIN appeared between the check and the write
         return _error("pin_already_set")
-    auth.login(session, data["pin"])
+    auth.grant_session(session)
     return jsonify({"success": True})
 
 
@@ -182,7 +182,10 @@ def touch_admin_create_profile():
     except ValueError as e:
         return _error(str(e) if str(e) in ("empty", "too_long", "duplicate") else "bad_request")
     prefs = pm.get_prefs(pid) or {}
-    profile = {"id": pid, "name": next(p["name"] for p in pm.get_profiles() if p["id"] == pid), **prefs}
+    name = next((p["name"] for p in pm.get_profiles() if p["id"] == pid), None)
+    if name is None:
+        return _error("not_found")
+    profile = {"id": pid, "name": name, **prefs}
     return jsonify({"success": True, "profile": profile})
 
 
@@ -238,6 +241,19 @@ def _avatars():
     return [{"id": a, "name": AVATAR_NAMES[a]} for a in app_state.profile_manager.AVATARS]
 
 
+@webinterface.before_request
+def _touch_requires_admin_auth():
+    # Fail with a readable page when the admin service did not initialise.
+    path = request.path
+    if (path == "/touch" or path.startswith("/touch/")) and not path.startswith("/touch/api/") \
+            and getattr(app_state, "admin_auth", None) is None:
+        return ("<!doctype html><meta charset=utf-8><title>Modo táctil no disponible</title>"
+                "<h1>Modo táctil no disponible</h1>"
+                "<p>El servicio de administración no se ha iniciado. "
+                "Reinicia el visualizador o revisa los registros.</p>"), 503
+    return None
+
+
 def _needs_first_pin():
     return not app_state.admin_auth.is_pin_set()
 
@@ -265,7 +281,9 @@ def touch_profile_page():
     pid = _current_profile_id()
     if pid is None:
         return redirect(url_for("touch_home"))
-    me = next(p for p in app_state.profile_manager.get_profiles_with_prefs() if p["id"] == pid)
+    me = next((p for p in app_state.profile_manager.get_profiles_with_prefs() if p["id"] == pid), None)
+    if me is None:
+        return redirect(url_for("touch_home"))
     return render_template("touch/profile.html", theme=me["theme"] or PICKER_THEME, me=me,
                            themes=_themes(), avatars=_avatars())
 

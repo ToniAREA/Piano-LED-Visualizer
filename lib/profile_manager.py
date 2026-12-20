@@ -260,12 +260,6 @@ class ProfileManager:
             row = cur.fetchone()
             return row[0] if row else None
 
-    def get_or_create_profile(self, name: str) -> int:
-        pid = self.get_profile_id(name)
-        if pid is not None:
-            return pid
-        return self.create_profile(name)
-
     # --------------- Highscore and Learning segment operations ---------------
     def ensure_song_entries(self, profile_id: int):
         songs = self._list_song_files()

@@ -1273,6 +1273,10 @@ def change_setting():
         return jsonify(success=True, reload_songs=True)
 
     if setting_name == "download_song":
+        songs_root = os.path.realpath("Songs")
+        if not isinstance(value, str) or not value or not os.path.realpath(
+                os.path.join(songs_root, value)).startswith(songs_root + os.sep):
+            return jsonify(success=False, error="invalid_song"), 400
         if "_main" in value:
             zipObj = ZipFile("Songs/" + value.replace(".mid", "") + ".zip", 'w')
             name_no_suffix = value.replace("_main.mid", "")

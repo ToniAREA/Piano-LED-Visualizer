@@ -162,7 +162,13 @@
                     if (r.status === 429 || err === 'locked') { lockCountdown(r.body.locked_seconds || 60); }
                     else if (err === 'wrong_pin') { msg.textContent = 'PIN incorrecto'; pin.value = ''; pin.focus(); }
                     else if (err === 'invalid_pin') { msg.textContent = 'El PIN debe tener de 4 a 8 dígitos'; }
-                    else if (err === 'pin_already_set') { msg.textContent = 'Ya hay un PIN. Vuelve a intentarlo.'; }
+                    else if (err === 'pin_already_set') {
+                        // Someone else created the PIN meanwhile: continue as a normal login.
+                        if (timer) clearInterval(timer);
+                        document.removeEventListener('keydown', onKey, true);
+                        overlay.remove();
+                        showModal('admin_required').then(resolve);
+                    }
                     else { msg.textContent = 'No se pudo comprobar el PIN'; }
                 }).catch(function () {
                     ok.disabled = false;

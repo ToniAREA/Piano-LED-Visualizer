@@ -36,10 +36,10 @@ EXPECTED_OPEN_ROUTES = (
         "get_highscores", "get_current_profile", "get_recording_status",
         "get_colormap_gradients", "get_local_address", "get_sequences", "get_steps_list",
         "get_sequence_setting", "get_idle_animation_settings", "get_timezones", "get_ports",
-        "presets", "get_practice_backup_list")}
+        "presets", "get_practice_backup_list", "get_practice_backup")}
     | {("POST", "/api/" + n) for n in (
         "set_current_profile", "update_highscore", "set_practice_active",
-        "clear_websocket_midi_queue", "save_practice_backup", "get_practice_backup")}
+        "clear_websocket_midi_queue", "save_practice_backup")}
 )
 
 
@@ -135,3 +135,20 @@ def test_touch_admin_rules_and_untouched_paths():
     assert admin_guard.is_request_allowed("GET", "/upload", {})
     assert admin_guard.is_request_allowed("GET", "/static/x.js", {})
     assert not admin_guard.is_request_allowed("POST", "/upload", {})
+
+
+def test_get_practice_backup_is_open_get_not_post(env):
+    client, app_state = env
+    app_state.admin_auth.set_pin("1234")
+    assert ("GET", "/api/get_practice_backup") in admin_guard.OPEN_ROUTES
+    assert ("POST", "/api/get_practice_backup") not in admin_guard.OPEN_ROUTES
+    assert client.get("/api/get_practice_backup").status_code != 403
+
+
+def test_download_song_rejects_path_traversal(env):
+    client, app_state = env
+    r = client.get("/api/change_setting?setting_name=download_song&value=../data/admin.json")
+    assert r.status_code == 400
+    assert r.get_json()["error"] == "invalid_song"
+    r = client.get("/api/change_setting?setting_name=download_song&value=../../etc/passwd")
+    assert r.status_code == 400

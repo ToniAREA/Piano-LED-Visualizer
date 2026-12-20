@@ -32,6 +32,8 @@ cd /home/Piano-LED-Visualizer    # carpeta del proyecto (la de la instalación)
 rm data/admin.json
 ```
 
+Crear el nuevo PIN también borra el bloqueo por intentos fallidos, así que no hace falta
+reiniciar el servicio aunque te hubieras bloqueado.
 Los usuarios, temas, avatares y puntuaciones no se tocan.
 
 ## Desarrollo en macOS
