@@ -10,7 +10,18 @@ class ProfileManager:
     Schema:
         profiles(id INTEGER PK, name TEXT UNIQUE)
         highscores(id INTEGER PK, profile_id INTEGER, song_name TEXT, high_score INTEGER, UNIQUE(profile_id, song_name))
+        profile_prefs(profile_id INTEGER PK, theme TEXT, avatar TEXT)
+        favorites(profile_id INTEGER, song_name TEXT, UNIQUE(profile_id, song_name))
     """
+
+    THEMES = ('noche', 'oceano', 'bosque', 'atardecer', 'caramelo', 'clasico')
+    AVATARS = (
+        'gato-piano', 'perro-trompeta', 'buho-violin', 'oso-tambor', 'zorro-guitarra',
+        'pinguino-saxo', 'conejo-flauta', 'rana-maracas', 'leon-batuta', 'elefante-tuba',
+        'panda-xilofono', 'pulpo-bateria', 'corchea', 'clave-sol', 'metronomo',
+        'auriculares', 'teclado', 'microfono', 'estrella-musical', 'cohete-notas',
+    )
+    MAX_NAME_LENGTH = 20
 
     def __init__(self, db_path: str = "profiles.db", songs_dir: str = "Songs"):
         # Resolve relative DB path into project 'data' directory so file is visible & persistent
@@ -87,7 +98,65 @@ class ProfileManager:
                 )
                 """
             )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS profile_prefs (
+                    profile_id INTEGER PRIMARY KEY,
+                    theme TEXT NOT NULL,
+                    avatar TEXT NOT NULL,
+                    FOREIGN KEY(profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS favorites (
+                    profile_id INTEGER NOT NULL,
+                    song_name TEXT NOT NULL,
+                    UNIQUE(profile_id, song_name),
+                    FOREIGN KEY(profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+                )
+                """
+            )
+            # Migration: profiles created before prefs existed get theme/avatar, in id order
+            cur.execute(
+                "SELECT id FROM profiles WHERE id NOT IN (SELECT profile_id FROM profile_prefs) ORDER BY id"
+            )
+            for (pid,) in cur.fetchall():
+                self._assign_prefs(cur, pid)
             conn.commit()
+
+    def _assign_prefs(self, cur, profile_id: int):
+        """Give a profile the first theme and avatar no other profile uses (else the first)."""
+        cur.execute("SELECT theme, avatar FROM profile_prefs")
+        rows = cur.fetchall()
+        used_themes = {r[0] for r in rows}
+        used_avatars = {r[1] for r in rows}
+        theme = next((t for t in self.THEMES if t not in used_themes), self.THEMES[0])
+        avatar = next((a for a in self.AVATARS if a not in used_avatars), self.AVATARS[0])
+        cur.execute(
+            "INSERT INTO profile_prefs(profile_id, theme, avatar) VALUES(?,?,?)",
+            (profile_id, theme, avatar),
+        )
+
+    def _validate_name(self, cur, name: str, exclude_id: Optional[int] = None) -> str:
+        name = (name or "").strip()
+        if not name:
+            raise ValueError("empty")
+        if len(name) > self.MAX_NAME_LENGTH:
+            raise ValueError("too_long")
+        cur.execute(
+            "SELECT 1 FROM profiles WHERE name = ? COLLATE NOCASE AND (? IS NULL OR id != ?)",
+            (name, exclude_id, exclude_id),
+        )
+        if cur.fetchone():
+            raise ValueError("duplicate")
+        return name
+
+    def validate_name(self, name: str) -> str:
+        """Return the trimmed name or raise ValueError('empty'|'too_long'|'duplicate')."""
+        with self._lock, self._connect() as conn:
+            return self._validate_name(conn.cursor(), name)
 
     def _list_song_files(self) -> List[str]:
         try:
@@ -98,19 +167,84 @@ class ProfileManager:
 
     # --------------- Profile operations ---------------
     def create_profile(self, name: str) -> int:
-        name = name.strip()
-        if not name:
-            raise ValueError("Profile name cannot be empty")
         with self._lock, self._connect() as conn:
             cur = conn.cursor()
-            cur.execute("INSERT OR IGNORE INTO profiles(name) VALUES(?)", (name,))
+            name = self._validate_name(cur, name)
+            cur.execute("INSERT INTO profiles(name) VALUES(?)", (name,))
+            profile_id = cur.lastrowid
+            self._assign_prefs(cur, profile_id)
             conn.commit()
-            cur.execute("SELECT id FROM profiles WHERE name=?", (name,))
-            row = cur.fetchone()
-            profile_id = row[0]
         # Ensure highscores rows exist
         self.ensure_song_entries(profile_id)
         return profile_id
+
+    def rename_profile(self, profile_id: int, new_name: str) -> None:
+        with self._lock, self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT 1 FROM profiles WHERE id=?", (profile_id,))
+            if not cur.fetchone():
+                raise ValueError("unknown_profile")
+            new_name = self._validate_name(cur, new_name, exclude_id=profile_id)
+            cur.execute("UPDATE profiles SET name=? WHERE id=?", (new_name, profile_id))
+            conn.commit()
+
+    def get_profiles_with_prefs(self) -> List[Dict]:
+        with self._lock, self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT p.id, p.name, f.theme, f.avatar FROM profiles p "
+                "LEFT JOIN profile_prefs f ON f.profile_id = p.id "
+                "ORDER BY p.name COLLATE NOCASE ASC"
+            )
+            rows = cur.fetchall()
+        return [{"id": r[0], "name": r[1], "theme": r[2], "avatar": r[3]} for r in rows]
+
+    def get_prefs(self, profile_id: int) -> Optional[Dict]:
+        with self._lock, self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT theme, avatar FROM profile_prefs WHERE profile_id=?", (profile_id,))
+            row = cur.fetchone()
+        return {"theme": row[0], "avatar": row[1]} if row else None
+
+    def set_prefs(self, profile_id: int, theme: Optional[str] = None, avatar: Optional[str] = None) -> None:
+        if theme is not None and theme not in self.THEMES:
+            raise ValueError("unknown_theme")
+        if avatar is not None and avatar not in self.AVATARS:
+            raise ValueError("unknown_avatar")
+        with self._lock, self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT 1 FROM profile_prefs WHERE profile_id=?", (profile_id,))
+            if not cur.fetchone():
+                raise ValueError("unknown_profile")
+            if theme is not None:
+                cur.execute("UPDATE profile_prefs SET theme=? WHERE profile_id=?", (theme, profile_id))
+            if avatar is not None:
+                cur.execute("UPDATE profile_prefs SET avatar=? WHERE profile_id=?", (avatar, profile_id))
+            conn.commit()
+
+    def get_favorites(self, profile_id: int) -> List[str]:
+        with self._lock, self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT song_name FROM favorites WHERE profile_id=? ORDER BY rowid", (profile_id,))
+            return [r[0] for r in cur.fetchall()]
+
+    def set_favorite(self, profile_id: int, song_name: str, is_fav: bool) -> None:
+        song_name = (song_name or "").strip()
+        if not song_name:
+            raise ValueError("empty")
+        with self._lock, self._connect() as conn:
+            cur = conn.cursor()
+            if is_fav:
+                cur.execute(
+                    "INSERT OR IGNORE INTO favorites(profile_id, song_name) VALUES(?,?)",
+                    (profile_id, song_name),
+                )
+            else:
+                cur.execute(
+                    "DELETE FROM favorites WHERE profile_id=? AND song_name=?",
+                    (profile_id, song_name),
+                )
+            conn.commit()
 
     def get_profiles(self) -> List[Dict]:
         with self._lock, self._connect() as conn:
