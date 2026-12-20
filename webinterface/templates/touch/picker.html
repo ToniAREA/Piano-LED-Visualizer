@@ -1,0 +1,36 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}¿Quién va a tocar?{% endblock %}
+{% block body %}
+<main class="screen" x-data="pickerPage()">
+  <header class="picker-head">
+    <h1 class="title">¿Quién va a tocar?</h1>
+  </header>
+
+  <section class="picker-grid">
+    {% for p in profiles %}
+    <button type="button" class="profile-card" @click="choose({{ p.id }}, $event.currentTarget)">
+      <span class="tile" data-theme="{{ p.theme or 'noche' }}">
+        {% if p.avatar %}
+        <img class="avatar" src="{{ url_for('static', filename='touch/avatars/' ~ p.avatar ~ '.svg') }}" alt="">
+        {% else %}
+        <span class="avatar-initial">{{ p.name[:1] | upper }}</span>
+        {% endif %}
+      </span>
+      <span class="name">{{ p.name }}</span>
+    </button>
+    {% endfor %}
+    <button type="button" class="profile-card new" @click="newProfile()">
+      <span class="tile"><span class="plus">+</span><span class="lock-badge">{{ icons.lock() }}</span></span>
+      <span class="name">Nuevo</span>
+    </button>
+  </section>
+
+  <footer class="picker-foot">
+    <p class="hint muted">
+      {% if profiles %}Toca tu tarjeta para entrar.{% else %}Toca «+ Nuevo» para crear el primer usuario.{% endif %}
+    </p>
+    <button type="button" class="btn btn-ghost" @click="settings()">{{ icons.gear() }} Ajustes</button>
+  </footer>
+</main>
+{% endblock %}

@@ -1,7 +1,8 @@
-"""JSON API for the touch-screen UI: profiles, preferences, favorites and admin PIN."""
+"""Touch-screen UI: pages, plus the JSON API for profiles, preferences, favorites and admin PIN."""
+import os
 import sqlite3
 
-from flask import jsonify, request, session
+from flask import jsonify, redirect, render_template, request, session, url_for
 
 from webinterface import webinterface, app_state
 
@@ -207,3 +208,66 @@ def touch_admin_delete_profile(profile_id):
     if app_state.current_profile_id == profile_id:
         app_state.current_profile_id = None
     return jsonify({"success": True})
+
+
+# --- pages --------------------------------------------------------------------
+PICKER_THEME = "noche"
+THEME_NAMES = {
+    "noche": "Noche", "oceano": "Océano", "bosque": "Bosque",
+    "atardecer": "Atardecer", "caramelo": "Caramelo", "clasico": "Clásico",
+}
+
+
+def _themes():
+    return [{"id": t, "name": THEME_NAMES[t]} for t in app_state.profile_manager.THEMES]
+
+
+def _needs_first_pin():
+    return not app_state.admin_auth.is_pin_set()
+
+
+@webinterface.route("/touch/")
+@webinterface.route("/touch")  # applied first, so url_for() gives "/touch"
+def touch_home():
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    profiles = app_state.profile_manager.get_profiles_with_prefs()
+    return render_template("touch/picker.html", theme=PICKER_THEME, profiles=profiles)
+
+
+@webinterface.route("/touch/primer-pin")
+def touch_first_pin_page():
+    if not _needs_first_pin():
+        return redirect(url_for("touch_home"))
+    return render_template("touch/first_pin.html", theme=PICKER_THEME)
+
+
+@webinterface.route("/touch/perfil")
+def touch_profile_page():
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    pid = _current_profile_id()
+    if pid is None:
+        return redirect(url_for("touch_home"))
+    me = next(p for p in app_state.profile_manager.get_profiles_with_prefs() if p["id"] == pid)
+    return render_template("touch/profile.html", theme=me["theme"] or PICKER_THEME, me=me,
+                           themes=_themes(), avatars=app_state.profile_manager.AVATARS)
+
+
+@webinterface.route("/touch/admin/usuarios")
+def touch_admin_users_page():
+    # The page holds no secrets; every action it takes goes through the guarded API.
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    return render_template("touch/admin_users.html", theme=PICKER_THEME)
+
+
+def _register_dev_routes():
+    @webinterface.route("/touch/dev/muestrario")
+    def touch_dev_sample_sheet():
+        return render_template("touch/muestrario.html", theme=PICKER_THEME, themes=_themes(),
+                               avatars=app_state.profile_manager.AVATARS)
+
+
+if webinterface.debug or os.environ.get("PLV_DEV") == "1":
+    _register_dev_routes()

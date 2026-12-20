@@ -1,0 +1,578 @@
+/* Touch-screen UI: API client, PIN pad, on-screen keyboard, dialogs and page components.
+   Alpine.js 2.7 syntax (x-data="factory()"). User-provided text (names) is only ever
+   written with x-text / textContent, never innerHTML. */
+(function () {
+  "use strict";
+
+  var MAX_NAME = 20;
+  var PIN_MIN = 4;
+  var PIN_MAX = 8;
+
+  var ERRORS = {
+    empty: "Escribe un nombre.",
+    too_long: "Como mucho " + MAX_NAME + " letras.",
+    duplicate: "Ya hay alguien con ese nombre.",
+    wrong_pin: "PIN incorrecto. Prueba otra vez.",
+    invalid_pin: "El PIN tiene que tener de 4 a 8 números.",
+    pin_already_set: "Ya hay un PIN creado.",
+    not_found: "Ese usuario ya no existe.",
+    no_profile: "Primero elige quién va a tocar.",
+    invalid_theme: "Ese tema no existe.",
+    invalid_avatar: "Ese avatar no existe.",
+    admin_required: "Hace falta el PIN de administrador.",
+    cancelled: "Hace falta el PIN de administrador.",
+    network: "No hay conexión con el piano. Prueba otra vez."
+  };
+
+  function errorText(code) {
+    return ERRORS[code] || "Algo ha fallado. Prueba otra vez.";
+  }
+
+  // ---------------------------------------------------------------- API client
+  function api(path, body) {
+    var opts = { method: body === undefined ? "GET" : "POST", credentials: "same-origin", headers: {} };
+    if (body !== undefined) {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
+    }
+    return fetch(path, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        return { ok: r.ok, status: r.status, data: data || {} };
+      });
+    }, function () {
+      return { ok: false, status: 0, data: { error: "network" } };
+    });
+  }
+
+  function goFirstPin() { window.location.href = "/touch/primer-pin"; }
+
+  /** POST to a guarded admin endpoint; on admin_required ask for the PIN and retry once. */
+  function adminCall(path, body) {
+    var payload = body === undefined ? {} : body;
+    return api(path, payload).then(function (res) {
+      if (res.status === 403 && res.data.error === "admin_required") {
+        return requestPin().then(function (ok) {
+          if (!ok) return { ok: false, status: 403, data: { error: "cancelled" } };
+          return api(path, payload);
+        });
+      }
+      return res;
+    }).then(function (res) {
+      if (res.data.error === "pin_not_set") goFirstPin();
+      return res;
+    });
+  }
+
+  /** Resolve true when this browser is (or becomes, after the PIN) an admin session. */
+  function ensureAdmin() {
+    return api("/touch/api/admin/status").then(function (res) {
+      if (!res.ok) { toast(errorText("network")); return false; }
+      if (!res.data.pin_set) { goFirstPin(); return false; }
+      if (res.data.is_admin) return true;
+      return requestPin();
+    });
+  }
+
+  // ---------------------------------------------------------- overlay requests
+  function ask(eventName, detail) {
+    return new Promise(function (resolve) {
+      detail.resolve = resolve;
+      window.dispatchEvent(new CustomEvent(eventName, { detail: detail }));
+    });
+  }
+
+  /** Open the PIN pad. mode "login" (default) or "change". Resolves true on success. */
+  function requestPin(opts) {
+    return ask("pin-request", { mode: (opts && opts.mode) || "login" });
+  }
+
+  /** Open the keyboard. opts.submit(text) resolves null to accept or an error message. */
+  function requestText(opts) {
+    return ask("keyboard-request", opts || {});
+  }
+
+  function confirmAsk(opts) {
+    return ask("confirm-request", opts || {});
+  }
+
+  function toast(text) {
+    window.dispatchEvent(new CustomEvent("toast", { detail: { text: text } }));
+  }
+
+  /** Show a toast after the next page load (survives location changes). */
+  function toastNextPage(text) {
+    try { window.sessionStorage.setItem("touchToast", text); } catch (e) { /* private mode */ }
+  }
+
+  // ------------------------------------------------------------------ PIN pad
+  var PIN_STEPS = {
+    login: { title: "PIN de administrador", help: "Solo para adultos: crear usuarios y cambiar ajustes." },
+    create: { title: "Crea el PIN", help: "Elige de 4 a 8 números que recuerdes. Los niños no deben saberlo." },
+    repeat: { title: "Repite el PIN", help: "Escríbelo otra vez para comprobar que es el mismo." },
+    current: { title: "PIN actual", help: "Para cambiar el PIN, escribe primero el que tienes ahora." },
+    "new": { title: "PIN nuevo", help: "De 4 a 8 números." },
+    repeatNew: { title: "Repite el PIN nuevo", help: "Escríbelo otra vez para comprobar que es el mismo." }
+  };
+
+  function pinPad(config) {
+    config = config || {};
+    return {
+      inline: !!config.inline,
+      open: !!config.inline,
+      mode: config.mode || "login",
+      step: config.mode === "create" ? "create" : "login",
+      digits: "",
+      first: "",
+      current: "",
+      msg: "",
+      msgOk: false,
+      busy: false,
+      lockLeft: 0,
+      resolve: null,
+      _timer: null,
+      keys: ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
+
+      get title() { return PIN_STEPS[this.step].title; },
+      get help() { return PIN_STEPS[this.step].help; },
+      get dots() {
+        var out = [];
+        var n = Math.max(PIN_MIN, this.digits.length);
+        for (var i = 0; i < n; i++) out.push({ on: i < this.digits.length, extra: i >= PIN_MIN });
+        return out;
+      },
+      get disabled() { return this.busy || this.lockLeft > 0; },
+
+      start: function (detail) {
+        if (this.inline) return;
+        if (this.open && this.resolve) this.resolve(false);
+        this.mode = detail.mode || "login";
+        this.step = this.mode === "change" ? "current" : "login";
+        this.resolve = detail.resolve;
+        this.digits = this.first = this.current = "";
+        this.msg = "";
+        this.open = true;
+        this.checkLock();
+      },
+      checkLock: function () {
+        var self = this;
+        api("/touch/api/admin/status").then(function (res) {
+          if (res.ok && res.data.locked_seconds > 0) self.lock(res.data.locked_seconds);
+        });
+      },
+      close: function (result) {
+        this.open = this.inline;
+        this.digits = "";
+        if (this.resolve) { var r = this.resolve; this.resolve = null; r(result); }
+      },
+      cancel: function () { this.close(false); },
+      press: function (d) {
+        if (this.disabled) return;
+        if (this.digits.length >= PIN_MAX) return;
+        this.digits += d;
+        if (!this.msgOk) this.msg = "";
+      },
+      back: function () {
+        if (this.disabled) return;
+        this.digits = this.digits.slice(0, -1);
+      },
+      onKey: function (e) {
+        if (!this.open || (!this.inline && !this.resolve)) return;
+        if (/^[0-9]$/.test(e.key)) this.press(e.key);
+        else if (e.key === "Backspace") this.back();
+        else if (e.key === "Enter") this.ok();
+        else if (e.key === "Escape" && !this.inline) this.cancel();
+        else return;
+        e.preventDefault();
+      },
+      fail: function (text) {
+        this.msg = text;
+        this.msgOk = false;
+        this.digits = "";
+        var box = this.$refs.box;
+        if (box) {
+          box.classList.remove("shake");
+          void box.offsetWidth;
+          box.classList.add("shake");
+        }
+      },
+      lock: function (seconds) {
+        var self = this;
+        this.lockLeft = Math.ceil(seconds);
+        this.digits = "";
+        clearInterval(this._timer);
+        var tick = function () {
+          if (self.lockLeft <= 0) { clearInterval(self._timer); self.msg = ""; return; }
+          self.msg = "Demasiados intentos. Espera " + self.lockLeft + " s.";
+          self.lockLeft -= 1;
+        };
+        tick();
+        this._timer = setInterval(tick, 1000);
+      },
+      handle: function (res) {
+        if (res.data.error === "locked") { this.lock(res.data.locked_seconds || 60); return true; }
+        if (res.data.error === "pin_not_set") { goFirstPin(); return true; }
+        return false;
+      },
+      ok: function () {
+        if (this.disabled) return;
+        if (this.digits.length < PIN_MIN) { this.fail("Mínimo " + PIN_MIN + " números."); return; }
+        var pin = this.digits;
+        var self = this;
+        if (this.step === "login") {
+          this.busy = true;
+          api("/touch/api/admin/login", { pin: pin }).then(function (res) {
+            self.busy = false;
+            if (res.ok) { self.close(true); return; }
+            if (!self.handle(res)) self.fail(errorText(res.data.error));
+          });
+        } else if (this.step === "current") {
+          this.current = pin;
+          this.digits = "";
+          this.step = "new";
+        } else if (this.step === "create" || this.step === "new") {
+          this.first = pin;
+          this.digits = "";
+          this.step = this.step === "create" ? "repeat" : "repeatNew";
+        } else if (this.step === "repeat" || this.step === "repeatNew") {
+          if (pin !== this.first) {
+            this.step = this.step === "repeat" ? "create" : "new";
+            this.first = "";
+            this.fail("No coinciden. Empieza otra vez.");
+            return;
+          }
+          this.busy = true;
+          if (this.step === "repeat") this.submitFirst(pin); else this.submitChange(pin);
+        }
+      },
+      submitFirst: function (pin) {
+        var self = this;
+        api("/touch/api/admin/first_pin", { pin: pin }).then(function (res) {
+          if (res.ok || res.data.error === "pin_already_set") {
+            self.msg = "¡PIN creado!";
+            self.msgOk = true;
+            toastNextPage("¡Listo! Ahora crea los usuarios con «+ Nuevo».");
+            setTimeout(function () { window.location.href = "/touch"; }, 700);
+            return;
+          }
+          self.busy = false;
+          self.step = "create";
+          self.fail(errorText(res.data.error));
+        });
+      },
+      submitChange: function (pin) {
+        var self = this;
+        api("/touch/api/admin/change_pin", { current: this.current, "new": pin }).then(function (res) {
+          self.busy = false;
+          if (res.ok) { self.close(true); return; }
+          if (res.data.error === "admin_required") {
+            self.close(false);
+            toast("La sesión de administración ha caducado. Vuelve a intentarlo.");
+            return;
+          }
+          if (self.handle(res)) { self.step = "current"; return; }
+          self.step = res.data.error === "wrong_pin" ? "current" : "new";
+          self.fail(res.data.error === "wrong_pin" ? "El PIN actual no es correcto." : errorText(res.data.error));
+        });
+      }
+    };
+  }
+
+  // ------------------------------------------------------- on-screen keyboard
+  var ACCENTS = { a: "á", e: "é", i: "í", o: "ó", u: "ú" };
+
+  function onScreenKeyboard() {
+    return {
+      open: false,
+      title: "",
+      value: "",
+      shift: false,
+      accent: false,
+      msg: "",
+      busy: false,
+      submit: null,
+      resolve: null,
+      max: MAX_NAME,
+      rows: [
+        ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+        ["a", "s", "d", "f", "g", "h", "j", "k", "l", "ñ"],
+        ["z", "x", "c", "v", "b", "n", "m", "´"]
+      ],
+
+      label: function (k) { return k === "´" ? "´" : (this.shift ? k.toUpperCase() : k); },
+      start: function (detail) {
+        if (this.open && this.resolve) this.resolve(null);
+        this.title = detail.title || "Escribe";
+        this.value = detail.value || "";
+        this.submit = detail.submit || null;
+        this.resolve = detail.resolve;
+        this.msg = "";
+        this.accent = false;
+        this.busy = false;
+        this.autoShift();
+        this.open = true;
+      },
+      autoShift: function () {
+        this.shift = this.value.length === 0 || this.value.slice(-1) === " ";
+      },
+      type: function (k) {
+        if (this.busy) return;
+        if (k === "´") { this.accent = !this.accent; return; }
+        if (this.value.length >= this.max) { this.msg = errorText("too_long"); return; }
+        var ch = this.accent && ACCENTS[k] ? ACCENTS[k] : k;
+        this.accent = false;
+        this.value += this.shift ? ch.toUpperCase() : ch;
+        this.msg = "";
+        this.autoShift();
+      },
+      space: function () {
+        if (this.busy || this.value.length === 0 || this.value.slice(-1) === " ") return;
+        if (this.value.length >= this.max) { this.msg = errorText("too_long"); return; }
+        this.value += " ";
+        this.autoShift();
+      },
+      back: function () {
+        if (this.busy) return;
+        this.value = this.value.slice(0, -1);
+        this.msg = "";
+        this.autoShift();
+      },
+      toggleShift: function () { this.shift = !this.shift; },
+      cancel: function () { this.finish(null); },
+      finish: function (result) {
+        this.open = false;
+        if (this.resolve) { var r = this.resolve; this.resolve = null; r(result); }
+      },
+      ok: function () {
+        if (this.busy) return;
+        var text = this.value.trim();
+        if (!text) { this.msg = errorText("empty"); return; }
+        if (!this.submit) { this.finish(text); return; }
+        var self = this;
+        this.busy = true;
+        Promise.resolve(this.submit(text)).then(function (err) {
+          self.busy = false;
+          if (err) self.msg = err; else self.finish(text);
+        });
+      },
+      onKey: function (e) {
+        if (!this.open) return;
+        if (e.key === "Enter") this.ok();
+        else if (e.key === "Escape") this.cancel();
+        else if (e.key === "Backspace") this.back();
+        else if (e.key === " ") this.space();
+        else if (e.key.length === 1 && /[a-zñáéíóúü]/i.test(e.key)) {
+          if (this.value.length >= this.max) { this.msg = errorText("too_long"); }
+          else { this.value += e.key; this.msg = ""; this.autoShift(); }
+        } else return;
+        e.preventDefault();
+      }
+    };
+  }
+
+  // ----------------------------------------------------------- confirm, toast
+  function confirmBox() {
+    return {
+      open: false, title: "", text: "", okLabel: "Aceptar", danger: false, resolve: null,
+      start: function (d) {
+        if (this.open && this.resolve) this.resolve(false);
+        this.title = d.title || "";
+        this.text = d.text || "";
+        this.okLabel = d.okLabel || "Aceptar";
+        this.danger = !!d.danger;
+        this.resolve = d.resolve;
+        this.open = true;
+      },
+      answer: function (v) {
+        this.open = false;
+        if (this.resolve) { var r = this.resolve; this.resolve = null; r(v); }
+      }
+    };
+  }
+
+  function toastBox() {
+    return {
+      text: "", visible: false, _t: null,
+      init: function () {
+        var pending = null;
+        try {
+          pending = window.sessionStorage.getItem("touchToast");
+          window.sessionStorage.removeItem("touchToast");
+        } catch (e) { /* private mode */ }
+        if (pending) this.show(pending);
+      },
+      show: function (text) {
+        var self = this;
+        this.visible = false;
+        this.text = text;
+        this.$nextTick(function () { self.visible = true; });
+        clearTimeout(this._t);
+        this._t = setTimeout(function () { self.visible = false; }, 2800);
+      }
+    };
+  }
+
+  // -------------------------------------------------------------------- pages
+  function pickerPage() {
+    return {
+      busy: false,
+      choose: function (id, el) {
+        if (this.busy) return;
+        this.busy = true;
+        el.classList.add("is-chosen");
+        var self = this;
+        api("/touch/api/select", { profile_id: id }).then(function (res) {
+          if (res.ok) { setTimeout(function () { window.location.href = "/touch/perfil"; }, 260); return; }
+          self.busy = false;
+          el.classList.remove("is-chosen");
+          if (res.data.error === "not_found") { window.location.reload(); return; }
+          toast(errorText(res.data.error));
+        });
+      },
+      newProfile: function () {
+        ensureAdmin().then(function (ok) {
+          if (!ok) return null;
+          return requestText({
+            title: "Nombre del nuevo usuario",
+            submit: function (name) {
+              return adminCall("/touch/api/admin/profiles", { name: name }).then(function (res) {
+                return res.ok ? null : errorText(res.data.error);
+              });
+            }
+          });
+        }).then(function (name) {
+          if (!name) return;
+          toastNextPage("¡Hola, " + name + "! Toca tu tarjeta para empezar.");
+          window.location.reload();
+        });
+      },
+      settings: function () {
+        ensureAdmin().then(function (ok) {
+          if (ok) window.location.href = "/touch/admin/usuarios";
+        });
+      }
+    };
+  }
+
+  function profilePage(initial) {
+    return {
+      theme: initial.theme,
+      avatar: initial.avatar,
+      avatarBase: initial.avatarBase,
+      save: function (field, value) {
+        var previous = this[field];
+        if (previous === value) return;
+        this[field] = value;
+        if (field === "theme") document.documentElement.setAttribute("data-theme", value);
+        var body = {};
+        body[field] = value;
+        var self = this;
+        api("/touch/api/me/prefs", body).then(function (res) {
+          if (res.ok) return;
+          if (res.data.error === "no_profile") { window.location.href = "/touch"; return; }
+          self[field] = previous;
+          if (field === "theme") document.documentElement.setAttribute("data-theme", previous);
+          toast(errorText(res.data.error));
+        });
+      }
+    };
+  }
+
+  function adminUsers() {
+    return {
+      ready: false,
+      profiles: [],
+      avatarBase: "/static/touch/avatars/",
+      init: function () {
+        var self = this;
+        ensureAdmin().then(function (ok) {
+          if (!ok) { window.location.href = "/touch"; return; }
+          self.ready = true;
+          self.load();
+        });
+      },
+      load: function () {
+        var self = this;
+        return api("/touch/api/profiles").then(function (res) {
+          if (res.ok) self.profiles = res.data.profiles;
+          else toast(errorText(res.data.error));
+        });
+      },
+      initial: function (name) { return (name || "?").charAt(0).toUpperCase(); },
+      create: function () {
+        var self = this;
+        requestText({
+          title: "Nombre del nuevo usuario",
+          submit: function (name) {
+            return adminCall("/touch/api/admin/profiles", { name: name }).then(function (res) {
+              return res.ok ? null : errorText(res.data.error);
+            });
+          }
+        }).then(function (name) {
+          if (!name) return;
+          self.load();
+          toast("Usuario «" + name + "» creado.");
+        });
+      },
+      rename: function (p) {
+        var self = this;
+        requestText({
+          title: "Nuevo nombre",
+          value: p.name,
+          submit: function (name) {
+            if (name === p.name) return null;
+            return adminCall("/touch/api/admin/profiles/" + p.id + "/rename", { name: name }).then(function (res) {
+              return res.ok ? null : errorText(res.data.error);
+            });
+          }
+        }).then(function (name) {
+          if (!name || name === p.name) return;
+          self.load();
+          toast("Ahora se llama «" + name + "».");
+        });
+      },
+      remove: function (p) {
+        var self = this;
+        confirmAsk({
+          title: "¿Borrar a " + p.name + "?",
+          text: "También se borran sus puntuaciones y favoritas. No se puede deshacer.",
+          okLabel: "Borrar",
+          danger: true
+        }).then(function (yes) {
+          if (!yes) return null;
+          return adminCall("/touch/api/admin/profiles/" + p.id + "/delete");
+        }).then(function (res) {
+          if (!res) return;
+          if (res.ok) toast("Usuario borrado.");
+          else if (res.data.error !== "cancelled") toast(errorText(res.data.error));
+          self.load();
+        });
+      },
+      changePin: function () {
+        ensureAdmin().then(function (ok) {
+          if (!ok) return false;
+          return requestPin({ mode: "change" });
+        }).then(function (changed) {
+          if (changed) toast("PIN cambiado.");
+        });
+      },
+      logout: function () {
+        api("/touch/api/admin/logout", {}).then(function () {
+          toastNextPage("Has salido de administración.");
+          window.location.href = "/touch";
+        });
+      }
+    };
+  }
+
+  window.Touch = {
+    api: api, adminCall: adminCall, ensureAdmin: ensureAdmin, requestPin: requestPin,
+    requestText: requestText, confirmAsk: confirmAsk, toast: toast, errorText: errorText
+  };
+  window.pinPad = pinPad;
+  window.onScreenKeyboard = onScreenKeyboard;
+  window.confirmBox = confirmBox;
+  window.toastBox = toastBox;
+  window.pickerPage = pickerPage;
+  window.profilePage = profilePage;
+  window.adminUsers = adminUsers;
+})();

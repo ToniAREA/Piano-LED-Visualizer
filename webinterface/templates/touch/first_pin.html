@@ -1,0 +1,20 @@
+{% extends "touch/base.html" %}
+{% from "touch/_pinpad.html" import pin_info, pin_keys %}
+{% block title %}Bienvenida · Crear PIN{% endblock %}
+{% block body %}
+<main class="screen" x-data="pinPad({ inline: true, mode: 'create' })" @keydown.window="onKey($event)">
+  <div class="welcome">
+    <div class="intro">
+      <div class="faces" aria-hidden="true">
+        {% for a in ["gato-piano", "pulpo-bateria", "leon-batuta", "panda-xilofono", "cohete-notas"] %}
+        <img src="{{ url_for('static', filename='touch/avatars/' ~ a ~ '.svg') }}" alt="">
+        {% endfor %}
+      </div>
+      <h1>¡Bienvenidos al piano!</h1>
+      <p>Antes de empezar, un adulto crea el <strong>PIN de administrador</strong>: sirve para crear usuarios y cambiar ajustes.</p>
+      <div class="sheet pinpad inline" x-ref="box">{{ pin_info(show_icon=false) }}</div>
+    </div>
+    {{ pin_keys() }}
+  </div>
+</main>
+{% endblock %}

@@ -1,0 +1,154 @@
+"""Touch-screen pages: routing, escaping, themes and avatars."""
+import os
+import re
+import subprocess
+import sys
+
+import pytest
+
+from touch_harness import ROOT, make_client
+
+STATIC = os.path.join(ROOT, "webinterface", "static", "touch")
+THEME_VARS = ("--bg", "--surface", "--text", "--text-muted", "--accent", "--on-accent")
+
+
+@pytest.fixture
+def env(tmp_path):
+    return make_client(str(tmp_path))
+
+
+def _with_pin(client, pin="1234"):
+    assert client.post("/touch/api/admin/first_pin", json={"pin": pin}).status_code == 200
+
+
+def _theme_blocks():
+    with open(os.path.join(STATIC, "themes.css"), encoding="utf-8") as f:
+        css = f.read()
+    blocks = {}
+    for theme_id, body in re.findall(r'\[data-theme="([a-z]+)"\]\s*\{([^}]*)\}', css):
+        blocks[theme_id] = dict(re.findall(r"(--[a-z-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;", body))
+    return blocks
+
+
+def _luminance(hex_color):
+    def channel(c):
+        c = c / 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+
+
+def _contrast(a, b):
+    la, lb = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def test_touch_redirects_to_first_pin_when_unset(env):
+    client, _ = env
+    r = client.get("/touch")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/touch/primer-pin")
+    for path in ("/touch/perfil", "/touch/admin/usuarios"):
+        assert client.get(path).headers["Location"].endswith("/touch/primer-pin")
+    assert client.get("/touch/primer-pin").status_code == 200
+
+
+def test_first_pin_page_redirects_once_pin_is_set(env):
+    client, _ = env
+    _with_pin(client)
+    r = client.get("/touch/primer-pin")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/touch")
+
+
+def test_picker_lists_profiles_escaped(env):
+    client, state = env
+    _with_pin(client)
+    state.profile_manager.create_profile("<b>x</b>")
+    state.profile_manager.create_profile("Dani")
+    html = client.get("/touch").get_data(as_text=True)
+    assert "&lt;b&gt;x&lt;/b&gt;" in html and "<b>x</b>" not in html
+    assert "Dani" in html and 'data-theme="noche"' in html
+    assert "¿Quién va a tocar?" in html
+
+
+def test_profile_page_needs_selection_and_uses_profile_theme(env):
+    client, state = env
+    _with_pin(client)
+    assert client.get("/touch/perfil").headers["Location"].endswith("/touch")
+    pid = state.profile_manager.create_profile("Dani")
+    state.profile_manager.set_prefs(pid, theme="bosque", avatar="pulpo-bateria")
+    assert client.post("/touch/api/select", json={"profile_id": pid}).status_code == 200
+    r = client.get("/touch/perfil")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200
+    assert '<html lang="es" data-theme="bosque">' in html
+    assert "touch/avatars/pulpo-bateria.svg" in html
+    for avatar in state.profile_manager.AVATARS:
+        assert f'touch/avatars/{avatar}.svg' in html
+    for theme in state.profile_manager.THEMES:
+        assert f'data-theme="{theme}"' in html
+
+
+def test_admin_users_page_renders(env):
+    client, _ = env
+    _with_pin(client)
+    r = client.get("/touch/admin/usuarios")
+    assert r.status_code == 200 and "Usuarios" in r.get_data(as_text=True)
+
+
+def test_touch_static_assets_served(env):
+    client, _ = env
+    for name in ("touch.css", "themes.css", "touch.js"):
+        assert client.get(f"/static/touch/{name}").status_code == 200
+
+
+def test_all_avatar_files_exist():
+    from lib.profile_manager import ProfileManager
+    assert len(ProfileManager.AVATARS) == 20
+    for avatar in ProfileManager.AVATARS:
+        path = os.path.join(STATIC, "avatars", f"{avatar}.svg")
+        assert os.path.isfile(path), avatar
+        with open(path, encoding="utf-8") as f:
+            svg = f.read()
+        assert 'viewBox="0 0 128 128"' in svg, avatar
+        assert "<text" not in svg and "href" not in svg, avatar
+        assert os.path.getsize(path) < 4096, avatar
+        colors = {c.lower() for c in re.findall(r"#[0-9a-fA-F]{6}", svg)}
+        assert 2 <= len(colors) <= 4, (avatar, colors)
+
+
+def test_themes_css_has_all_ids():
+    from lib.profile_manager import ProfileManager
+    blocks = _theme_blocks()
+    assert set(blocks) == set(ProfileManager.THEMES)
+    for theme_id, variables in blocks.items():
+        for var in THEME_VARS:
+            assert var in variables, (theme_id, var)
+
+
+def test_theme_contrast():
+    for theme_id, v in _theme_blocks().items():
+        assert _contrast(v["--text"], v["--bg"]) >= 4.5, theme_id
+        assert _contrast(v["--on-accent"], v["--accent"]) >= 4.5, theme_id
+        assert _contrast(v["--text"], v["--surface"]) >= 4.5, theme_id
+        assert _contrast(v["--text-muted"], v["--bg"]) >= 4.5, theme_id
+
+
+@pytest.mark.skipif(os.environ.get("PLV_DEV") == "1", reason="dev routes enabled in this run")
+def test_sample_sheet_hidden_outside_dev_mode(env):
+    client, _ = env
+    assert client.get("/touch/dev/muestrario").status_code == 404
+
+
+def test_sample_sheet_available_in_dev_mode(tmp_path):
+    code = (
+        "import sys; sys.path.insert(0, 'tests')\n"
+        "from touch_harness import make_client\n"
+        f"client, _ = make_client({str(tmp_path)!r})\n"
+        "r = client.get('/touch/dev/muestrario')\n"
+        "html = r.get_data(as_text=True)\n"
+        "assert r.status_code == 200, r.status_code\n"
+        "assert 'cohete-notas' in html and 'data-theme=\"caramelo\"' in html\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True,
+                            env={**os.environ, "PLV_DEV": "1"}, timeout=60)
+    assert result.returncode == 0, result.stderr[-2000:]

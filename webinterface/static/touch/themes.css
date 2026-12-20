@@ -1,0 +1,76 @@
+/* Touch-screen themes. One block per theme id (see ProfileManager.THEMES).
+   Six required variables per theme; text on --bg/--surface and --on-accent on --accent
+   stay at or above 4.5:1 (checked by tests/test_touch_pages.py). The extra variables
+   (--bg-2, --surface-2, --accent-2) only add depth to gradients and borders. */
+
+[data-theme="noche"] {
+  --bg: #141a36;
+  --bg-2: #26326b;
+  --surface: #222c5e;
+  --surface-2: #2f3c78;
+  --text: #f5f6ff;
+  --text-muted: #b4bce6;
+  --accent: #ffcb47;
+  --accent-2: #ff8fb1;
+  --on-accent: #241a00;
+}
+
+[data-theme="oceano"] {
+  --bg: #04283b;
+  --bg-2: #0a5170;
+  --surface: #0c3d56;
+  --surface-2: #125272;
+  --text: #ecfbff;
+  --text-muted: #a4d6e6;
+  --accent: #3fe0cc;
+  --accent-2: #8fd3ff;
+  --on-accent: #022a2a;
+}
+
+[data-theme="bosque"] {
+  --bg: #0f2a1c;
+  --bg-2: #22553a;
+  --surface: #1b3d2a;
+  --surface-2: #275238;
+  --text: #f1fcef;
+  --text-muted: #b0d6b8;
+  --accent: #a6e35f;
+  --accent-2: #ffd36b;
+  --on-accent: #142406;
+}
+
+[data-theme="atardecer"] {
+  --bg: #2c1530;
+  --bg-2: #6b2647;
+  --surface: #42203f;
+  --surface-2: #5a2a50;
+  --text: #fff3ec;
+  --text-muted: #f0c2c8;
+  --accent: #ff9a52;
+  --accent-2: #ffd166;
+  --on-accent: #2e1205;
+}
+
+[data-theme="caramelo"] {
+  --bg: #3a1342;
+  --bg-2: #6e2170;
+  --surface: #521b5a;
+  --surface-2: #6a2674;
+  --text: #fff0fa;
+  --text-muted: #f2bfe2;
+  --accent: #ff7cc3;
+  --accent-2: #8ce8ff;
+  --on-accent: #33051f;
+}
+
+[data-theme="clasico"] {
+  --bg: #f6f1e6;
+  --bg-2: #e9e0cc;
+  --surface: #ffffff;
+  --surface-2: #efe8d8;
+  --text: #1e2233;
+  --text-muted: #555a6e;
+  --accent: #3946b0;
+  --accent-2: #e0a526;
+  --on-accent: #ffffff;
+}

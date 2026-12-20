@@ -1,0 +1,35 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Muestrario de temas y avatares{% endblock %}
+{% block body_class %}sample-sheet{% endblock %}
+{% block body %}
+<main class="sample">
+  <h1 class="title">Muestrario (solo desarrollo)</h1>
+  <p class="subtitle">6 temas y 20 avatares. Las tarjetas usan exactamente las variables de cada tema.</p>
+
+  <h2 class="section-title">Temas</h2>
+  <div class="sample-themes">
+    {% for t in themes %}
+    <div class="sample-theme" data-theme="{{ t.id }}">
+      <div class="sample-theme-head">
+        <img class="avatar" src="{{ url_for('static', filename='touch/avatars/' ~ avatars[loop.index0 * 3] ~ '.svg') }}" alt="">
+        <div><strong>{{ t.name }}</strong><br><span class="muted">id: {{ t.id }}</span></div>
+      </div>
+      <div class="sample-surface">Texto sobre superficie</div>
+      <button type="button" class="btn btn-accent">Botón</button>
+    </div>
+    {% endfor %}
+  </div>
+
+  <h2 class="section-title">Avatares (120 px y 48 px)</h2>
+  <div class="sample-avatars">
+    {% for a in avatars %}
+    <figure>
+      <img src="{{ url_for('static', filename='touch/avatars/' ~ a ~ '.svg') }}" width="120" height="120" alt="">
+      <img src="{{ url_for('static', filename='touch/avatars/' ~ a ~ '.svg') }}" width="48" height="48" alt="">
+      <figcaption>{{ a }}</figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+</main>
+{% endblock %}

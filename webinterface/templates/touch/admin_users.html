@@ -1,0 +1,33 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Administración · Usuarios{% endblock %}
+{% block body %}
+<main class="screen" x-data="adminUsers()" x-init="init()">
+  <header class="topbar">
+    <a class="btn btn-round btn-ghost" href="{{ url_for('touch_home') }}" aria-label="Volver">{{ icons.back() }}</a>
+    <div class="grow"><h1 class="hello">Usuarios</h1></div>
+    <span class="admin-badge">{{ icons.lock() }} Modo adulto</span>
+  </header>
+
+  <section class="user-list" x-show="ready" style="display:none">
+    <template x-for="p in profiles" :key="p.id">
+      <div class="user-row">
+        <template x-if="p.avatar"><img class="avatar" :src="avatarBase + p.avatar + '.svg'" alt=""></template>
+        <template x-if="!p.avatar"><span class="avatar-initial" x-text="initial(p.name)"></span></template>
+        <span class="name" x-text="p.name"></span>
+        <button type="button" class="btn" @click="rename(p)">{{ icons.pencil() }} Renombrar</button>
+        <button type="button" class="btn btn-danger" @click="remove(p)">{{ icons.trash() }} Borrar</button>
+      </div>
+    </template>
+    <p class="empty-note muted" x-show="profiles.length === 0">Todavía no hay usuarios. Crea el primero con «Nuevo usuario».</p>
+  </section>
+
+  <footer class="admin-foot" x-show="ready" style="display:none">
+    <button type="button" class="btn btn-accent" @click="create()">{{ icons.plus() }} Nuevo usuario</button>
+    <div class="admin-foot-right">
+      <button type="button" class="btn" @click="changePin()">{{ icons.key() }} Cambiar PIN</button>
+      <button type="button" class="btn btn-ghost" @click="logout()">{{ icons.logout() }} Salir de administración</button>
+    </div>
+  </footer>
+</main>
+{% endblock %}

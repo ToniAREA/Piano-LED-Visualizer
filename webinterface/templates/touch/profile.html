@@ -1,0 +1,50 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Mi perfil{% endblock %}
+{% block body %}
+{% set avatar_base = url_for('static', filename='touch/avatars/') %}
+<main class="screen" x-data='profilePage({{ {"theme": theme, "avatar": me.avatar, "avatarBase": avatar_base} | tojson }})'>
+  <header class="topbar">
+    <span class="tile-sm">
+      <img class="avatar head-avatar" x-show="avatar" :src="avatar ? avatarBase + avatar + '.svg' : ''"
+           {% if me.avatar %}src="{{ avatar_base }}{{ me.avatar }}.svg"{% endif %} alt="">
+      <span class="avatar-initial head-avatar" x-show="!avatar" {% if me.avatar %}style="display:none"{% endif %}>{{ me.name[:1] | upper }}</span>
+    </span>
+    <div class="grow">
+      <h1 class="hello">¡Hola, {{ me.name }}!</h1>
+      <p class="muted">Elige tu tema y tu avatar. Son solo tuyos.</p>
+    </div>
+    <a class="btn" href="{{ url_for('touch_home') }}">{{ icons.users() }} Cambiar usuario</a>
+  </header>
+
+  <div class="profile-body">
+    <section class="panel">
+      <h2 class="section-title">Tema</h2>
+      <div class="theme-grid">
+        {% for t in themes %}
+        <button type="button" class="theme-swatch" @click="save('theme', '{{ t.id }}')" aria-label="Tema {{ t.name }}">
+          <span class="mini" data-theme="{{ t.id }}" :class="{ 'is-selected-ring': theme === '{{ t.id }}' }">
+            <span class="aa">Aa</span><span class="dot2"></span><span class="dot"></span>
+          </span>
+          <span class="label">{{ t.name }}</span>
+          <span class="check-badge" x-show="theme === '{{ t.id }}'" {% if t.id != theme %}style="display:none"{% endif %}>{{ icons.check() }}</span>
+        </button>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2 class="section-title">Avatar</h2>
+      <div class="avatar-grid">
+        {% for a in avatars %}
+        <button type="button" class="avatar-choice" @click="save('avatar', '{{ a }}')"
+                :class="{ 'is-selected-ring': avatar === '{{ a }}', 'is-selected': avatar === '{{ a }}' }" aria-label="{{ a }}">
+          <img src="{{ avatar_base }}{{ a }}.svg" alt="">
+          <span class="check-badge" x-show="avatar === '{{ a }}'" {% if a != me.avatar %}style="display:none"{% endif %}>{{ icons.check() }}</span>
+        </button>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+</main>
+{% endblock %}

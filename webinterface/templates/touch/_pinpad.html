@@ -1,0 +1,22 @@
+{# PIN pad pieces, used inside an Alpine pinPad() scope. #}
+{% import "touch/_icons.html" as icons %}
+{% macro pin_info(show_icon=true) %}
+<div class="info">
+  {% if show_icon %}<div class="lock-icon">{{ icons.lock() }}</div>{% endif %}
+  <h2 x-text="title"></h2>
+  <p class="help" x-text="help"></p>
+  <div class="pin-dots" aria-hidden="true">
+    <template x-for="(d, i) in dots" :key="i"><span :class="{ on: d.on, extra: d.extra }"></span></template>
+  </div>
+  <p class="pin-msg" :class="{ ok: msgOk }" x-text="msg" role="status"></p>
+  {{ caller() if caller }}
+</div>
+{% endmacro %}
+{% macro pin_keys() %}
+<div class="pin-keys">
+  <template x-for="k in keys" :key="k"><button type="button" class="btn" :disabled="disabled" @click="press(k)" x-text="k"></button></template>
+  <button type="button" class="btn small" :disabled="disabled" @click="back()" aria-label="Borrar">{{ icons.backspace() }}</button>
+  <button type="button" class="btn" :disabled="disabled" @click="press('0')">0</button>
+  <button type="button" class="btn btn-accent small" :disabled="disabled" @click="ok()">OK</button>
+</div>
+{% endmacro %}
