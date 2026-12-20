@@ -732,7 +732,8 @@
   };
   var SYSTEM_POLL_MS = 3000;
   var SYSTEM_POLL_TIMEOUT_MS = 4000;
-  var SYSTEM_DOWN_AFTER = 2;  // consecutive failed polls before the server counts as gone
+  var SYSTEM_DOWN_AFTER = 2;
+  var SYSTEM_COMMAND_TIMEOUT_MS = 15000;  // a command still pending after this counts as cut off  // consecutive failed polls before the server counts as gone
 
   /** GET the admin status with a time limit, so polls never pile up. Resolves {ok:false} on failure. */
   function statusWithTimeout(ms) {
@@ -769,7 +770,9 @@
           return api("/touch/api/admin/status");
         }).then(function (before) {
           if (!before) return;
-          self.start(setting, before.ok ? before.data.server_id : null);
+          // Without the current server_id a restart cannot be told apart from the old process: don't send.
+          if (!before.ok || !before.data.server_id) { toast("No se puede comprobar el estado; prueba otra vez"); return; }
+          self.start(setting, before.data.server_id);
         });
       },
       /* Send the command and watch the server. Success: it goes away (restart/shutdown under way) or
@@ -780,7 +783,7 @@
         var action = SYSTEM_ACTIONS[setting];
         var self = this;
         var watch = { sentOk: 0, wentDown: false, over: false, misses: 0, polling: false };
-        var startedAt = Date.now();
+        var startedAt = Date.now();  // reset when the command is actually sent (after any PIN prompt)
         this.waiting = setting;
 
         var finish = function (failText) {
@@ -792,11 +795,18 @@
         };
         var back = function () { finish(null); window.location.href = "/touch"; };
 
-        adminGet("/api/change_setting?setting_name=" + encodeURIComponent(setting) + "&value=0")
-          .then(function (res) {
+        var url = "/api/change_setting?setting_name=" + encodeURIComponent(setting) + "&value=0";
+        adminRequest(function () {
+          startedAt = Date.now();
+          return new Promise(function (resolve) {
+            var timer = setTimeout(function () { resolve({ ok: false, status: 0, data: { error: "network" } }); },
+              SYSTEM_COMMAND_TIMEOUT_MS);
+            api(url).then(function (res) { clearTimeout(timer); resolve(res); });
+          });
+        }).then(function (res) {
             if (watch.over) return;
             if (res.ok) { watch.sentOk = Date.now(); return; }
-            if (res.status === 0) {  // cut off mid-request: probably on its way
+            if (res.status === 0) {  // cut off mid-request or hanging: probably on its way
               watch.wentDown = true;
               watch.sentOk = Date.now();  // but keep the give-up timer in case the server is still up
               return;
@@ -814,17 +824,18 @@
             if (watch.over) return;
             if (!res.ok) {
               watch.misses += 1;
-              if (watch.misses >= SYSTEM_DOWN_AFTER) {
-                watch.wentDown = true;
-                if (setting === "turnoff_rpi") finish(null);  // nothing to come back to: keep the message
-              }
+              // Shutdown keeps the message and keeps polling: if the same server answers again
+              // after the give-up time, the shutdown did not happen.
+              if (watch.misses >= SYSTEM_DOWN_AFTER) watch.wentDown = true;
               return;
             }
             watch.misses = 0;
-            // Restarted: a new server_id (or, with no id to compare, it went away and came back).
-            // The same id after a blip means it never restarted: the give-up timer decides.
-            var restarted = serverId ? (res.data.server_id && res.data.server_id !== serverId) : watch.wentDown;
-            if (restarted) { if (setting !== "turnoff_rpi") back(); return; }
+            // Restarted: a new server_id. The same id (even after a blip) means it never
+            // restarted or shut down: the give-up timer decides.
+            if (res.data.server_id && res.data.server_id !== serverId) {
+              if (setting !== "turnoff_rpi") back();
+              return;
+            }
             if (watch.sentOk && Date.now() - watch.sentOk > action.giveUpMs) finish(action.fail);
           });
         }, SYSTEM_POLL_MS);
