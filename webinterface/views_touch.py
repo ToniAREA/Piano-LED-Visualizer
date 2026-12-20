@@ -1,6 +1,7 @@
 """Touch-screen UI: pages, plus the JSON API for profiles, preferences, favorites and admin PIN."""
 import os
 import sqlite3
+import time
 
 from flask import current_app, jsonify, redirect, render_template, request, session, url_for
 
@@ -335,6 +336,56 @@ def touch_song_notes():
             _NOTES_CACHE.pop(next(iter(_NOTES_CACHE)))
         _NOTES_CACHE[key] = result
     return jsonify(dict(result, success=True, song=song))
+
+
+def _note_index(learning, percent):
+    """Index into notes_time for a percent of song_tracks (counting non-meta messages)."""
+    tracks = getattr(learning, "song_tracks", None) or []
+    try:
+        cut = int(float(percent) * len(tracks) / 100)
+    except (TypeError, ValueError):
+        return 0
+    return sum(1 for msg in tracks[:cut] if not getattr(msg, "is_meta", False))
+
+
+@webinterface.route("/touch/api/practice/state", methods=["GET"])
+def touch_practice_state():
+    """Read-only snapshot of the learning engine, polled by the practice screen."""
+    learning = getattr(app_state, "learning", None)
+    notes_time = list(getattr(learning, "notes_time", None) or [])
+    idx = int(getattr(learning, "current_idx", 0) or 0)
+    pos = float(notes_time[min(max(idx, 0), len(notes_time) - 1)]) if notes_time else 0.0
+    thread = getattr(learning, "t", None)
+    running = bool(thread is not None and thread.is_alive()
+                   and getattr(learning, "is_started_midi", False))
+    scores = getattr(learning, "score_manager", None)
+    colors = getattr(learning, "hand_colorList", None) or []
+
+    def hand_color(attr):
+        i = getattr(learning, attr, 0)
+        return list(colors[i]) if isinstance(i, int) and 0 <= i < len(colors) else [255, 255, 255]
+
+    mistakes = sorted(list(getattr(learning, "right_hand_mistakes", None) or [])
+                      + list(getattr(learning, "left_hand_mistakes", None) or []))[-50:]
+    return jsonify({
+        "success": True,
+        "song": getattr(learning, "current_song_name", None),
+        "loading": int(getattr(learning, "loading", 0) or 0),
+        "running": running,
+        "idx": idx,
+        "pos": pos,
+        "tempo": int(getattr(learning, "set_tempo", 100)),
+        "practice": int(getattr(learning, "practice", 0)),
+        "hands": int(getattr(learning, "hands", 0)),
+        "start_idx": _note_index(learning, getattr(learning, "start_point", 0)),
+        "end_idx": _note_index(learning, getattr(learning, "end_point", 100)),
+        "score": int(scores.get_score()) if scores else 0,
+        "combo": int(scores.get_combo()) if scores else 0,
+        "multiplier": int(scores.get_multiplier()) if scores else 1,
+        "mistakes": mistakes,
+        "hand_colors": {"R": hand_color("hand_colorR"), "L": hand_color("hand_colorL")},
+        "server_time": time.time(),
+    })
 
 
 def _register_dev_routes():

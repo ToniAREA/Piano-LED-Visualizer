@@ -1,5 +1,5 @@
 from webinterface import webinterface, app_state
-from flask import render_template, send_file, request, jsonify
+from flask import render_template, send_file, request, jsonify, session
 from werkzeug.security import safe_join
 from lib.functions import (get_last_logs, find_between, fastColorWipe, play_midi, clamp, validate_schedule_overlaps,
                            HAT_DISABLED, read_cover_open)
@@ -2402,6 +2402,9 @@ def api_update_highscore():
         new_score = int(data.get('score'))
     except (TypeError, ValueError):
         return jsonify(success=False, error="Invalid payload"), 400
+    if profile_id != getattr(app_state, 'current_profile_id', None) \
+            and not app_state.admin_auth.is_admin(session):
+        return jsonify(success=False, error="not_current_profile"), 403
     changed = app_state.profile_manager.update_highscore(profile_id, song_name, new_score)
     return jsonify(success=True, updated=changed)
 
