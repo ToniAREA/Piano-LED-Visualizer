@@ -67,17 +67,29 @@ def _make_midi(path, ntracks):
 
 
 def test_hand_none_for_other_layouts(tmp_path):
-    for n in (1, 3):
-        p = str(tmp_path / f"{n}.mid")
-        _make_midi(p, n)
-        res = extract_notes(p)
-        assert res["notes"] and all(x["h"] is None for x in res["notes"])
+    # 1 track -> channel 0 -> no hand
+    p = str(tmp_path / "1.mid")
+    _make_midi(p, 1)
+    res = extract_notes(p)
+    assert res["notes"] and all(x["h"] is None for x in res["notes"])
+    # 2 tracks -> channels 1, 2
     p = str(tmp_path / "2.mid")
     _make_midi(p, 2)
     res = extract_notes(p)
     assert {x["h"] for x in res["notes"]} == {"R", "L"}
     assert all(x["d"] > 0 for x in res["notes"])
     assert res["time_signature"] == [4, 4] and res["key_sig"] is None
+    # 3 tracks (meta track + 2 note tracks) -> channels 1, 2 as the engine
+    mid = mido.MidiFile(ticks_per_beat=480)
+    mid.tracks.append(mido.MidiTrack([mido.MetaMessage("set_tempo", tempo=500000)]))
+    for note in (60, 48):
+        mid.tracks.append(mido.MidiTrack([
+            mido.Message("note_on", note=note, velocity=64, time=0),
+            mido.Message("note_off", note=note, velocity=0, time=480)]))
+    p = str(tmp_path / "3.mid")
+    mid.save(p)
+    hands = {x["n"]: x["h"] for x in extract_notes(p)["notes"]}
+    assert hands == {60: "R", 48: "L"}
 
 
 def test_song_notes_route(tmp_path):

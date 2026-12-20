@@ -26,8 +26,7 @@ def extract_notes(midi_path: str) -> dict:
                 seen_key = True
 
     # Channel remap as in load_midi: track k -> channel k + offset (offset 1 iff 2 tracks).
-    two_hands = len(mid.tracks) == 2
-    offset = 1 if two_hands else 0
+    offset = 1 if len(mid.tracks) == 2 else 0
     for k, track in enumerate(mid.tracks):
         for msg in track:
             if not msg.is_meta and msg.type in ('note_on', 'note_off'):
@@ -48,9 +47,7 @@ def extract_notes(midi_path: str) -> dict:
             continue
         time_passed += msg.time
         if msg.type == 'note_on' and msg.velocity > 0:
-            hand = None
-            if two_hands:
-                hand = {1: "R", 2: "L"}.get(msg.channel)
+            hand = {1: "R", 2: "L"}.get(msg.channel)  # remapped channel, as the LEDs
             note = {"t": time_passed, "d": None, "n": msg.note, "h": hand, "i": idx}
             notes.append(note)
             open_notes.setdefault((msg.channel, msg.note), []).append(note)
