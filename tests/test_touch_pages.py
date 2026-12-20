@@ -47,7 +47,7 @@ def test_touch_redirects_to_first_pin_when_unset(env):
     client, _ = env
     r = client.get("/touch")
     assert r.status_code == 302 and r.headers["Location"].endswith("/touch/primer-pin")
-    for path in ("/touch/perfil", "/touch/admin/usuarios"):
+    for path in ("/touch/perfil", "/touch/canciones", "/touch/admin/usuarios"):
         assert client.get(path).headers["Location"].endswith("/touch/primer-pin")
     assert client.get("/touch/primer-pin").status_code == 200
 

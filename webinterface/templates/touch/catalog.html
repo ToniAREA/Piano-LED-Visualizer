@@ -1,0 +1,108 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Canciones de {{ me.name }}{% endblock %}
+{% block body_class %}catalog-page{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='touch/catalog.js') }}"></script>{% endblock %}
+{% block body %}
+{# Song titles and composers come from catalog.json / file names: they are only ever
+   bound with x-text (never rendered by Jinja into the HTML, never x-html). #}
+<main class="screen catalog" x-data='catalogPage({{ {"profileId": me.id, "genres": genres} | tojson }})' x-init="init()">
+  <header class="cat-head">
+    <a class="me-link" href="{{ url_for('touch_profile_page') }}" aria-label="Mi perfil">
+      <span class="tile-sm">
+        {% if me.avatar %}
+        <img class="avatar head-avatar" src="{{ url_for('static', filename='touch/avatars/' ~ me.avatar ~ '.svg') }}" alt="">
+        {% else %}
+        <span class="avatar-initial head-avatar">{{ me.name[:1] | upper }}</span>
+        {% endif %}
+      </span>
+      <h1 class="cat-title">Canciones de {{ me.name }}</h1>
+    </a>
+    <button type="button" class="btn search-btn" :class="{ on: query }" @click="search()">
+      {{ icons.search() }}<span class="search-text" x-text="query || 'Buscar…'">Buscar…</span>
+    </button>
+    <button type="button" class="btn btn-round" x-show="query" style="display:none" @click="clearSearch()" aria-label="Borrar la búsqueda">{{ icons.close() }}</button>
+    <a class="btn" href="{{ url_for('touch_home') }}">{{ icons.users() }} Cambiar usuario</a>
+  </header>
+
+  <nav class="cat-bar">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" class="tab" :class="{ on: tab === 'fav' }" :aria-selected="tab === 'fav'" @click="setTab('fav')">
+        <span class="tab-heart">{{ icons.heart() }}</span>Mis favoritas
+      </button>
+      <button type="button" role="tab" class="tab" :class="{ on: tab === 'all' }" :aria-selected="tab === 'all'" @click="setTab('all')">Todas</button>
+      <button type="button" role="tab" class="tab" x-show="hasCourse" style="display:none" :class="{ on: tab === 'course' }" :aria-selected="tab === 'course'" @click="setTab('course')">Curso</button>
+    </div>
+    <div class="chips">
+      <button type="button" class="chip" :class="{ on: genre }" @click="openSheet('genre')">
+        <span class="chip-text" x-text="genre ? shortGenre(genre) : 'Género'">Género</span>{{ icons.chevron_down() }}
+      </button>
+      <button type="button" class="chip" :class="{ on: level }" @click="openSheet('level')">
+        <span class="chip-text" x-text="level ? '★ ' + level : 'Nivel'">Nivel</span>{{ icons.chevron_down() }}
+      </button>
+      <button type="button" class="chip" :class="{ on: hands }" @click="openSheet('hands')">
+        <span class="chip-text" x-text="hands ? handsLabel(hands) : 'Manos'">Manos</span>{{ icons.chevron_down() }}
+      </button>
+    </div>
+  </nav>
+
+  <section class="song-list" x-ref="list" @scroll.passive="rememberScroll()">
+    <p class="list-note" x-show="state === 'loading'">Cargando canciones…</p>
+    <div class="empty-note" x-show="state === 'error'" style="display:none">
+      <p>No se han podido cargar las canciones.</p>
+      <button type="button" class="btn btn-accent" @click="load()">Reintentar</button>
+    </div>
+    <div class="empty-note" x-show="state === 'ready' && visible.length === 0" style="display:none">
+      <p x-text="emptyText()"></p>
+      <button type="button" class="btn" x-show="hasFilters()" @click="clearFilters()">Quitar filtros</button>
+    </div>
+    <div class="song-grid">
+      <template x-for="s in visible" :key="s.file">
+        <div class="song-card">
+          <a class="song-open" :href="practiceUrl(s)">
+            <span class="song-title" x-text="s.title"></span>
+            <span class="song-sub" x-text="subtitle(s)"></span>
+            <span class="song-meta">
+              <span class="stars" x-show="s.level" :aria-label="'Nivel ' + s.level"><span class="on" x-text="starsOn(s.level)"></span><span class="off" x-text="starsOff(s.level)"></span></span>
+              <span class="hands-icon" x-show="s.hands" :class="{ two: s.hands === 2 }" :aria-label="handsLabel(s.hands)">{{ icons.hand() }}{{ icons.hand() }}</span>
+              <span class="score" :class="{ none: !s.best }" x-text="scoreText(s)"></span>
+            </span>
+          </a>
+          <button type="button" class="fav" :class="{ on: s.favorite }" @click="toggleFavorite(s)"
+                  :aria-pressed="s.favorite ? 'true' : 'false'" :aria-label="s.favorite ? 'Quitar de favoritas' : 'Añadir a favoritas'">{{ icons.heart() }}</button>
+        </div>
+      </template>
+    </div>
+  </section>
+
+  <div class="overlay" x-show="sheet" style="display:none" @click.self="sheet = null">
+    <div class="sheet filter-sheet" role="dialog" aria-modal="true">
+      <div class="filter-head">
+        <h2 x-text="sheetTitle()"></h2>
+        <button type="button" class="btn btn-round btn-ghost" @click="sheet = null" aria-label="Cerrar">{{ icons.close() }}</button>
+      </div>
+      <div class="filter-options" x-show="sheet === 'genre'">
+        <button type="button" class="btn opt" :class="{ on: !genre }" @click="pick('genre', null)">Todos</button>
+        <template x-for="g in presentGenres" :key="g">
+          <button type="button" class="btn opt" :class="{ on: genre === g }" @click="pick('genre', g)" x-text="g"></button>
+        </template>
+      </div>
+      <div class="filter-options levels" x-show="sheet === 'level'">
+        <button type="button" class="btn opt" :class="{ on: !level }" @click="pick('level', null)">Todos</button>
+        <template x-for="n in [1, 2, 3, 4, 5]" :key="n">
+          <button type="button" class="btn opt stars" :class="{ on: level === n }" @click="pick('level', n)" :aria-label="'Nivel ' + n"><span class="on" x-text="starsOn(n)"></span><span class="off" x-text="starsOff(n)"></span></button>
+        </template>
+      </div>
+      <div class="filter-options" x-show="sheet === 'hands'">
+        <button type="button" class="btn opt" :class="{ on: !hands }" @click="pick('hands', null)">Todas</button>
+        <button type="button" class="btn opt" :class="{ on: hands === 1 }" @click="pick('hands', 1)">
+          <span class="hands-icon">{{ icons.hand() }}</span>Una mano
+        </button>
+        <button type="button" class="btn opt" :class="{ on: hands === 2 }" @click="pick('hands', 2)">
+          <span class="hands-icon two">{{ icons.hand() }}{{ icons.hand() }}</span>Dos manos
+        </button>
+      </div>
+    </div>
+  </div>
+</main>
+{% endblock %}

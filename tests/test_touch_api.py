@@ -169,7 +169,7 @@ def test_session_cookie_samesite_strict(env):
 def test_touch_pages_503_without_admin_auth(env):
     client, state = env
     state.admin_auth = None
-    for path in ("/touch", "/touch/perfil", "/touch/admin/usuarios", "/touch/primer-pin"):
+    for path in ("/touch", "/touch/perfil", "/touch/canciones", "/touch/admin/usuarios", "/touch/primer-pin"):
         r = client.get(path)
         assert r.status_code == 503, path
         assert "no disponible" in r.get_data(as_text=True)

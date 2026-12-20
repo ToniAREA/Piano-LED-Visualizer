@@ -87,7 +87,8 @@
     return ask("pin-request", { mode: (opts && opts.mode) || "login" });
   }
 
-  /** Open the keyboard. opts.submit(text) resolves null to accept or an error message. */
+  /** Open the keyboard. opts.submit(text) resolves null to accept or an error message.
+      opts.allowEmpty: OK with nothing typed resolves "" (cancel still resolves null). */
   function requestText(opts) {
     return ask("keyboard-request", opts || {});
   }
@@ -315,6 +316,7 @@
       busy: false,
       submit: null,
       resolve: null,
+      allowEmpty: false,
       max: MAX_NAME,
       rows: [
         ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
@@ -328,6 +330,7 @@
         this.title = detail.title || "Escribe";
         this.value = detail.value || "";
         this.submit = detail.submit || null;
+        this.allowEmpty = !!detail.allowEmpty;
         this.resolve = detail.resolve;
         this.msg = "";
         this.accent = false;
@@ -369,6 +372,7 @@
       ok: function () {
         if (this.busy) return;
         var text = this.value.trim();
+        if (!text && this.allowEmpty) { this.finish(""); return; }
         if (!text) { this.msg = errorText("empty"); return; }
         if (!this.submit) { this.finish(text); return; }
         var self = this;
@@ -450,7 +454,7 @@
         el.classList.add("is-chosen");
         var self = this;
         api("/touch/api/select", { profile_id: id }).then(function (res) {
-          if (res.ok) { setTimeout(function () { window.location.href = "/touch/perfil"; }, 260); return; }
+          if (res.ok) { setTimeout(function () { window.location.href = "/touch/canciones"; }, 260); return; }
           self.busy = false;
           el.classList.remove("is-chosen");
           if (res.data.error === "not_found") { window.location.reload(); return; }

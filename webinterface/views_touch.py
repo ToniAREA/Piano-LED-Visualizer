@@ -7,6 +7,7 @@ import time
 from flask import current_app, jsonify, redirect, render_template, request, session, url_for
 
 from lib.log_setup import logger
+from lib.song_catalog import GENRES, load_catalog
 from webinterface import webinterface, app_state
 
 _STATUS = {
@@ -291,6 +292,19 @@ def touch_profile_page():
                            themes=_themes(), avatars=_avatars())
 
 
+@webinterface.route("/touch/canciones")
+def touch_catalog_page():
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    pid = _current_profile_id()
+    me = next((p for p in app_state.profile_manager.get_profiles_with_prefs() if p["id"] == pid), None) \
+        if pid is not None else None
+    if me is None:
+        return redirect(url_for("touch_home"))
+    return render_template("touch/catalog.html", theme=me["theme"] or PICKER_THEME, me=me,
+                           genres=GENRES)
+
+
 @webinterface.route("/touch/admin/usuarios")
 def touch_admin_users_page():
     # The page holds no secrets; every action it takes goes through the guarded API.
@@ -342,6 +356,21 @@ def touch_song_notes():
                 _NOTES_CACHE.pop(next(iter(_NOTES_CACHE)), None)
             _NOTES_CACHE[key] = result
     return jsonify(dict(result, success=True, song=song))
+
+
+@webinterface.route("/touch/api/songs", methods=["GET"])
+def touch_songs():
+    """The catalog for the current profile, with its favorites and best scores."""
+    pid = _current_profile_id()
+    if pid is None:
+        return _error("no_profile")
+    pm = app_state.profile_manager
+    favorites = set(pm.get_favorites(pid))
+    best = pm.get_highscores(pid)
+    songs = [dict(song, favorite=song["file"] in favorites,
+                  best=best.get(song["file"]) or None)  # 0 is the "never played" row
+             for song in load_catalog(_songs_root())]
+    return jsonify({"success": True, "songs": songs})
 
 
 _NONMETA_CACHE = {}  # single entry: (id(song_tracks), len, cut) -> non-meta count

@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='touch/themes.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='touch/touch.css') }}">
   <script src="{{ url_for('static', filename='touch/touch.js') }}"></script>
+  {% block scripts %}{% endblock %}
   <script src="{{ url_for('static', filename='alpine.min.js') }}" defer></script>
 </head>
 <body class="touch {% block body_class %}{% endblock %}">
