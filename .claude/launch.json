@@ -1,1 +1,1 @@
-{"version":"0.0.1","configurations":[{"name":"plv-dev","runtimeExecutable":".venv/bin/python","runtimeArgs":["visualizer.py","--port","5001"],"port":5001}]}
+{"version":"0.0.1","configurations":[{"name":"plv-dev","runtimeExecutable":".venv/bin/python","runtimeArgs":["visualizer.py","--port","5001","--appmode","app","--fontdir","data/fonts"],"port":5001}]}
