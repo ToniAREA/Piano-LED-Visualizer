@@ -271,3 +271,13 @@ try:
 except Exception as e:
     # Silent-ish failure keeps app running
     logger.warning(f"ProfileManager init failed: {e}")
+
+# Admin PIN + persistent secret key (state lives in <repo>/data)
+try:
+    import os as _os
+    from lib.admin_auth import AdminAuth, load_or_create_secret_key
+    _data_dir = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), 'data')
+    webinterface.secret_key = load_or_create_secret_key(_os.path.join(_data_dir, 'secret_key'))
+    app_state.admin_auth = AdminAuth(_data_dir)
+except Exception as e:
+    logger.warning(f"AdminAuth init failed: {e}")
