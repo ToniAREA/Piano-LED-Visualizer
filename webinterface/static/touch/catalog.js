@@ -1,6 +1,10 @@
 /* Touch song catalog (/touch/canciones): tabs, filter chips, search with the on-screen
    keyboard and favorites. Alpine.js 2 factory. Song titles and composers come from
-   catalog.json or file names: they are only bound with x-text, never innerHTML. */
+   catalog.json or file names: they are only bound with x-text, never innerHTML.
+
+   Alpine 2 re-evaluates every binding of the component on any change of its data, so
+   anything that changes often (scroll offset, timers) lives in closure variables, and
+   the filtered list is computed once per state change (refresh), not in a getter. */
 (function () {
   "use strict";
 
@@ -21,13 +25,46 @@
 
   function repeat(ch, n) { return n > 0 ? new Array(n + 1).join(ch) : ""; }
 
+  /** Songs shown for a view: {tab, genre, level, hands, query}. Songs need a _key (fold). */
+  function filterSongs(songs, view) {
+    var q = fold(view.query).trim();
+    return songs.filter(function (s) {
+      if (view.tab === "fav" && !s.favorite) return false;
+      if (view.tab === "course" && s.section !== "curso") return false;
+      if (view.genre && s.genre !== view.genre) return false;
+      if (view.level && s.level !== view.level) return false;
+      if (view.hands && s.hands !== view.hands) return false;
+      return !q || s._key.indexOf(q) >= 0;
+    });
+  }
+
+  /** Message for an empty list, naming the tab and every active filter. */
+  function emptyMessage(view, totalSongs) {
+    var parts = [];
+    if (view.query) parts.push("con «" + view.query + "»");
+    if (view.genre) parts.push(view.genre === "Sin clasificar" ? "sin clasificar" : "de «" + view.genre + "»");
+    if (view.level) parts.push("de nivel " + STAR + " " + view.level);
+    if (view.hands) parts.push(view.hands === 1 ? "a una mano" : "a dos manos");
+    var noun = view.tab === "fav" ? "Ninguna favorita" : view.tab === "course" ? "Ninguna lección" : "Ninguna canción";
+    if (parts.length) return noun + " " + parts.join(" ") + ".";
+    if (view.tab === "fav") return "Aún no tienes favoritas. Toca ♡ en una canción.";
+    if (view.tab === "course" && totalSongs > 0) return "Aún no hay lecciones.";
+    return "Aún no hay canciones. Pide a un adulto que suba alguna.";
+  }
+
   function catalogPage(config) {
     var storeKey = "touchCatalog:" + config.profileId;
     var T = window.Touch;
+    // Non-reactive: written on every scroll event, so kept out of Alpine's data.
+    var scrollTop = 0;
+    var scrollTimer = null;
 
     return {
       state: "loading",     // loading | ready | error
       songs: [],
+      visible: [],          // filterSongs(songs, view), refreshed by refresh()
+      hasCourse: false,
+      presentGenres: [],
       genres: config.genres,
       tab: "all",           // fav | all | course
       genre: null,
@@ -35,8 +72,6 @@
       hands: null,
       query: "",
       sheet: null,          // genre | level | hands while a filter sheet is open
-      _scroll: 0,
-      _scrollTimer: null,
 
       init: function () {
         this.load();
@@ -52,11 +87,26 @@
             return;
           }
           var songs = res.data.songs || [];
-          songs.forEach(function (s) { s._key = fold(s.title + " " + (s.composer || "")); });
+          var present = {};
+          songs.forEach(function (s) {
+            s._key = fold(s.title + " " + (s.composer || ""));
+            present[s.genre] = true;
+          });
+          self.presentGenres = self.genres.filter(function (g) { return present[g]; });
+          self.hasCourse = songs.some(function (s) { return s.section === "curso"; });
           self.songs = songs;
           self.restore();
+          self.refresh();
           self.state = "ready";
+          self.$nextTick(function () { if (self.$refs.list) self.$refs.list.scrollTop = scrollTop; });
         });
+      },
+
+      view: function () {
+        return { tab: this.tab, genre: this.genre, level: this.level, hands: this.hands, query: this.query };
+      },
+      refresh: function () {
+        this.visible = filterSongs(this.songs, this.view());
       },
 
       // ---- remembered view (back from the practice screen lands in the same place)
@@ -72,66 +122,41 @@
           this.level = [1, 2, 3, 4, 5].indexOf(saved.level) >= 0 ? saved.level : null;
           this.hands = saved.hands === 1 || saved.hands === 2 ? saved.hands : null;
           this.query = typeof saved.query === "string" ? saved.query.slice(0, 40) : "";
-          this._scroll = Number(saved.scroll) || 0;
+          scrollTop = Number(saved.scroll) || 0;
         } else {
           this.tab = this.songs.some(function (s) { return s.favorite; }) ? "fav" : "all";
         }
         if (this.tab === "course" && !this.hasCourse) this.tab = "all";
-        var self = this;
-        var top = this._scroll;
-        this.$nextTick(function () { if (self.$refs.list) self.$refs.list.scrollTop = top; });
       },
       remember: function () {
         try {
-          window.sessionStorage.setItem(storeKey, JSON.stringify({
-            tab: this.tab, genre: this.genre, level: this.level, hands: this.hands,
-            query: this.query, scroll: this._scroll
-          }));
+          var data = this.view();
+          data.scroll = scrollTop;
+          window.sessionStorage.setItem(storeKey, JSON.stringify(data));
         } catch (e) { /* private mode */ }
       },
       rememberScroll: function () {
+        // Called on every scroll event: touches no reactive data.
         var self = this;
-        clearTimeout(this._scrollTimer);
-        this._scrollTimer = setTimeout(function () {
-          if (!self.$refs.list) return;
-          self._scroll = self.$refs.list.scrollTop;
+        var list = this.$refs.list;
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(function () {
+          if (!list) return;
+          scrollTop = list.scrollTop;
           self.remember();
         }, 150);
       },
-      toTop: function () {
-        this._scroll = 0;
+      /** After a change of tab, filter or search: recompute the list and go to the top. */
+      changed: function () {
+        this.refresh();
+        scrollTop = 0;
         if (this.$refs.list) this.$refs.list.scrollTop = 0;
         this.remember();
       },
 
       // ---- what is on screen
-      get hasCourse() {
-        return this.songs.some(function (s) { return s.section === "curso"; });
-      },
-      get presentGenres() {
-        var present = {};
-        this.songs.forEach(function (s) { present[s.genre] = true; });
-        return this.genres.filter(function (g) { return present[g]; });
-      },
-      get visible() {
-        var tab = this.tab, genre = this.genre, level = this.level, hands = this.hands;
-        var q = fold(this.query).trim();
-        return this.songs.filter(function (s) {
-          if (tab === "fav" && !s.favorite) return false;
-          if (tab === "course" && s.section !== "curso") return false;
-          if (genre && s.genre !== genre) return false;
-          if (level && s.level !== level) return false;
-          if (hands && s.hands !== hands) return false;
-          return !q || s._key.indexOf(q) >= 0;
-        });
-      },
       hasFilters: function () { return !!(this.genre || this.level || this.hands || this.query); },
-      emptyText: function () {
-        if (this.query) return "No hay ninguna canción con «" + this.query + "».";
-        if (this.hasFilters()) return "Ninguna canción con estos filtros.";
-        if (this.tab === "fav") return "Aún no tienes favoritas. Toca ♡ en una canción.";
-        return "Aún no hay canciones. Pide a un adulto que suba alguna.";
-      },
+      emptyText: function () { return emptyMessage(this.view(), this.songs.length); },
 
       // ---- card helpers
       practiceUrl: function (s) { return "/touch/practica?song=" + encodeURIComponent(s.file); },
@@ -154,38 +179,41 @@
       setTab: function (tab) {
         if (this.tab === tab) return;
         this.tab = tab;
-        this.toTop();
+        this.changed();
       },
       openSheet: function (name) { this.sheet = name; },
       sheetTitle: function () { return SHEET_TITLES[this.sheet] || ""; },
       pick: function (field, value) {
         this[field] = value;
         this.sheet = null;
-        this.toTop();
+        this.changed();
       },
       clearFilters: function () {
         this.genre = this.level = this.hands = null;
         this.query = "";
-        this.toTop();
+        this.changed();
       },
       search: function () {
         var self = this;
         T.requestText({ title: "Buscar canción", value: this.query, allowEmpty: true }).then(function (text) {
           if (text === null || text === undefined) return;
           self.query = text;
-          self.toTop();
+          self.changed();
         });
       },
       clearSearch: function () {
         this.query = "";
-        this.toTop();
+        this.changed();
       },
       toggleFavorite: function (s) {
+        var self = this;
         var want = !s.favorite;
         s.favorite = want;
+        if (this.tab === "fav") this.refresh();
         T.api("/touch/api/me/favorites", { song_name: s.file, favorite: want }).then(function (res) {
           if (res.ok) return;
           s.favorite = !want;
+          if (self.tab === "fav") self.refresh();
           if (res.data.error === "no_profile") { window.location.href = "/touch"; return; }
           T.toast(T.errorText(res.data.error));
         });
@@ -193,5 +221,7 @@
     };
   }
 
-  window.catalogPage = catalogPage;
+  var api = { catalogPage: catalogPage, filterSongs: filterSongs, emptyMessage: emptyMessage, fold: fold };
+  if (typeof window !== "undefined") window.catalogPage = catalogPage;
+  if (typeof module !== "undefined") module.exports = api;
 })();

@@ -456,7 +456,7 @@ h1, h2, h3, p { margin: 0; }
 .tabs {
   display: flex;
   gap: 4px;
-  padding: 4px;
+  padding: 2px;
   border-radius: 24px;
   background: var(--surface);
 }
@@ -464,7 +464,7 @@ h1, h2, h3, p { margin: 0; }
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 60px;
+  min-height: 64px;
   padding: 0 16px;
   border: 0;
   border-radius: 20px;

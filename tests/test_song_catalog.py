@@ -230,3 +230,28 @@ def test_profile_page_links_back_to_catalog(env):
     _select(client, state)
     html = client.get("/touch/perfil").get_data(as_text=True)
     assert 'href="/touch/canciones"' in html
+
+
+def test_catalog_too_big_falls_back(tmp_path, caplog, monkeypatch):
+    import lib.song_catalog as sc
+    root = _songs(tmp_path, ["a_b.mid"], catalog={"version": 1, "songs": [
+        {"file": "a_b.mid", "title": "Con ficha", "level": 2}]})
+    monkeypatch.setattr(sc, "MAX_CATALOG_BYTES", 10)
+    caplog.set_level(logging.WARNING)
+    assert [(e["title"], e["level"]) for e in load_catalog(root)] == [("a b", None)]
+    assert "catalog.json" in caplog.text and "limit" in caplog.text
+
+
+def test_catalog_size_limit_is_2mb():
+    import lib.song_catalog as sc
+    assert sc.MAX_CATALOG_BYTES == 2 * 1024 * 1024
+
+
+def test_catalog_js_keeps_scroll_out_of_alpine_data():
+    with open(os.path.join(ROOT, "webinterface", "static", "touch", "catalog.js"), encoding="utf-8") as f:
+        js = f.read()
+    handler = js[js.index("rememberScroll: function"):js.index("changed: function")]
+    # Only closure variables are written on scroll; any `this.x =` / `self.x =` would
+    # make Alpine 2 re-render every card on every scroll event.
+    assert not re.search(r"\b(this|self)\.\w+\s*=[^=]", handler)
+    assert "get visible" not in js  # computed once per state change, not per render

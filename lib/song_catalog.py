@@ -18,6 +18,7 @@ GENRES = ("Tradicional e infantil", "Clásica", "Dibujos y películas", "Actuali
 SECTIONS = ("curso", "repertorio")
 _TEXT_FIELDS = ("composer", "source", "license")
 _MAX_TEXT = 200
+MAX_CATALOG_BYTES = 2 * 1024 * 1024
 
 
 def _is_int(value):
@@ -42,6 +43,13 @@ def _read_entries(songs_dir):
     """{file: raw entry dict} from catalog.json; {} when absent or unusable."""
     path = os.path.join(songs_dir, CATALOG_FILE)
     if not os.path.isfile(path):
+        return {}
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        size = 0
+    if size > MAX_CATALOG_BYTES:
+        logger.warning("catalog.json: %s is %d bytes (limit %d); ignored", path, size, MAX_CATALOG_BYTES)
         return {}
     try:
         with open(path, encoding="utf-8") as f:
@@ -109,11 +117,11 @@ def _fold(text):
 
 
 def sort_key(song):
-    """Order: section (curso first), lesson, level, title; missing numbers go last."""
+    """Order: section as in SECTIONS (curso first), lesson, level, title; missing numbers last."""
     def last(n):
         return (n is None, n or 0)
-    return (song["section"], last(song["lesson"]), last(song["level"]), _fold(song["title"]),
-            song["file"])
+    return (SECTIONS.index(song["section"]), last(song["lesson"]), last(song["level"]),
+            _fold(song["title"]), song["file"])
 
 
 def load_catalog(songs_dir: str) -> list:
