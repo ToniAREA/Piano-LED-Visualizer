@@ -732,8 +732,8 @@
   };
   var SYSTEM_POLL_MS = 3000;
   var SYSTEM_POLL_TIMEOUT_MS = 4000;
-  var SYSTEM_DOWN_AFTER = 2;
-  var SYSTEM_COMMAND_TIMEOUT_MS = 15000;  // a command still pending after this counts as cut off  // consecutive failed polls before the server counts as gone
+  var SYSTEM_DOWN_AFTER = 2;  // consecutive failed polls before the server counts as gone
+  var SYSTEM_COMMAND_TIMEOUT_MS = 15000;  // a command still pending after this counts as cut off
 
   /** GET the admin status with a time limit, so polls never pile up. Resolves {ok:false} on failure. */
   function statusWithTimeout(ms) {
