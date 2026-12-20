@@ -202,3 +202,20 @@ def test_bars_fur_elise():
     # in the notes' own time base (which skips meta-message delta times, like the engine).
     assert bars[1] == pytest.approx(res["notes"][2]["t"], abs=1e-3)
     assert bars[2] - bars[1] == pytest.approx(3 * 0.4166665, abs=0.02)
+
+
+def test_song_notes_rejects_symlink_escape(tmp_path):
+    """A .mid symlink inside the songs dir that points outside it is refused."""
+    from webinterface import webinterface
+    client, _ = make_client(str(tmp_path))
+    songs = tmp_path / "linked"
+    songs.mkdir()
+    outside = tmp_path / "outside.mid"
+    shutil.copy(SONGS[0], outside)
+    os.symlink(outside, songs / "escape.mid")
+    webinterface.config["PLV_SONGS_DIR"] = str(songs)
+    try:
+        r = client.get("/touch/api/song_notes", query_string={"song": "escape.mid"})
+        assert r.status_code == 400 and r.get_json()["error"] == "invalid_song"
+    finally:
+        webinterface.config.pop("PLV_SONGS_DIR", None)

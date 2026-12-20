@@ -34,7 +34,7 @@
     <div class="err-icon" aria-hidden="true">♪?</div>
     <h2>No se pudo cargar la canción</h2>
     <p class="muted" x-show="errorDetail" x-text="errorDetail"></p>
-    <a class="btn btn-accent" href="{{ url_for('touch_catalog_page') }}">{{ icons.back() }} Volver</a>
+    <a class="btn btn-accent" href="{{ url_for('touch_catalog_page') }}">{{ icons.back() }} Canciones</a>
   </section>
 
   {# ---- setup: the controls ---------------------------------------------------- #}
@@ -89,7 +89,7 @@
           </button>
         </div>
       </div>
-      <button type="button" class="btn more-btn" @click="moreOpen = true">{{ icons.sliders() }} Más opciones</button>
+      <button type="button" class="btn more-btn" @click="moreOpen = true">{{ icons.sliders() }} Ayudas</button>
       <button type="button" class="btn btn-accent go-btn" @click="start()" :disabled="starting || stopping">
         <span class="go-play" x-show="!stopping">{{ icons.play() }}</span>
         <span x-text="stopping ? 'Parando…' : 'EMPEZAR'">EMPEZAR</span>
@@ -145,7 +145,7 @@
       </div>
       <p class="sum-record" x-show="sumRecord">¡Nuevo récord!</p>
       <p class="sum-score" x-show="sumWaited"><b x-text="sumScoreText()">0</b> puntos</p>
-      <p class="sum-detail" x-show="sumWaited"><span x-text="sumHits"></span> notas · <span x-text="sumMisses"></span> fallos</p>
+      <p class="sum-detail" x-show="sumWaited" x-text="sumDetailText()"></p>
       <p class="sum-detail" x-show="!sumWaited">Canción terminada</p>
       <div class="sum-actions">
         <button type="button" class="btn btn-accent" @click="again()" :disabled="stopping">{{ icons.repeat() }} Otra vez</button>
@@ -155,7 +155,7 @@
     </div>
   </div>
 
-  {# ---- more options ----------------------------------------------------------- #}
+  {# ---- Ayudas: more options ----------------------------------------------------------- #}
   <div class="overlay" x-show="moreOpen" style="display:none" @click.self="moreOpen = false">
     <div class="sheet options-sheet" role="dialog" aria-modal="true" aria-labelledby="opt-title">
       <div class="filter-head">

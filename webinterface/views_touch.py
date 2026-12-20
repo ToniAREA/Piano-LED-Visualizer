@@ -427,18 +427,25 @@ def touch_songs():
     return jsonify({"success": True, "songs": songs})
 
 
-_NONMETA_CACHE = {}  # single entry: (id(song_tracks), len, cut) -> non-meta count
+_NONMETA_CACHE = {}  # single entry: "prefix" -> (song_tracks, len, prefix counts)
+_NONMETA_LOCK = threading.Lock()
 
 
 def _nonmeta_before(tracks, cut):
-    """Number of non-meta messages in tracks[:cut], cached (polled ~10x/s)."""
-    key = (id(tracks), len(tracks), cut)
-    count = _NONMETA_CACHE.get(key)
-    if count is None:
-        count = sum(1 for msg in tracks[:cut] if not getattr(msg, "is_meta", False))
-        _NONMETA_CACHE.clear()
-        _NONMETA_CACHE[key] = count
-    return count
+    """Number of non-meta messages in tracks[:cut] (polled ~10x/s, so the prefix counts
+    of the current song_tracks are built once and kept; holding the list itself means
+    its id cannot be reused by a new song)."""
+    with _NONMETA_LOCK:
+        entry = _NONMETA_CACHE.get("prefix")
+    if entry is None or entry[0] is not tracks or entry[1] != len(tracks):
+        prefix = [0]
+        for msg in tracks:
+            prefix.append(prefix[-1] + (0 if getattr(msg, "is_meta", False) else 1))
+        entry = (tracks, len(tracks), prefix)
+        with _NONMETA_LOCK:
+            _NONMETA_CACHE["prefix"] = entry
+    prefix = entry[2]
+    return prefix[max(0, min(int(cut), len(prefix) - 1))]
 
 
 def _cut_index(learning, percent):
@@ -483,6 +490,21 @@ def _engine_threads(learning):
     return learn or t_alive, learn or load or t_alive
 
 
+SOCKET_SEND_MAX = 500   # learning.socket_send beyond this, with nobody reading it ...
+SOCKET_SEND_KEEP = 100  # ... is cut down to its newest messages
+
+
+def _trim_socket_send(learning):
+    """The engine appends to learning.socket_send and only the websocket server drains
+    it, per connected client. In kiosk use nobody connects, so it would grow for ever:
+    keep the newest messages when there are no websocket clients."""
+    if getattr(app_state, "websocket_midi_clients", None):
+        return
+    queue = getattr(learning, "socket_send", None)
+    if isinstance(queue, list) and len(queue) > SOCKET_SEND_MAX:
+        del queue[:-SOCKET_SEND_KEEP]
+
+
 @webinterface.route("/touch/api/practice/state", methods=["GET"])
 def touch_practice_state():
     """Read-only snapshot of the learning engine, polled by the practice screen."""
@@ -507,9 +529,9 @@ def touch_practice_state():
         i = getattr(learning, attr, 0)
         return list(colors[i]) if isinstance(i, int) and 0 <= i < len(colors) else [255, 255, 255]
 
-    all_mistakes = (list(getattr(learning, "right_hand_mistakes", None) or [])
-                    + list(getattr(learning, "left_hand_mistakes", None) or []))
-    mistakes = sorted(all_mistakes)[-50:]  # positions only; the count is mistakes_total
+    mistakes_total = (len(getattr(learning, "right_hand_mistakes", None) or [])
+                      + len(getattr(learning, "left_hand_mistakes", None) or []))
+    _trim_socket_send(learning)
     return jsonify({
         "success": True,
         "song": getattr(learning, "current_song_name", None),
@@ -526,8 +548,7 @@ def touch_practice_state():
         "score": int(scores.get_score()) if scores else 0,
         "combo": int(scores.get_combo()) if scores else 0,
         "multiplier": int(scores.get_multiplier()) if scores else 1,
-        "mistakes": mistakes,
-        "mistakes_total": len(all_mistakes),
+        "mistakes_total": mistakes_total,
         "hand_colors": {"R": hand_color("hand_colorR"), "L": hand_color("hand_colorL")},
         "server_time": time.time(),
     })

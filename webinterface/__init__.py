@@ -264,20 +264,27 @@ def stop_server(loop):
 from webinterface import views, views_api, admin_guard, views_touch
 from webinterface import webinterface, app_state
 
+import os as _os
+
+# Persistent state (profiles.db, secret_key, admin.json) lives in <repo>/data, or in
+# $PLV_DATA_DIR when set (tests and scratch runs never touch the real data).
+DATA_DIR = _os.path.abspath(_os.environ.get("PLV_DATA_DIR") or _os.path.join(
+    _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), 'data'))
+
 # Attach profile manager without modifying existing AppState.__init__
 try:
     from lib.profile_manager import ProfileManager
     if not hasattr(app_state, 'profile_manager'):
-        app_state.profile_manager = ProfileManager()
+        _os.makedirs(DATA_DIR, exist_ok=True)
+        app_state.profile_manager = ProfileManager(db_path=_os.path.join(DATA_DIR, 'profiles.db'))
 except Exception as e:
     # Silent-ish failure keeps app running
     logger.warning(f"ProfileManager init failed: {e}")
 
-# Admin PIN + persistent secret key (state lives in <repo>/data)
+# Admin PIN + persistent secret key
 try:
-    import os as _os
     from lib.admin_auth import AdminAuth, load_or_create_secret_key
-    _data_dir = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), 'data')
+    _data_dir = DATA_DIR
     webinterface.secret_key = load_or_create_secret_key(_os.path.join(_data_dir, 'secret_key'))
     webinterface.config['SESSION_COOKIE_SAMESITE'] = 'Strict'
     app_state.admin_auth = AdminAuth(_data_dir)

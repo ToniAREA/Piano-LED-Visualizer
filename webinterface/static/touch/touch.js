@@ -22,6 +22,7 @@
     invalid_avatar: "Ese avatar no existe.",
     admin_required: "Hace falta el PIN de administrador.",
     cancelled: "Hace falta el PIN de administrador.",
+    invalid_song: "Esa canción no se puede abrir.",
     network: "No hay conexión con el piano. Prueba otra vez."
   };
 
@@ -291,7 +292,7 @@
           if (res.ok) { self.close(true); return; }
           if (res.data.error === "admin_required") {
             self.close(false);
-            toast("La sesión de administración ha caducado. Vuelve a intentarlo.");
+            toast("La sesión de administración ha caducado. Prueba otra vez.");
             return;
           }
           if (self.handle(res)) { self.step = "current"; return; }

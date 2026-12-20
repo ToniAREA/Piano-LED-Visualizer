@@ -22,6 +22,7 @@
   var LIVE_POLL_MS = 100;        // practice/state while playing
   var LOAD_TIMEOUT_MS = 20000;   // loading stuck in 1-3 for longer than this -> error
   var STOP_TIMEOUT_MS = 5000;    // the engine thread must end within this after a stop
+  var NO_START_MS = 3000;        // after EMPEZAR, the engine must be running within this
   var TEMPO_MIN = 10;
   var TEMPO_MAX = 200;
   var TEMPO_STEP = 10;
@@ -54,6 +55,12 @@
     return Math.floor(sec / 60) + ":" + (s < 10 ? "0" : "") + s;
   }
 
+  /** "1 nota", "3 notas": the count with the singular or plural word. */
+  function countText(n, one, many) {
+    n = Number(n) || 0;
+    return n + " " + (n === 1 ? one : many);
+  }
+
   /** "Toda la canción" or "Del 12 % al 80 %" for start/end percentages. */
   function rangeText(start, end) {
     start = Number(start) || 0;
@@ -82,7 +89,9 @@
     var queue = Promise.resolve();
     var loadStarted = 0;
     var seenRunning = false;
+    var begunAt = 0;            // when the live view began polling a run
     var idleTimer = null;
+    var notesReady = Promise.resolve();  // settles when song_notes has answered
 
     return {
       phase: "loading",         // loading | error | setup | playing | summary | review
@@ -126,11 +135,13 @@
         this.phase = "loading";
         this.errorDetail = "";
         loadStarted = Date.now();
-        T.api(config.notesUrl + "?song=" + encodeURIComponent(config.song)).then(function (res) {
-          if (!res.ok) return;  // not fatal for the controls; Task 6 shows the staff error
+        // The setup (and so EMPEZAR) waits for this: the live view is built once, with
+        // the song it has at the first start.
+        notesReady = T.api(config.notesUrl + "?song=" + encodeURIComponent(config.song)).then(function (res) {
+          if (!res.ok) return;  // not fatal: the engine still plays, without the staff
           song = res.data;
           self.lengthText = durationText(song.duration);
-        });
+        }, function () { /* same: no staff */ });
         // A reload mid-song must not leave the engine playing behind the controls
         // (idempotent when nothing plays).
         this.setting("stop_learning_song");
@@ -159,7 +170,9 @@
 
       loaded: function () {
         var self = this;
-        this.refreshStatus().then(function () { self.phase = "setup"; });
+        Promise.all([this.refreshStatus(), notesReady]).then(function () {
+          if (self.phase === "loading") self.phase = "setup";
+        });
       },
 
       /** Per-user, per-song values (the server reads them from the profile database). */
@@ -278,6 +291,10 @@
             if (st.ok) self.waitIdle(); else T.toast(T.errorText("network"));
             return null;
           }
+          // learn_midi returns at the natural end of the song with is_started_midi still
+          // set, and start_learning_song would then do nothing: clear it first (the
+          // thread is known to be gone, busy was false).
+          self.setting("stop_learning_song");
           return self.setting("start_learning_song").then(function (res) {
             self.starting = false;
             if (!res.ok) { T.toast(T.errorText(res.data.error)); return; }
@@ -311,6 +328,7 @@
           live.prepare(self.noteNames);
           live.begin(before, { practice: self.practice, hands: self.hands, tempo: self.tempo,
             future: self.futureNotes });
+          begunAt = Date.now();
           self.pollPlaying();
         });
       },
@@ -336,7 +354,13 @@
             if (seenRunning && !st.running) {
               if ((st.idx || 0) >= (st.end_idx || 0) - 3) { self.finished(st); return; }
               T.toast("La canción se ha parado.");
-              self.stopPlaying();
+              self.stop();
+              return;
+            }
+            // Never started (the engine ignored start_learning_song): do not hang here.
+            if (!seenRunning && !st.running && !st.busy && Date.now() - begunAt > NO_START_MS) {
+              T.toast("La canción se ha parado.");
+              self.stop();
               return;
             }
           }
@@ -360,10 +384,14 @@
         this.sumScore = this.score;
         this.sumRecord = waited && this.score > 0 && this.score > best;
         this.phase = "summary";
+        // The engine leaves is_started_midi set at the natural end: clear it, or the next
+        // start (and Marcar / Toda la canción, via restart_learning) would misbehave.
+        this.setting("stop_learning_song");
         this.waitIdle();
       },
 
-      /** ■ Parar: stop the engine and go back to the controls (no summary). */
+      /** ■ Parar, or the engine stopped by itself mid-song: stop it and go back to the
+          controls (no summary). */
       stop: function () {
         this.setting("stop_learning_song");
         running = false;
@@ -392,6 +420,9 @@
       drag: function (type, e) {
         if (live && this.phase === "review") live.drag(type, e.clientX);
       },
+      sumDetailText: function () {
+        return countText(this.sumHits, "nota", "notas") + " · " + countText(this.sumMisses, "fallo", "fallos");
+      },
       starText: function (k) { return k <= this.sumStars ? "★" : "☆"; },
       sumScoreText: function () { return formatScore(this.sumScore); },
 
@@ -406,7 +437,7 @@
             if (res.ok && !res.data.busy) { self.stopping = false; if (then) then(); return; }
             if (Date.now() - since > STOP_TIMEOUT_MS) {
               self.stopping = false;
-              T.toast("El piano no se ha parado. Espera un momento y vuelve a probar.");
+              T.toast("El piano no se ha parado. Espera un momento y prueba otra vez.");
               return;
             }
             idleTimer = setTimeout(check, POLL_MS);
@@ -421,7 +452,7 @@
 
   var exported = Object.assign({ practicePage: practicePage, settingUrl: settingUrl,
     clampTempo: clampTempo, stepTempo: stepTempo, durationText: durationText,
-    rangeText: rangeText }, Live);
+    rangeText: rangeText, countText: countText }, Live);
   if (typeof window !== "undefined") {
     window.practicePage = practicePage;
     window.PLVPractice = exported;

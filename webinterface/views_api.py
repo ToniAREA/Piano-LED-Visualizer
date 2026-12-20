@@ -2402,8 +2402,9 @@ def api_update_highscore():
         new_score = int(data.get('score'))
     except (TypeError, ValueError):
         return jsonify(success=False, error="Invalid payload"), 400
+    auth = getattr(app_state, 'admin_auth', None)
     if profile_id != getattr(app_state, 'current_profile_id', None) \
-            and not app_state.admin_auth.is_admin(session):
+            and (auth is None or not auth.is_admin(session)):
         return jsonify(success=False, error="not_current_profile"), 403
     changed = app_state.profile_manager.update_highscore(profile_id, song_name, new_score)
     return jsonify(success=True, updated=changed)

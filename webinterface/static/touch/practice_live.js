@@ -491,7 +491,7 @@
       }
     }
 
-    /** New mistakes come from the untrimmed count (the list stops at 50). The engine
+    /** New mistakes come from the count (mistakes_total; positions are not sent). The engine
         times them on its own clock; on the strip they go on the note waited for. */
     function mistakeMarks(st, now) {
       var total = mistakesTotal(st);
@@ -619,7 +619,7 @@
     };
   }
 
-  /** Mistakes of the run: the untrimmed count when the server sends it. */
+  /** Mistakes of the run: mistakes_total (an old server sent a mistakes list instead). */
   function mistakesTotal(st) {
     return typeof st.mistakes_total === "number" ? st.mistakes_total : (st.mistakes || []).length;
   }

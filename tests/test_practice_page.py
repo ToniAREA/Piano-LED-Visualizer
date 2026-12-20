@@ -163,3 +163,28 @@ def test_practice_uses_only_open_settings():
 def test_practice_js_never_writes_html():
     js = _read("practice.js")
     assert not re.search(r"\.(innerHTML|outerHTML|insertAdjacentHTML)|x-html", js)
+
+
+def test_practice_clears_engine_after_natural_end():
+    """learn_midi ends with is_started_midi still True: the summary and every start clear it."""
+    js = _read("practice.js")
+    finished = js[js.index("finished: function"):js.index("stop: function")]
+    assert finished.index('"stop_learning_song"') < finished.index("waitIdle(")
+    start = js[js.index("start: function"):js.index("startPlaying: function")]
+    assert start.index('"stop_learning_song"') < start.index('"start_learning_song"')
+    poll = js[js.index("pollPlaying: function"):js.index("finished: function")]
+    assert "!seenRunning" in poll and "NO_START_MS" in poll and "self.stop()" in poll
+
+
+def test_practice_page_copy(env):
+    client, state, songs = env
+    shutil.copy(SAMPLE, songs / "a.mid")
+    _pin(client)
+    _select(client, state)
+    html = client.get(_url("a.mid")).get_data(as_text=True)
+    assert "Más opciones" not in html and re.search(r'class="btn more-btn"[^>]*>.*Ayudas</button>', html)
+    assert 'x-text="sumDetailText()"' in html
+    err = html[html.index('class="prac-error"'):]
+    err = err[:err.index("</section>")]
+    assert "Volver" not in err and "Canciones</a>" in err
+    assert 'invalid_song: "Esa canción no se puede abrir."' in _read("touch.js")
