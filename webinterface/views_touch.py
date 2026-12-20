@@ -4,7 +4,7 @@ import sqlite3
 import threading
 import time
 
-from flask import current_app, jsonify, redirect, render_template, request, session, url_for
+from flask import current_app, flash, jsonify, redirect, render_template, request, session, url_for
 
 from lib.log_setup import logger
 from lib.song_catalog import GENRES, load_catalog
@@ -74,11 +74,14 @@ def touch_me_prefs():
     data = _json_body()
     if data is None:
         return _error("bad_request")
+    if "note_names" in data and not isinstance(data["note_names"], bool):
+        return _error("bad_request")
     pid = _current_profile_id()
     if pid is None:
         return _error("no_profile")
     try:
-        app_state.profile_manager.set_prefs(pid, theme=data.get("theme"), avatar=data.get("avatar"))
+        app_state.profile_manager.set_prefs(pid, theme=data.get("theme"), avatar=data.get("avatar"),
+                                            note_names=data.get("note_names"))
     except ValueError as e:
         code = {"unknown_theme": "invalid_theme", "unknown_avatar": "invalid_avatar"}.get(str(e), "not_found")
         return _error(code)
@@ -288,8 +291,10 @@ def touch_profile_page():
     me = next((p for p in app_state.profile_manager.get_profiles_with_prefs() if p["id"] == pid), None)
     if me is None:
         return redirect(url_for("touch_home"))
+    prefs = app_state.profile_manager.get_prefs(pid) or {}
     return render_template("touch/profile.html", theme=me["theme"] or PICKER_THEME, me=me,
-                           themes=_themes(), avatars=_avatars())
+                           themes=_themes(), avatars=_avatars(),
+                           note_names=prefs.get("note_names", True))
 
 
 @webinterface.route("/touch/canciones")
@@ -303,6 +308,29 @@ def touch_catalog_page():
         return redirect(url_for("touch_home"))
     return render_template("touch/catalog.html", theme=me["theme"] or PICKER_THEME, me=me,
                            genres=GENRES)
+
+
+@webinterface.route("/touch/practica")
+def touch_practice_page():
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    pid = _current_profile_id()
+    me = next((p for p in app_state.profile_manager.get_profiles_with_prefs() if p["id"] == pid), None) \
+        if pid is not None else None
+    if me is None:
+        return redirect(url_for("touch_home"))
+    song = request.args.get("song", "")
+    path = _resolve_song(song)
+    if path is None or not os.path.isfile(path):
+        flash("No encuentro esa canción", "toast")
+        return redirect(url_for("touch_catalog_page"))
+    meta = next((s for s in load_catalog(_songs_root()) if s["file"] == song), None) or {}
+    prefs = app_state.profile_manager.get_prefs(pid) or {}
+    title = meta.get("title") or " ".join(os.path.splitext(os.path.basename(song))[0].replace("_", " ").split())
+    cfg = {"song": song, "noteNames": prefs.get("note_names", True),
+           "notesUrl": url_for("touch_song_notes"), "stateUrl": url_for("touch_practice_state")}
+    return render_template("touch/practice.html", theme=me["theme"] or PICKER_THEME, me=me,
+                           title=title, composer=meta.get("composer"), level=meta.get("level"), cfg=cfg)
 
 
 @webinterface.route("/touch/admin/usuarios")

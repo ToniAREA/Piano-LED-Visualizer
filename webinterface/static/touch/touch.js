@@ -427,6 +427,7 @@
           pending = window.sessionStorage.getItem("touchToast");
           window.sessionStorage.removeItem("touchToast");
         } catch (e) { /* private mode */ }
+        pending = pending || document.body.getAttribute("data-toast");
         if (pending) this.show(pending);
       },
       show: function (text) {
@@ -487,6 +488,18 @@
       theme: initial.theme,
       avatar: initial.avatar,
       avatarBase: initial.avatarBase,
+      noteNames: initial.noteNames !== false,
+      toggleNoteNames: function () {
+        var self = this;
+        var want = !this.noteNames;
+        this.noteNames = want;
+        api("/touch/api/me/prefs", { note_names: want }).then(function (res) {
+          if (res.ok) return;
+          self.noteNames = !want;
+          if (res.data.error === "no_profile") { window.location.href = "/touch"; return; }
+          toast(errorText(res.data.error));
+        });
+      },
       save: function (field, value) {
         var previous = this[field];
         if (previous === value) return;

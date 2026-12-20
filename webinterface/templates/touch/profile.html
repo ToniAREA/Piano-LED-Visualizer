@@ -3,7 +3,7 @@
 {% block title %}Mi perfil{% endblock %}
 {% block body %}
 {% set avatar_base = url_for('static', filename='touch/avatars/') %}
-<main class="screen" x-data='profilePage({{ {"theme": theme, "avatar": me.avatar, "avatarBase": avatar_base} | tojson }})'>
+<main class="screen" x-data='profilePage({{ {"theme": theme, "avatar": me.avatar, "avatarBase": avatar_base, "noteNames": note_names} | tojson }})'>
   <header class="topbar">
     <span class="tile-sm">
       <img class="avatar head-avatar" x-show="avatar" :src="avatar ? avatarBase + avatar + '.svg' : ''"
@@ -32,6 +32,11 @@
         </button>
         {% endfor %}
       </div>
+      <button type="button" class="btn pref-row" role="switch" @click="toggleNoteNames()"
+              :aria-checked="noteNames ? 'true' : 'false'" aria-checked="{{ 'true' if note_names else 'false' }}">
+        Nombres de notas
+        <span class="switch{{ ' on' if note_names }}" :class="{ on: noteNames }" aria-hidden="true"></span>
+      </button>
     </section>
 
     <section class="panel">

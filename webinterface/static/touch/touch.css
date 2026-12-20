@@ -915,6 +915,290 @@ body.sample-sheet { overflow-y: auto; }
 }
 .sample-avatars figcaption { font-size: 15px; font-weight: 800; }
 
+/* ---------- switch (on/off pill, used inside buttons) ---------- */
+.switch {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 30px;
+  border-radius: 15px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 2px var(--text-muted);
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition: transform 0.18s cubic-bezier(.2, 1.4, .5, 1), background 0.15s ease;
+}
+.switch.on { background: var(--accent); box-shadow: none; }
+.switch.on::after { transform: translateX(22px); background: var(--on-accent); }
+
+/* Profile: «Nombres de notas». */
+.pref-row { justify-content: space-between; width: 100%; margin-top: 14px; padding: 0 14px 0 18px; font-size: 18px; }
+
+/* ---------- screen 3: practice (setup) ---------- */
+.screen.practice { padding: 12px 16px; gap: 10px; }
+.prac-head { display: flex; align-items: center; gap: 12px; min-height: 64px; }
+.prac-head > .btn { flex: none; padding: 0 18px; }
+.prac-head > .btn svg { width: 24px; height: 24px; }
+.prac-title { flex: 1; min-width: 0; }
+.prac-title h1 {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prac-sub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 20px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.prac-composer { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.prac-sub > * + *::before { content: "·"; margin-right: 10px; color: var(--text-muted); }
+.prac-sub .stars { letter-spacing: 1px; }
+
+.prac-setup {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.prac-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.22);
+  animation: card-in 0.4s cubic-bezier(.2, 1.3, .5, 1) both;
+}
+.prac-setup > .prac-card { justify-content: space-between; }
+.prac-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.prac-side .prac-card { animation-delay: 0.06s; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field-label {
+  margin-left: 4px;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.field-label .range-text { color: var(--text); letter-spacing: 0.02em; text-transform: none; font-size: 15px; }
+
+/* Segmented control: three choices, the chosen one in the accent color. */
+.seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: 22px;
+  background: var(--bg);
+}
+.seg button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 19px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.1;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.08s ease;
+}
+.seg button:active { transform: scale(0.95); }
+.seg button.on {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.28);
+  animation: pop-soft 0.25s cubic-bezier(.2, 1.6, .5, 1);
+}
+.seg-text button { font-size: 16px; text-align: center; }
+.seg .hands-icon { color: inherit; }
+.seg .hands-icon svg { width: 24px; height: 24px; }
+.seg .hands-icon.left svg { transform: scaleX(-1); }
+@keyframes pop-soft { from { transform: scale(0.9); } to { transform: scale(1); } }
+
+.speed { display: flex; align-items: center; gap: 12px; }
+.speed .btn-round svg { width: 30px; height: 30px; }
+.speed-value { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.speed-value b { font-size: 30px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.speed-track {
+  position: relative;
+  width: 100%;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.speed-track span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+  transition: width 0.2s ease;
+}
+.speed-track i { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: var(--text-muted); opacity: 0.6; }
+
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pair .btn { padding: 0 10px; gap: 8px; font-size: 17px; }
+.pair .btn svg { width: 22px; height: 22px; }
+.pair .btn.is-current { box-shadow: 0 5px 0 rgba(0, 0, 0, 0.28), inset 0 0 0 3px var(--accent); }
+.btn.toggle { justify-content: space-between; padding: 0 12px; }
+.more-btn { font-size: 18px; color: var(--text); }
+.more-btn svg { width: 24px; height: 24px; }
+.go-btn {
+  flex: 1;
+  min-height: 88px;
+  border-radius: 28px;
+  font-size: 32px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  animation: go-glow 2.4s ease-in-out infinite;
+}
+.go-btn .go-play {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--on-accent);
+  color: var(--accent);
+}
+.go-btn .go-play svg { width: 30px; height: 30px; margin-left: 4px; }
+@keyframes go-glow {
+  0%, 100% { box-shadow: 0 6px 0 rgba(0, 0, 0, 0.3), 0 0 0 0 var(--accent); }
+  50% { box-shadow: 0 6px 0 rgba(0, 0, 0, 0.3), 0 0 0 8px transparent; }
+}
+.go-btn:active { animation: none; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+
+/* Loading and error states. */
+.prac-loading, .prac-error {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
+}
+.prac-loading p { font-size: 24px; font-weight: 800; }
+.load-notes { display: flex; gap: 18px; font-size: 48px; color: var(--accent); }
+.load-notes span { animation: note-hop 1s ease-in-out infinite; }
+.load-notes span:nth-child(2) { animation-delay: 0.15s; color: var(--accent-2); }
+.load-notes span:nth-child(3) { animation-delay: 0.3s; }
+.load-notes span:nth-child(4) { animation-delay: 0.45s; color: var(--accent-2); }
+@keyframes note-hop {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-22px) rotate(-8deg); }
+}
+.prac-error h2 { font-size: 28px; font-weight: 900; }
+.prac-error p { font-size: 18px; }
+.err-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 32px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 44px;
+  font-weight: 900;
+}
+
+/* "Más opciones" sheet. */
+.options-sheet { width: 560px; padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 12px; }
+.options-sheet .filter-head { margin-bottom: 2px; }
+.opt-row { justify-content: space-between; min-height: 72px; padding: 8px 16px 8px 20px; text-align: left; }
+.opt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.opt-text b { font-size: 20px; font-weight: 900; }
+.opt-text small { font-size: 15px; font-weight: 700; color: var(--text-muted); }
+
+/* ---------- screen 3: practice (playing; Task 6 draws into these places) ----------
+   ~60 % staff, ~25 % mini-keyboard, ~15 % bar. The clef panel stays fixed on the left;
+   only the strip inside .staff-view moves. */
+.screen.practice.is-playing { padding: 0; gap: 0; }
+.screen.practice.is-playing .prac-head { display: none; }
+.prac-play { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.prac-staff {
+  position: relative;
+  flex: 60 1 0;
+  min-height: 0;
+  display: flex;
+  background: var(--bg);
+  overflow: hidden;
+}
+.staff-clefs {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: 96px;
+  background: var(--bg);
+  box-shadow: 6px 0 10px -6px rgba(0, 0, 0, 0.45);
+}
+.staff-view { position: relative; flex: 1; min-width: 0; overflow: hidden; contain: strict; }
+.staff-readline {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: 104px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.85;
+}
+.staff-fx { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+.prac-keys { flex: 25 1 0; min-height: 0; background: var(--bg-2); }
+.prac-bar {
+  flex: 15 1 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 72px;
+  padding: 4px 12px;
+  background: var(--surface);
+}
+.prac-bar .btn { min-height: 64px; }
+.prac-bar .btn-danger svg { width: 24px; height: 24px; }
+.bar-speed { display: flex; align-items: center; gap: 8px; }
+.bar-speed b { min-width: 64px; text-align: center; font-size: 20px; font-variant-numeric: tabular-nums; }
+.bar-progress { flex: 1; height: 14px; border-radius: 7px; background: var(--bg); overflow: hidden; }
+.bar-progress span { display: block; height: 100%; border-radius: 7px; background: var(--accent); transition: width 0.25s linear; }
+.bar-score { font-size: 17px; font-weight: 800; color: var(--text-muted); white-space: nowrap; }
+.bar-score b { color: var(--text); font-size: 22px; font-variant-numeric: tabular-nums; }
+
 /* --- Grand staff (staff.js) ---------------------------------------------------
    Built once; the strip only moves with translateX. Hand colors come from the LED
    settings through --hand-R / --hand-L (set by buildStrip); --ink-* is the name color. */

@@ -65,7 +65,7 @@ def test_prefs_only_for_current_profile(env):
     assert client.get("/touch/api/profiles").get_json()["current_profile_id"] == pid
     r = client.post("/touch/api/me/prefs", json={"theme": "bosque", "avatar": "corchea"})
     assert r.status_code == 200
-    assert state.profile_manager.get_prefs(pid) == {"theme": "bosque", "avatar": "corchea"}
+    assert state.profile_manager.get_prefs(pid) == {"theme": "bosque", "avatar": "corchea", "note_names": True}
     assert state.profile_manager.get_prefs(other) == before
     assert client.post("/touch/api/me/prefs", json={"theme": "rojo"}).get_json()["error"] == "invalid_theme"
     assert client.post("/touch/api/me/prefs", json={"avatar": "x"}).get_json()["error"] == "invalid_avatar"

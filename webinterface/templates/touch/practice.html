@@ -1,0 +1,146 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}{{ title }}{% endblock %}
+{% block body_class %}practice-page{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='touch/staff.js') }}"></script>
+<script src="{{ url_for('static', filename='touch/practice.js') }}"></script>
+{% endblock %}
+{% block body %}
+{# The title and composer come from catalog.json or the file name: Jinja autoescapes them
+   here, and the file name only reaches the script as JSON (tojson). #}
+<main class="screen practice" x-data='practicePage({{ cfg | tojson }})' x-init="init()" :class="'is-' + phase">
+  <header class="prac-head">
+    <a class="btn" href="{{ url_for('touch_catalog_page') }}" @click="stopIfRunning()">{{ icons.back() }} Canciones</a>
+    <div class="prac-title">
+      <h1>{{ title }}</h1>
+      <p class="prac-sub">
+        {% if composer %}<span class="prac-composer">{{ composer }}</span>{% endif %}
+        {% if level %}<span class="stars" aria-label="Nivel {{ level }}"><span class="on">{{ "★" * level }}</span><span class="off">{{ "★" * (5 - level) }}</span></span>{% endif %}
+        <span class="prac-length" x-show="lengthText" x-text="lengthText"></span>
+      </p>
+    </div>
+    <a class="btn" href="{{ url_for('touch_home') }}" @click="stopIfRunning()">{{ icons.users() }} Cambiar usuario</a>
+  </header>
+
+  {# ---- loading / error -------------------------------------------------------- #}
+  <section class="prac-loading" x-show="phase === 'loading'" aria-live="polite">
+    <div class="load-notes" aria-hidden="true"><span>♪</span><span>♫</span><span>♩</span><span>♬</span></div>
+    <p>Preparando la canción…</p>
+  </section>
+
+  <section class="prac-error" x-show="phase === 'error'" style="display:none" role="alert">
+    <div class="err-icon" aria-hidden="true">♪?</div>
+    <h2>No se pudo cargar la canción</h2>
+    <p class="muted" x-show="errorDetail" x-text="errorDetail"></p>
+    <a class="btn btn-accent" href="{{ url_for('touch_catalog_page') }}">{{ icons.back() }} Volver</a>
+  </section>
+
+  {# ---- setup: the controls ---------------------------------------------------- #}
+  <section class="prac-setup" x-show="phase === 'setup'" style="display:none">
+    <div class="prac-card">
+      <div class="field">
+        <h2 class="field-label">Mano</h2>
+        <div class="seg" role="radiogroup" aria-label="Mano">
+          <button type="button" role="radio" :aria-checked="hands === 1" :class="{ on: hands === 1 }" @click="setHands(1)">
+            <span class="hands-icon">{{ icons.hand() }}</span>Derecha
+          </button>
+          <button type="button" role="radio" :aria-checked="hands === 2" :class="{ on: hands === 2 }" @click="setHands(2)">
+            <span class="hands-icon left">{{ icons.hand() }}</span>Izquierda
+          </button>
+          <button type="button" role="radio" :aria-checked="hands === 0" :class="{ on: hands === 0 }" @click="setHands(0)">
+            <span class="hands-icon two">{{ icons.hand() }}{{ icons.hand() }}</span>Ambas
+          </button>
+        </div>
+      </div>
+      <div class="field">
+        <h2 class="field-label">Modo</h2>
+        <div class="seg seg-text" role="radiogroup" aria-label="Modo">
+          <button type="button" role="radio" :aria-checked="practice === 0" :class="{ on: practice === 0 }" @click="setPractice(0)">Esperar mis notas</button>
+          <button type="button" role="radio" :aria-checked="practice === 1" :class="{ on: practice === 1 }" @click="setPractice(1)">Seguir el ritmo</button>
+          <button type="button" role="radio" :aria-checked="practice === 2" :class="{ on: practice === 2 }" @click="setPractice(2)">Escuchar</button>
+        </div>
+      </div>
+      <div class="field">
+        <h2 class="field-label">Velocidad</h2>
+        <div class="speed">
+          <button type="button" class="btn btn-round" @click="tempoBy(-10)" :disabled="!canSlower()" aria-label="Más despacio">{{ icons.minus() }}</button>
+          <div class="speed-value">
+            <b x-text="tempo + ' %'">100 %</b>
+            <span class="speed-track" aria-hidden="true"><span :style="'width:' + (tempo / 2) + '%'"></span><i></i></span>
+          </div>
+          <button type="button" class="btn btn-round" @click="tempoBy(10)" :disabled="!canFaster()" aria-label="Más deprisa">{{ icons.plus() }}</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="prac-side">
+      <div class="prac-card">
+        <h2 class="field-label">Tramo · <span class="range-text" x-text="rangeText()">Toda la canción</span></h2>
+        <div class="pair">
+          <button type="button" class="btn" @click="markStart()" :disabled="!hasPlayed">{{ icons.flag() }} Marcar inicio</button>
+          <button type="button" class="btn" @click="markEnd()" :disabled="!hasPlayed">{{ icons.flag() }} Marcar fin</button>
+        </div>
+        <div class="pair">
+          <button type="button" class="btn" :class="{ 'is-current': isWholeSong() }" @click="wholeSong()">Toda la canción</button>
+          <button type="button" class="btn toggle" role="switch" :aria-checked="loop ? 'true' : 'false'" @click="toggleLoop()">
+            {{ icons.repeat() }} Bucle <span class="switch" :class="{ on: loop }" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+      <button type="button" class="btn more-btn" @click="moreOpen = true">{{ icons.sliders() }} Más opciones</button>
+      <button type="button" class="btn btn-accent go-btn" @click="start()" :disabled="starting">
+        <span class="go-play">{{ icons.play() }}</span> EMPEZAR
+      </button>
+    </div>
+  </section>
+
+  {# ---- playing: places reserved for the live view (Task 6 fills them) -------- #}
+  <section class="prac-play" x-show="phase === 'playing'" style="display:none">
+    <div class="prac-staff">
+      {# Fixed panel (clefs and key signature) that does not scroll; the strip scrolls
+         inside staff-view under the reading line. #}
+      <div class="staff-clefs" x-ref="clefs"></div>
+      <div class="staff-view" x-ref="staffView">
+        <div class="staff-readline" aria-hidden="true"></div>
+      </div>
+      <canvas class="staff-fx" x-ref="fx" aria-hidden="true"></canvas>
+    </div>
+    <div class="prac-keys" x-ref="keys"></div>
+    <div class="prac-bar">
+      <button type="button" class="btn btn-danger" @click="stop()">{{ icons.stop() }} Parar</button>
+      <div class="bar-speed">
+        <button type="button" class="btn btn-round" @click="tempoBy(-10)" :disabled="!canSlower()" aria-label="Más despacio">{{ icons.minus() }}</button>
+        <b x-text="tempo + ' %'"></b>
+        <button type="button" class="btn btn-round" @click="tempoBy(10)" :disabled="!canFaster()" aria-label="Más deprisa">{{ icons.plus() }}</button>
+      </div>
+      <div class="bar-progress" role="progressbar" aria-label="Progreso" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(progress * 100)">
+        <span :style="'width:' + (progress * 100) + '%'"></span>
+      </div>
+      <div class="bar-score"><b x-text="scoreText()">0</b> puntos</div>
+    </div>
+  </section>
+
+  {# ---- more options ----------------------------------------------------------- #}
+  <div class="overlay" x-show="moreOpen" style="display:none" @click.self="moreOpen = false">
+    <div class="sheet options-sheet" role="dialog" aria-modal="true" aria-labelledby="opt-title">
+      <div class="filter-head">
+        <h2 id="opt-title">Ayudas</h2>
+        <button type="button" class="btn btn-round btn-ghost" @click="moreOpen = false" aria-label="Cerrar">{{ icons.close() }}</button>
+      </div>
+      <button type="button" class="btn opt-row" role="switch" :aria-checked="wrongNotes ? 'true' : 'false'" @click="toggleWrongNotes()">
+        <span class="opt-text"><b>Notas falladas</b><small>Si tocas una tecla equivocada, se enciende en rojo.</small></span>
+        <span class="switch" :class="{ on: wrongNotes }" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="btn opt-row" role="switch" :aria-checked="futureNotes ? 'true' : 'false'" @click="toggleFutureNotes()">
+        <span class="opt-text"><b>Notas siguientes</b><small>Las luces te enseñan las notas que vienen.</small></span>
+        <span class="switch" :class="{ on: futureNotes }" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="btn opt-row" role="switch" :aria-checked="noteNames ? 'true' : 'false'" @click="toggleNoteNames()">
+        <span class="opt-text"><b>Nombres de notas</b><small>Do, Re, Mi… dentro de cada nota.</small></span>
+        <span class="switch" :class="{ on: noteNames }" aria-hidden="true"></span>
+      </button>
+    </div>
+  </div>
+</main>
+{% endblock %}

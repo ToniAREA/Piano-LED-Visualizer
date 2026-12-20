@@ -11,7 +11,8 @@
   {% block scripts %}{% endblock %}
   <script src="{{ url_for('static', filename='alpine.min.js') }}" defer></script>
 </head>
-<body class="touch {% block body_class %}{% endblock %}">
+{# data-toast: a one-time notice from the server (flash "toast"), shown by toastBox. #}
+<body class="touch {% block body_class %}{% endblock %}" data-toast="{{ (get_flashed_messages(category_filter=['toast']) or [''])[0] }}">
   <div class="notes-bg" aria-hidden="true"><span>♪</span><span>♫</span><span>♩</span><span>♬</span><span>♪</span></div>
   {% block body %}{% endblock %}
   {% include "touch/_overlays.html" %}

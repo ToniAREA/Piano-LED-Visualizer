@@ -10,7 +10,7 @@ class ProfileManager:
     Schema:
         profiles(id INTEGER PK, name TEXT UNIQUE)
         highscores(id INTEGER PK, profile_id INTEGER, song_name TEXT, high_score INTEGER, UNIQUE(profile_id, song_name))
-        profile_prefs(profile_id INTEGER PK, theme TEXT, avatar TEXT)
+        profile_prefs(profile_id INTEGER PK, theme TEXT, avatar TEXT, note_names INTEGER)
         favorites(profile_id INTEGER, song_name TEXT, UNIQUE(profile_id, song_name))
     """
 
@@ -104,6 +104,7 @@ class ProfileManager:
                     profile_id INTEGER PRIMARY KEY,
                     theme TEXT NOT NULL,
                     avatar TEXT NOT NULL,
+                    note_names INTEGER NOT NULL DEFAULT 1,
                     FOREIGN KEY(profile_id) REFERENCES profiles(id) ON DELETE CASCADE
                 )
                 """
@@ -118,6 +119,10 @@ class ProfileManager:
                 )
                 """
             )
+            # Migration: note names in the note heads, on by default (Phase 2)
+            cur.execute("PRAGMA table_info(profile_prefs)")
+            if "note_names" not in {r[1] for r in cur.fetchall()}:
+                cur.execute("ALTER TABLE profile_prefs ADD COLUMN note_names INTEGER NOT NULL DEFAULT 1")
             # Migration: profiles created before prefs existed get theme/avatar, in id order
             cur.execute(
                 "SELECT id FROM profiles WHERE id NOT IN (SELECT profile_id FROM profile_prefs) ORDER BY id"
@@ -202,15 +207,18 @@ class ProfileManager:
     def get_prefs(self, profile_id: int) -> Optional[Dict]:
         with self._lock, self._connect() as conn:
             cur = conn.cursor()
-            cur.execute("SELECT theme, avatar FROM profile_prefs WHERE profile_id=?", (profile_id,))
+            cur.execute("SELECT theme, avatar, note_names FROM profile_prefs WHERE profile_id=?", (profile_id,))
             row = cur.fetchone()
-        return {"theme": row[0], "avatar": row[1]} if row else None
+        return {"theme": row[0], "avatar": row[1], "note_names": bool(row[2])} if row else None
 
-    def set_prefs(self, profile_id: int, theme: Optional[str] = None, avatar: Optional[str] = None) -> None:
+    def set_prefs(self, profile_id: int, theme: Optional[str] = None, avatar: Optional[str] = None,
+                  note_names: Optional[bool] = None) -> None:
         if theme is not None and theme not in self.THEMES:
             raise ValueError("unknown_theme")
         if avatar is not None and avatar not in self.AVATARS:
             raise ValueError("unknown_avatar")
+        if note_names is not None and not isinstance(note_names, bool):
+            raise ValueError("bad_note_names")
         with self._lock, self._connect() as conn:
             cur = conn.cursor()
             cur.execute("SELECT 1 FROM profile_prefs WHERE profile_id=?", (profile_id,))
@@ -220,6 +228,9 @@ class ProfileManager:
                 cur.execute("UPDATE profile_prefs SET theme=? WHERE profile_id=?", (theme, profile_id))
             if avatar is not None:
                 cur.execute("UPDATE profile_prefs SET avatar=? WHERE profile_id=?", (avatar, profile_id))
+            if note_names is not None:
+                cur.execute("UPDATE profile_prefs SET note_names=? WHERE profile_id=?",
+                            (int(note_names), profile_id))
             conn.commit()
 
     def get_favorites(self, profile_id: int) -> List[str]:
