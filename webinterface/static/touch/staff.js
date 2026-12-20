@@ -128,13 +128,31 @@ var PLVStaff = (function () {
     var endT = opts.duration || 0;
     sorted.forEach(function (n) { endT = Math.max(endT, n.t + n.d); });
 
-    // Bars: a one-beat-or-less "measure" (e.g. 1/8, a pickup marker) is not drawn.
+    // Bars: song_notes gives every measure start (all time signatures and tempos);
+    // otherwise they come from the first signature, where a one-beat-or-less
+    // "measure" (e.g. 1/8, a pickup marker) is not drawn.
+    var barTimes = [];
     var barSec = ts[0] >= 2 ? ts[0] * (4 / ts[1]) * beatSec : 0;
-    var bars = [];
-    if (barSec > 0) {
-      for (var bt = barSec; bt < endT - 1e-6; bt += barSec) bars.push(leadIn + bt * pps);
+    if (Array.isArray(opts.bars) && opts.bars.length) {
+      barTimes = opts.bars.slice().sort(function (a, b) { return a - b; });
+    } else if (barSec > 0) {
+      for (var bt = 0; bt < endT - 1e-6; bt += barSec) barTimes.push(bt);
     }
-    function measureOf(t) { return barSec > 0 ? Math.floor((t + 1e-3) / barSec) : -1; }
+    var bars = [];
+    barTimes.forEach(function (bt2) {
+      if (bt2 > 1e-6 && bt2 < endT - 1e-6) bars.push(leadIn + bt2 * pps);
+    });
+    // Measure index of a time (for accidentals): -1 when there are no bars.
+    function measureOf(t) {
+      if (!barTimes.length) return -1;
+      var lo = 0, hi = barTimes.length - 1;
+      if (t + 1e-3 < barTimes[0]) return 0;
+      while (lo < hi) {
+        var mid = (lo + hi + 1) >> 1;
+        if (barTimes[mid] <= t + 1e-3) lo = mid; else hi = mid - 1;
+      }
+      return lo + 1;
+    }
 
     // Items, with accidentals that hold for the rest of the bar on the same staff step.
     var items = [], state = {}, stateBar = null;

@@ -134,3 +134,17 @@ test("layout: two voices a second apart do not overlap", () => {
   assert.ok(upper.dx > 0 && lower.dx === 0);
   assert.equal(r.stems.length, 2);
 });
+
+test("layout: bar lines come from song bars when given", () => {
+  const song = Object.assign({}, SONG, { time_signature: [1, 8], bars: [0, 0.4, 1.6, 2.8] });
+  const r = S.layout(NOTES, song);
+  assert.deepEqual(r.bars, [400 + 0.4 * 160, 400 + 1.6 * 160, 400 + 2.8 * 160]);
+  // Accidentals reset at the given bars, not at the time-signature ones.
+  const notes = [
+    { t: 0.5, d: 0.2, n: 66, h: "R", i: 0 },
+    { t: 1.5, d: 0.2, n: 66, h: "R", i: 1 },   // same bar: no sign
+    { t: 1.6, d: 0.2, n: 66, h: "R", i: 2 },   // next bar: sharp again
+  ];
+  const acc = S.layout(notes, song).items.sort((a, b) => a.i - b.i).map((it) => it.accidental);
+  assert.deepEqual(acc, ["#", "", "#"]);
+});

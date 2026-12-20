@@ -9,6 +9,59 @@ import mido
 _MIN_DURATION = 0.05  # seconds, for notes whose off arrives with the on (or never)
 
 
+def _bar_times(mid) -> list:
+    """Start (seconds, in the notes' time base) of every measure.
+
+    Measures are laid out in ticks from every time_signature (4/4 until the first one);
+    a signature change starts a new measure, so a short first measure (a pickup) counts
+    as its own. Ticks go to seconds with every set_tempo, as mido's iteration does. The
+    notes' ``t`` skips the delta times of meta messages (like the engine), so each bar
+    keeps the offset between real time and that base at the last message before it.
+    """
+    tpb = mid.ticks_per_beat
+    tempo = 500000
+    tick = 0
+    real = base = 0.0
+    signatures = []  # (tick, numerator, denominator)
+    points = []      # (tick, real seconds, real - base, tempo after this message)
+    for msg in mido.merge_tracks(mid.tracks):
+        delta = mido.tick2second(msg.time, tpb, tempo) if msg.time > 0 else 0.0
+        tick += msg.time
+        real += delta
+        if not msg.is_meta:
+            base += delta
+        if msg.type == 'time_signature':
+            signatures.append((tick, msg.numerator, msg.denominator))
+        elif msg.type == 'set_tempo':
+            tempo = msg.tempo
+        points.append((tick, real, real - base, tempo))
+    end_tick = tick
+
+    starts = []
+    pos, num, den, k = 0, 4, 4, 0
+    while True:
+        while k < len(signatures) and signatures[k][0] <= pos:
+            _, num, den = signatures[k]
+            k += 1
+        if pos >= end_tick and starts:
+            break
+        starts.append(pos)
+        nxt = pos + max(1, round(num * tpb * 4 / den))
+        if k < len(signatures) and pos < signatures[k][0] < nxt:
+            nxt = signatures[k][0]
+        pos = nxt
+
+    bars, j = [], 0
+    p_tick, p_real, p_drift, p_tempo = 0, 0.0, 0.0, 500000
+    for start in starts:
+        while j < len(points) and points[j][0] <= start:
+            p_tick, p_real, p_drift, p_tempo = points[j]
+            j += 1
+        seconds = p_real + mido.tick2second(start - p_tick, tpb, p_tempo)
+        bars.append(max(0.0, seconds - p_drift))
+    return bars
+
+
 def extract_notes(midi_path: str) -> dict:
     mid = mido.MidiFile(midi_path, clip=True)  # same clip=True as the engine
 
@@ -59,6 +112,7 @@ def extract_notes(midi_path: str) -> dict:
         idx += 1
 
     duration = time_passed
+    bars = _bar_times(mid)
     for note in notes:
         if note["d"] is None:
             note["d"] = max(duration - note["t"], _MIN_DURATION)
@@ -69,5 +123,6 @@ def extract_notes(midi_path: str) -> dict:
         "time_signature": time_signature,
         "key_sig": key_sig,
         "duration": duration,
+        "bars": bars,
         "notes": notes,
     }
