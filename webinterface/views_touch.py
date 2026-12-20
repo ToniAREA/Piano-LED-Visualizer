@@ -8,6 +8,8 @@ import time
 from flask import current_app, flash, jsonify, redirect, render_template, request, session, url_for
 
 from lib.log_setup import logger
+from lib.song_admin import (MAX_UPLOAD_BYTES, SongAdminError, delete_song, safe_song_path, save_upload,
+                            songs_root, update_entry)
 from lib.song_catalog import GENRES, load_catalog
 from webinterface import webinterface, app_state
 
@@ -16,6 +18,8 @@ _STATUS = {
     "empty": 400, "too_long": 400, "duplicate": 400, "invalid_pin": 400,
     "wrong_pin": 401, "pin_already_set": 403, "pin_not_set": 403,
     "invalid_song": 400, "invalid_color": 400, "not_found": 404, "locked": 429,
+    "exists": 409, "not_midi": 400, "too_large": 400, "invalid_field": 400,
+    "song_in_use": 409, "catalog_error": 500,
 }
 
 
@@ -272,6 +276,57 @@ def touch_admin_set_hand_colors():
     return jsonify({"success": True})
 
 
+@webinterface.route("/touch/api/admin/songs/upload", methods=["POST"])
+def touch_admin_song_upload():
+    upload = request.files.get("file")
+    if upload is None or not upload.filename:
+        return _error("bad_request")
+    data = upload.stream.read(MAX_UPLOAD_BYTES + 1)
+    try:
+        name = save_upload(_songs_root(), upload.filename, data)
+    except SongAdminError as e:
+        return _error(e.code)
+    return jsonify({"success": True, "song": name})
+
+
+@webinterface.route("/touch/api/admin/songs/delete", methods=["POST"])
+def touch_admin_song_delete():
+    data = _json_body()
+    if data is None or not isinstance(data.get("song"), str):
+        return _error("bad_request")
+    name = data["song"]
+    root = _songs_root()
+    try:
+        safe_song_path(root, name, (".mid",))
+    except SongAdminError as e:
+        return _error(e.code)
+    learning = getattr(app_state, "learning", None)
+    if learning is not None and getattr(learning, "current_song_name", None) == name \
+            and _engine_threads(learning)[1]:
+        return _error("song_in_use")
+    try:
+        delete_song(root, name)
+    except SongAdminError as e:
+        return _error(e.code)
+    app_state.profile_manager.forget_song(name)
+    loaded = getattr(learning, "is_loaded_midi", None)
+    if isinstance(loaded, dict):
+        loaded.pop(name, None)  # its cache file is gone: a re-upload must be parsed again
+    return jsonify({"success": True})
+
+
+@webinterface.route("/touch/api/admin/songs/update", methods=["POST"])
+def touch_admin_song_update():
+    data = _json_body()
+    if data is None or not isinstance(data.get("song"), str) or not isinstance(data.get("fields"), dict):
+        return _error("bad_request")
+    try:
+        song = update_entry(_songs_root(), data["song"], data["fields"])
+    except SongAdminError as e:
+        return _error(e.code)
+    return jsonify({"success": True, "song": song})
+
+
 # --- pages --------------------------------------------------------------------
 PICKER_THEME = "noche"
 THEME_NAMES = {
@@ -399,7 +454,7 @@ _NOTES_CACHE = {}  # (path, mtime) -> extract_notes() result; at most 8 entries
 
 
 def _songs_root():
-    return os.path.realpath(current_app.config.get("PLV_SONGS_DIR", "Songs"))
+    return songs_root(current_app.config)
 
 
 def _resolve_song(song):

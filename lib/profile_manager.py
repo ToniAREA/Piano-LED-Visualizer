@@ -398,6 +398,14 @@ class ProfileManager:
             conn.commit()
         return changed
 
+    def forget_song(self, song_name: str) -> None:
+        """Delete every profile's rows for a song (scores, learning settings, favorites)."""
+        with self._lock, self._connect() as conn:
+            cur = conn.cursor()
+            for table in ("highscores", "learning_settings", "favorites"):
+                cur.execute(f"DELETE FROM {table} WHERE song_name=?", (song_name,))
+            conn.commit()
+
     def delete_profile(self, profile_id: int):
         with self._lock, self._connect() as conn:
             cur = conn.cursor()

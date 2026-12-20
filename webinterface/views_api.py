@@ -26,6 +26,18 @@ import re
 from lib.rpi_drivers import GPIO
 from lib.log_setup import logger
 from flask import abort
+from flask import current_app
+from lib.song_admin import SongAdminError, safe_song_path, songs_root as _songs_root_for
+
+_MIDI_EXTS = (".mid", ".midi")
+
+
+def _songs_root():
+    return _songs_root_for(current_app.config)
+
+
+def _invalid_song():
+    return jsonify(success=False, error="invalid_song"), 400
 
 SENSECOVER = 12
 if not HAT_DISABLED:
@@ -1234,40 +1246,70 @@ def change_setting():
         return jsonify(success=True)
 
     if setting_name == "change_song_name":
-        if os.path.exists("Songs/" + second_value):
+        songs_root = _songs_root()
+        try:
+            old_path = safe_song_path(songs_root, value, _MIDI_EXTS)
+            new_path = safe_song_path(songs_root, second_value, _MIDI_EXTS)
+        except SongAdminError:
+            return _invalid_song()
+        if os.path.lexists(new_path):
             return jsonify(success=False, reload_songs=True, error=second_value + " already exists")
 
         if "_main" in value:
             search_name = value.replace("_main.mid", "")
-            for fname in os.listdir('Songs'):
-                if search_name in fname:
-                    new_name = second_value.replace(".mid", "") + fname.replace(search_name, "")
-                    os.rename('Songs/' + fname, 'Songs/' + new_name)
+            if not search_name:
+                return _invalid_song()
+            renames = []
+            try:
+                for fname in os.listdir(songs_root):
+                    if search_name in fname:
+                        new_name = second_value.replace(".mid", "") + fname.replace(search_name, "")
+                        renames.append((safe_song_path(songs_root, fname), safe_song_path(songs_root, new_name)))
+            except SongAdminError:
+                return _invalid_song()
+            for src, dst in renames:
+                os.rename(src, dst)
         else:
-            os.rename('Songs/' + value, 'Songs/' + second_value)
-            os.rename('Songs/cache/' + value + ".p", 'Songs/cache/' + second_value + ".p")
+            os.rename(old_path, new_path)
+            try:
+                os.rename(os.path.join(songs_root, "cache", value + ".p"),
+                          os.path.join(songs_root, "cache", second_value + ".p"))
+            except OSError:
+                logger.info("No cache file for " + value)
 
         return jsonify(success=True, reload_songs=True)
 
     if setting_name == "remove_song":
+        songs_root = _songs_root()
+        try:
+            song_path = safe_song_path(songs_root, value, _MIDI_EXTS)
+        except SongAdminError:
+            return _invalid_song()
         if "_main" in value:
             name_no_suffix = value.replace("_main.mid", "")
-            for fname in os.listdir('Songs'):
-                if name_no_suffix in fname:
-                    os.remove("Songs/" + fname)
+            if not name_no_suffix:
+                return _invalid_song()
+            for fname in os.listdir(songs_root):
+                if name_no_suffix in fname and fname != "catalog.json":
+                    try:
+                        path = safe_song_path(songs_root, fname)
+                    except SongAdminError:
+                        continue
+                    if os.path.isfile(path):
+                        os.remove(path)
         else:
-            os.remove("Songs/" + value)
+            os.remove(song_path)
 
             file_types = [".musicxml", ".xml", ".mxl", ".abc"]
             for file_type in file_types:
                 try:
-                    os.remove("Songs/" + value.replace(".mid", file_type))
-                except:
+                    os.remove(safe_song_path(songs_root, value.replace(".mid", file_type)))
+                except (OSError, SongAdminError):
                     pass
 
             try:
-                os.remove("Songs/cache/" + value + ".p")
-            except:
+                os.remove(os.path.join(songs_root, "cache", value + ".p"))
+            except OSError:
                 logger.info("No cache file for " + value)
 
         return jsonify(success=True, reload_songs=True)
@@ -1300,24 +1342,39 @@ def change_setting():
                              as_attachment=True)
 
     if setting_name == "download_sheet_music":
-        file_types = [".musicxml", ".xml", ".mxl", ".abc"]
-        i = 0
-        while i < len(file_types):
-            try:
-                new_name = value.replace(".mid", file_types[i])
-                return send_file(safe_join("../Songs/" + new_name), mimetype='application/x-csv',
-                                 download_name=new_name,
-                                 as_attachment=True)
-            except:
-                i += 1
-        app_state.learning.convert_midi_to_abc(value)
+        songs_root = _songs_root()
         try:
-            return send_file(safe_join("../Songs/", value.replace(".mid", ".abc")), mimetype='application/x-csv',
-                             download_name=value.replace(".mid", ".abc"), as_attachment=True)
-        except:
-            logger.warning("Converting failed")
+            safe_song_path(songs_root, value, _MIDI_EXTS)
+        except SongAdminError:
+            return _invalid_song()
+        stem = os.path.splitext(value)[0]
+
+        def sheet_path(ext):
+            try:
+                path = safe_song_path(songs_root, stem + ext)
+            except SongAdminError:
+                return None
+            return path if os.path.isfile(path) else None
+
+        file_types = [".musicxml", ".xml", ".mxl", ".abc"]
+        for file_type in file_types:
+            path = sheet_path(file_type)
+            if path:
+                return send_file(path, mimetype='application/x-csv', download_name=stem + file_type,
+                                 as_attachment=True)
+        app_state.learning.convert_midi_to_abc(value)
+        path = sheet_path(".abc")
+        if path:
+            return send_file(path, mimetype='application/x-csv', download_name=stem + ".abc",
+                             as_attachment=True)
+        logger.warning("Converting failed")
+        return jsonify(success=False, error="not_found"), 404
 
     if setting_name == "start_midi_play":
+        try:
+            safe_song_path(_songs_root(), value, _MIDI_EXTS)
+        except SongAdminError:
+            return _invalid_song()
         app_state.saving.t = threading.Thread(target=play_midi, args=(value, app_state.midiports,
                                                                          app_state.saving, app_state.menu,
                                                                          app_state.ledsettings,
@@ -1333,6 +1390,10 @@ def change_setting():
         return jsonify(success=True, reload_songs=True)
 
     if setting_name == "learning_load_song":
+        try:
+            safe_song_path(_songs_root(), value, _MIDI_EXTS)
+        except SongAdminError:
+            return _invalid_song()
         app_state.learning.t = threading.Thread(target=app_state.learning.load_midi, args=(value,))
         app_state.learning.t.start()
 
