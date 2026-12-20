@@ -659,6 +659,9 @@ h1, h2, h3, p { margin: 0; }
   top: auto;
   bottom: 18px;
   max-width: 580px;
+  white-space: nowrap;      /* always one line inside the footer, whatever the font */
+  overflow: hidden;
+  text-overflow: ellipsis;
   transform: none;
   animation-name: toast-rise;
 }

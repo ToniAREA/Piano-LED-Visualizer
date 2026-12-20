@@ -201,6 +201,7 @@
         else if (e.key === "Escape" && !this.inline) this.cancel();
         else return;
         e.preventDefault();
+        e.stopImmediatePropagation();  // the PIN pad owns this key, whatever the listener order
       },
       fail: function (text) {
         this.msg = text;
@@ -374,7 +375,7 @@
       },
       onKey: function (e) {
         // While the PIN pad is on top (or a submit is pending) the keys belong to it.
-        if (!this.open || this.busy || pinOverlayOpen) return;
+        if (!this.open || this.busy || pinOverlayOpen || e.defaultPrevented) return;
         if (e.key === "Enter") this.ok();
         else if (e.key === "Escape") this.cancel();
         else if (e.key === "Backspace") this.back();
