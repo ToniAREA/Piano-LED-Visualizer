@@ -81,6 +81,87 @@ El catálogo lista **todos** los `.mid` de `Songs/` (salvo los que llevan `_#` e
 - Favoritas y puntuaciones se guardan por usuario con el nombre del archivo: si se renombra
   un `.mid`, se pierden su ♥ y su récord.
 
+## Practicar
+
+Al tocar una canción del catálogo se abre la pantalla de práctica. Primero se preparan las
+opciones y después se toca.
+
+### Antes de empezar
+
+- **Mano**: Derecha, Izquierda o Ambas.
+- **Modo**:
+  - **Esperar mis notas**: la canción se detiene hasta que pulsas la tecla correcta. Es el modo
+    para aprender.
+  - **Seguir el ritmo**: la canción avanza sola y tú tocas al compás.
+  - **Escuchar**: el piano toca la canción para que la oigas.
+- **Velocidad**: botones − y + (de 10 en 10, entre 10 % y 200 %). Para aprender, empieza despacio.
+- **Tramo**: para practicar solo una parte.
+  - **Marcar inicio** y **Marcar fin** guardan el punto donde va la canción en ese momento. Se
+    activan cuando ya has tocado un rato (empieza, párala y vuelve aquí).
+  - **Toda la canción** quita el tramo.
+  - **Bucle** repite el tramo sin parar.
+- **Más opciones → Ayudas**:
+  - **Notas falladas**: si pulsas una tecla equivocada, se enciende en rojo.
+  - **Notas siguientes**: las luces enseñan también las notas que vienen.
+  - **Nombres de notas**: Do, Re, Mi… escritos dentro de cada nota de la partitura.
+- **▶ EMPEZAR** arranca la canción.
+
+### Mientras tocas
+
+- **Partitura**: dos pentagramas (clave de sol y clave de fa) que se desplazan de derecha a
+  izquierda. Las claves se quedan fijas a la izquierda. Toca cada nota cuando llegue a la **línea
+  de lectura**. Las notas tienen el color de su mano, igual que las luces; las que aciertas se
+  ponen en verde y las que fallas en rojo.
+- **Mini-teclado** debajo, para ver qué teclas hay que pulsar.
+- **Barra inferior**: **■ Parar**, **←** (salir a las canciones; también para la canción),
+  velocidad (− y +), progreso, puntos y **combo** (aciertos seguidos).
+- Si la partitura no se puede dibujar, la pantalla avisa y puedes seguir con las luces del piano.
+
+### Al terminar
+
+Sale un resumen con hasta 3 estrellas, los puntos, las notas acertadas y los fallos, y a veces
+«¡Nuevo récord!». Botones:
+
+- **Otra vez**: vuelve a empezar la canción.
+- **Elegir otra**: vuelve al catálogo.
+- **Ver mis fallos**: enseña la partitura con una ✕ en cada fallo; arrástrala con el dedo para
+  recorrerla. Se desactiva si no hubo fallos.
+
+### Limitaciones
+
+- Los **puntos** (y el combo) solo se cuentan en **Esperar mis notas**, porque así puntúa el
+  motor original. En «Seguir el ritmo» y «Escuchar» la partitura funciona, pero sin puntos.
+- **Escuchar** necesita una salida MIDI: el piano conectado a la Pi.
+- Las canciones con **cambios de tempo** las toca el motor con su primer tempo.
+
+## Prueba de fluidez en la Pi
+
+Sirve para comprobar que la partitura se mueve con suavidad en la pantalla de la Pi. No toca
+nada del piano. Con el navegador de la Pi (no desde otro ordenador), abre:
+
+```
+http://localhost/touch/banco?song=<archivo.mid>
+```
+
+Cambia `<archivo.mid>` por el nombre de una canción de `Songs/`, por ejemplo `?song=fur_elise.mid`.
+Sin `?song=` usa la primera que encuentre. Se puede añadir `&secs=30` para cambiar la duración
+(60 s por defecto).
+
+La partitura se desplaza sola y la prueba mide durante ese tiempo. Arriba salen:
+
+- **fps**: fotogramas por segundo en este momento.
+- **media**: fotogramas por segundo de toda la prueba. Es el número principal.
+- **p5**: lo que dan los peores momentos (el 5 % más lento). Indica si va a tirones.
+- **montaje**: milisegundos que tarda en dibujar la partitura (dibujada / ya en pantalla).
+- **notas**: cuántas notas tiene la canción.
+
+Los números finales (**media** y **p5**) aparecen al terminar los segundos de la prueba.
+
+**Cómo leerlo:** si **media** y **p5** son **30 o más**, está bien. El objetivo es 60, pero
+30 es suficiente. Si alguno es **menor de 30**, apunta los dos números (y la canción) y díselos a
+Claude, que tiene preparados ajustes para aligerarla. «Repetir» vuelve a medir, y «Nombres: sí/no»
+prueba la partitura con y sin los nombres de nota (quitarlos aligera).
+
 ## He olvidado el PIN
 
 El PIN no se puede recuperar desde la pantalla. Entra por SSH en la Pi y borra el archivo
