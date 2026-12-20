@@ -37,10 +37,10 @@
       <h2 class="section-title">Avatar</h2>
       <div class="avatar-grid">
         {% for a in avatars %}
-        <button type="button" class="avatar-choice" @click="save('avatar', '{{ a }}')"
-                :class="{ 'is-selected-ring': avatar === '{{ a }}', 'is-selected': avatar === '{{ a }}' }" aria-label="{{ a }}">
-          <img src="{{ avatar_base }}{{ a }}.svg" alt="">
-          <span class="check-badge" x-show="avatar === '{{ a }}'" {% if a != me.avatar %}style="display:none"{% endif %}>{{ icons.check() }}</span>
+        <button type="button" class="avatar-choice" @click="save('avatar', '{{ a.id }}')"
+                :class="{ 'is-selected-ring': avatar === '{{ a.id }}', 'is-selected': avatar === '{{ a.id }}' }" aria-label="{{ a.name }}">
+          <img src="{{ avatar_base }}{{ a.id }}.svg" alt="">
+          <span class="check-badge" x-show="avatar === '{{ a.id }}'" {% if a.id != me.avatar %}style="display:none"{% endif %}>{{ icons.check() }}</span>
         </button>
         {% endfor %}
       </div>

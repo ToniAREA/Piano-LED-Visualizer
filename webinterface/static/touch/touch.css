@@ -549,8 +549,9 @@ h1, h2, h3, p { margin: 0; }
   transform: scale(1.15);
 }
 .pin-dots span.extra { border-style: dashed; opacity: 0.6; }
-.pin-msg { min-height: 26px; font-size: 18px; font-weight: 800; color: var(--accent-2); }
-.pin-msg.ok { color: var(--accent); }
+/* Messages sit on --bg: --accent and --text both keep >= 4.5:1 there in every theme. */
+.pin-msg { min-height: 26px; font-size: 18px; font-weight: 800; color: var(--accent); }
+.pin-msg.ok { color: var(--text); }
 .pin-keys {
   display: grid;
   grid-template-columns: repeat(3, 88px);
@@ -600,7 +601,7 @@ h1, h2, h3, p { margin: 0; }
 .kbd-field .placeholder { color: var(--text-muted); font-weight: 600; font-size: 22px; }
 @keyframes blink { 50% { opacity: 0; } }
 .kbd-count { font-size: 16px; font-weight: 800; color: var(--text-muted); min-width: 52px; text-align: right; }
-.kbd-msg { min-height: 0; padding: 0 8px 8px; color: var(--accent-2); font-weight: 800; font-size: 17px; }
+.kbd-msg { min-height: 0; padding: 0 8px 8px; color: var(--accent); font-weight: 800; font-size: 17px; }
 .kbd-rows { display: flex; flex-direction: column; gap: 8px; }
 .kbd-row { display: flex; gap: 6px; justify-content: center; }
 .kbd-row .btn {
@@ -642,12 +643,29 @@ h1, h2, h3, p { margin: 0; }
   font-size: 19px;
   font-weight: 800;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
   transform: translateX(-50%);
   animation: toast-in 0.25s cubic-bezier(.2, 1.4, .5, 1) both;
 }
 @keyframes toast-in {
   from { transform: translate(-50%, -30px); opacity: 0; }
   to   { transform: translate(-50%, 0); opacity: 1; }
+}
+
+/* On the picker the toast takes the place of the footer hint, so it never covers
+   the title or the cards (the hint is hidden while a toast is showing). */
+.picker-page .toast {
+  left: 24px;
+  top: auto;
+  bottom: 18px;
+  max-width: 580px;
+  transform: none;
+  animation-name: toast-rise;
+}
+.picker-page.toast-on .picker-foot .hint { visibility: hidden; }
+@keyframes toast-rise {
+  from { transform: translateY(24px); opacity: 0; }
+  to   { transform: none; opacity: 1; }
 }
 
 /* ---------- first PIN ---------- */
@@ -664,8 +682,8 @@ h1, h2, h3, p { margin: 0; }
 .welcome .pinpad.inline .info { gap: 8px; margin-top: 6px; }
 .welcome .pinpad.inline h2 { font-size: 24px; color: var(--accent); }
 .welcome .intro p strong { color: var(--text); }
-.welcome .intro p.pin-msg { color: var(--accent-2); }
-.welcome .intro p.pin-msg.ok { color: var(--accent); }
+.welcome .intro p.pin-msg { color: var(--accent); }
+.welcome .intro p.pin-msg.ok { color: var(--text); }
 .welcome .faces { display: flex; gap: 10px; }
 .welcome .faces img { width: 56px; height: 56px; border-radius: 50%; }
 .welcome .faces img:nth-child(odd) { transform: translateY(-6px) rotate(-6deg); }

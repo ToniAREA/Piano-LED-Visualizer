@@ -26,7 +26,7 @@ def _theme_blocks():
         css = f.read()
     blocks = {}
     for theme_id, body in re.findall(r'\[data-theme="([a-z]+)"\]\s*\{([^}]*)\}', css):
-        blocks[theme_id] = dict(re.findall(r"(--[a-z-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;", body))
+        blocks[theme_id] = dict(re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;", body))
     return blocks
 
 
@@ -84,8 +84,26 @@ def test_profile_page_needs_selection_and_uses_profile_theme(env):
     assert "touch/avatars/pulpo-bateria.svg" in html
     for avatar in state.profile_manager.AVATARS:
         assert f'touch/avatars/{avatar}.svg' in html
+    assert 'aria-label="Gato con piano"' in html and 'aria-label="Pulpo con batería"' in html
     for theme in state.profile_manager.THEMES:
         assert f'data-theme="{theme}"' in html
+
+
+def test_profile_page_escapes_name(env):
+    client, state = env
+    _with_pin(client)
+    pid = state.profile_manager.create_profile("<script>a()</script>")  # 20 chars, the maximum
+    assert client.post("/touch/api/select", json={"profile_id": pid}).status_code == 200
+    html = client.get("/touch/perfil").get_data(as_text=True)
+    assert "<script>a()" not in html
+    assert "&lt;script&gt;a()&lt;/script&gt;" in html
+
+
+def test_every_avatar_has_a_spanish_name():
+    from lib.profile_manager import ProfileManager
+    from webinterface.views_touch import AVATAR_NAMES
+    assert set(AVATAR_NAMES) == set(ProfileManager.AVATARS)
+    assert all(name and name[0].isupper() for name in AVATAR_NAMES.values())
 
 
 def test_admin_users_page_renders(env):
@@ -131,6 +149,18 @@ def test_theme_contrast():
         assert _contrast(v["--on-accent"], v["--accent"]) >= 4.5, theme_id
         assert _contrast(v["--text"], v["--surface"]) >= 4.5, theme_id
         assert _contrast(v["--text-muted"], v["--bg"]) >= 4.5, theme_id
+        # PIN pad / keyboard messages: errors in --accent, success in --text, both on --bg.
+        assert _contrast(v["--accent"], v["--bg"]) >= 4.5, theme_id
+
+
+def test_message_colors_use_contrast_checked_variables():
+    with open(os.path.join(STATIC, "touch.css"), encoding="utf-8") as f:
+        css = f.read()
+    rules = re.findall(r"([^{}]*(?:pin-msg|kbd-msg)[^{}]*)\{([^}]*)\}", css)
+    assert rules
+    for selector, body in rules:
+        for color in re.findall(r"(?<![-\w])color\s*:\s*([^;]+);", body):
+            assert color.strip() in ("var(--accent)", "var(--text)"), (selector.strip(), color)
 
 
 @pytest.mark.skipif(os.environ.get("PLV_DEV") == "1", reason="dev routes enabled in this run")

@@ -217,9 +217,25 @@ THEME_NAMES = {
     "atardecer": "Atardecer", "caramelo": "Caramelo", "clasico": "Clásico",
 }
 
+AVATAR_NAMES = {
+    "gato-piano": "Gato con piano", "perro-trompeta": "Perro con trompeta",
+    "buho-violin": "Búho con violín", "oso-tambor": "Oso con tambor",
+    "zorro-guitarra": "Zorro con guitarra", "pinguino-saxo": "Pingüino con saxofón",
+    "conejo-flauta": "Conejo con flauta", "rana-maracas": "Rana con maracas",
+    "leon-batuta": "León con batuta", "elefante-tuba": "Elefante con tuba",
+    "panda-xilofono": "Panda con xilófono", "pulpo-bateria": "Pulpo con batería",
+    "corchea": "Corchea", "clave-sol": "Clave de sol", "metronomo": "Metrónomo",
+    "auriculares": "Auriculares", "teclado": "Teclado", "microfono": "Micrófono",
+    "estrella-musical": "Estrella musical", "cohete-notas": "Cohete con notas",
+}
+
 
 def _themes():
     return [{"id": t, "name": THEME_NAMES[t]} for t in app_state.profile_manager.THEMES]
+
+
+def _avatars():
+    return [{"id": a, "name": AVATAR_NAMES[a]} for a in app_state.profile_manager.AVATARS]
 
 
 def _needs_first_pin():
@@ -251,7 +267,7 @@ def touch_profile_page():
         return redirect(url_for("touch_home"))
     me = next(p for p in app_state.profile_manager.get_profiles_with_prefs() if p["id"] == pid)
     return render_template("touch/profile.html", theme=me["theme"] or PICKER_THEME, me=me,
-                           themes=_themes(), avatars=app_state.profile_manager.AVATARS)
+                           themes=_themes(), avatars=_avatars())
 
 
 @webinterface.route("/touch/admin/usuarios")
@@ -266,7 +282,7 @@ def _register_dev_routes():
     @webinterface.route("/touch/dev/muestrario")
     def touch_dev_sample_sheet():
         return render_template("touch/muestrario.html", theme=PICKER_THEME, themes=_themes(),
-                               avatars=app_state.profile_manager.AVATARS)
+                               avatars=_avatars())
 
 
 if webinterface.debug or os.environ.get("PLV_DEV") == "1":

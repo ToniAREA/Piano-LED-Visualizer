@@ -7,6 +7,7 @@
   var MAX_NAME = 20;
   var PIN_MIN = 4;
   var PIN_MAX = 8;
+  var pinOverlayOpen = false;  // true while the PIN pad overlay is on screen
 
   var ERRORS = {
     empty: "Escribe un nombre.",
@@ -104,6 +105,18 @@
     try { window.sessionStorage.setItem("touchToast", text); } catch (e) { /* private mode */ }
   }
 
+  /** Ask for a name with the keyboard and create the user. Resolves the name or null. */
+  function createUserDialog() {
+    return requestText({
+      title: "Nombre del nuevo usuario",
+      submit: function (name) {
+        return adminCall("/touch/api/admin/profiles", { name: name }).then(function (res) {
+          return res.ok ? null : errorText(res.data.error);
+        });
+      }
+    });
+  }
+
   // ------------------------------------------------------------------ PIN pad
   var PIN_STEPS = {
     login: { title: "PIN de administrador", help: "Solo para adultos: crear usuarios y cambiar ajustes." },
@@ -151,6 +164,7 @@
         this.digits = this.first = this.current = "";
         this.msg = "";
         this.open = true;
+        pinOverlayOpen = true;
         this.checkLock();
       },
       checkLock: function () {
@@ -161,6 +175,10 @@
       },
       close: function (result) {
         this.open = this.inline;
+        if (!this.inline) pinOverlayOpen = false;
+        clearInterval(this._timer);
+        this.lockLeft = 0;
+        this.msg = "";
         this.digits = "";
         if (this.resolve) { var r = this.resolve; this.resolve = null; r(result); }
       },
@@ -355,7 +373,8 @@
         });
       },
       onKey: function (e) {
-        if (!this.open) return;
+        // While the PIN pad is on top (or a submit is pending) the keys belong to it.
+        if (!this.open || this.busy || pinOverlayOpen) return;
         if (e.key === "Enter") this.ok();
         else if (e.key === "Escape") this.cancel();
         else if (e.key === "Backspace") this.back();
@@ -405,8 +424,12 @@
         this.visible = false;
         this.text = text;
         this.$nextTick(function () { self.visible = true; });
+        document.body.classList.add("toast-on");
         clearTimeout(this._t);
-        this._t = setTimeout(function () { self.visible = false; }, 2800);
+        this._t = setTimeout(function () {
+          self.visible = false;
+          document.body.classList.remove("toast-on");
+        }, 2800);
       }
     };
   }
@@ -431,13 +454,9 @@
       newProfile: function () {
         ensureAdmin().then(function (ok) {
           if (!ok) return null;
-          return requestText({
-            title: "Nombre del nuevo usuario",
-            submit: function (name) {
-              return adminCall("/touch/api/admin/profiles", { name: name }).then(function (res) {
-                return res.ok ? null : errorText(res.data.error);
-              });
-            }
+          return createUserDialog().then(function (name) {
+            // The picker is kid-facing: never leave the adult session open here.
+            return api("/touch/api/admin/logout", {}).then(function () { return name; });
           });
         }).then(function (name) {
           if (!name) return;
@@ -500,14 +519,7 @@
       initial: function (name) { return (name || "?").charAt(0).toUpperCase(); },
       create: function () {
         var self = this;
-        requestText({
-          title: "Nombre del nuevo usuario",
-          submit: function (name) {
-            return adminCall("/touch/api/admin/profiles", { name: name }).then(function (res) {
-              return res.ok ? null : errorText(res.data.error);
-            });
-          }
-        }).then(function (name) {
+        createUserDialog().then(function (name) {
           if (!name) return;
           self.load();
           toast("Usuario «" + name + "» creado.");

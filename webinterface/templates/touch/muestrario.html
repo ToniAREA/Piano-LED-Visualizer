@@ -12,7 +12,7 @@
     {% for t in themes %}
     <div class="sample-theme" data-theme="{{ t.id }}">
       <div class="sample-theme-head">
-        <img class="avatar" src="{{ url_for('static', filename='touch/avatars/' ~ avatars[loop.index0 * 3] ~ '.svg') }}" alt="">
+        <img class="avatar" src="{{ url_for('static', filename='touch/avatars/' ~ avatars[loop.index0 * 3].id ~ '.svg') }}" alt="">
         <div><strong>{{ t.name }}</strong><br><span class="muted">id: {{ t.id }}</span></div>
       </div>
       <div class="sample-surface">Texto sobre superficie</div>
@@ -25,9 +25,9 @@
   <div class="sample-avatars">
     {% for a in avatars %}
     <figure>
-      <img src="{{ url_for('static', filename='touch/avatars/' ~ a ~ '.svg') }}" width="120" height="120" alt="">
-      <img src="{{ url_for('static', filename='touch/avatars/' ~ a ~ '.svg') }}" width="48" height="48" alt="">
-      <figcaption>{{ a }}</figcaption>
+      <img src="{{ url_for('static', filename='touch/avatars/' ~ a.id ~ '.svg') }}" width="120" height="120" alt="{{ a.name }}">
+      <img src="{{ url_for('static', filename='touch/avatars/' ~ a.id ~ '.svg') }}" width="48" height="48" alt="">
+      <figcaption>{{ a.id }}<br><span class="muted">{{ a.name }}</span></figcaption>
     </figure>
     {% endfor %}
   </div>
