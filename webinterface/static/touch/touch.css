@@ -1313,7 +1313,8 @@ body.sample-sheet { overflow-y: auto; }
 
 /* Summary: when the song ends by itself. */
 .summary {
-  width: 540px;
+  width: 640px;
+  max-width: calc(100vw - 24px);
   padding: 22px 26px 24px;
   display: flex;
   flex-direction: column;
@@ -1342,7 +1343,7 @@ body.sample-sheet { overflow-y: auto; }
 .sum-score b { color: var(--text); font-size: 30px; font-variant-numeric: tabular-nums; }
 .sum-detail { font-size: 17px; font-weight: 700; color: var(--text-muted); }
 .sum-actions { display: flex; gap: 12px; margin-top: 12px; }
-.sum-actions .btn { padding: 0 18px; }
+.sum-actions .btn { padding: 0 18px; white-space: nowrap; }
 .sum-actions .btn svg { width: 24px; height: 24px; }
 
 /* --- Grand staff (staff.js) ---------------------------------------------------

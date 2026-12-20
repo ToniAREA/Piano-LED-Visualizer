@@ -44,6 +44,7 @@ def test_state_running_fields(env):
     assert (body["score"], body["combo"], body["multiplier"]) == (120, 4, 2)
     assert (body["song"], body["tempo"], body["practice"], body["hands"]) == ("a.mid", 80, 1, 2)
     assert body["mistakes"] == [0.1, 0.5, 0.9]
+    assert body["mistakes_total"] == 3
     assert body["start_idx"] == 1 and body["end_idx"] == 3
     assert isinstance(body["server_time"], float)
 
@@ -66,6 +67,7 @@ def test_state_caps_mistakes_and_clamps_idx(env):
         notes_time=[0.0, 2.0], current_idx=9, right_hand_mistakes=[float(i) for i in range(80)])
     body = client.get(URL).get_json()
     assert body["pos"] == 2.0 and body["mistakes"] == [float(i) for i in range(30, 80)]
+    assert body["mistakes_total"] == 80  # the count is not trimmed
 
 
 def test_update_highscore_own_profile_only(env):

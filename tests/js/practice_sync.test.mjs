@@ -137,3 +137,12 @@ test("perNoteScore undoes the combo multiplier and splits a chord", () => {
   assert.equal(P.perNoteScore(540, 0, 3), 180);        // three notes in one poll
   assert.equal(P.judgeHit(P.perNoteScore(380, 15, 16)), "perfect");
 });
+
+test("the live view module is re-exported by practice.js", () => {
+  const live = require("../../webinterface/static/touch/practice_live.js");
+  for (const name of ["predictPos", "createLive", "engineCursor", "mistakesTotal"]) {
+    assert.equal(P[name], live[name], name);
+  }
+  assert.equal(P.mistakesTotal({ mistakes: [1, 2], mistakes_total: 80 }), 80);   // the list stops at 50
+  assert.equal(P.mistakesTotal({ mistakes: [1, 2] }), 2);
+});

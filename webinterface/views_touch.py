@@ -507,8 +507,9 @@ def touch_practice_state():
         i = getattr(learning, attr, 0)
         return list(colors[i]) if isinstance(i, int) and 0 <= i < len(colors) else [255, 255, 255]
 
-    mistakes = sorted(list(getattr(learning, "right_hand_mistakes", None) or [])
-                      + list(getattr(learning, "left_hand_mistakes", None) or []))[-50:]
+    all_mistakes = (list(getattr(learning, "right_hand_mistakes", None) or [])
+                    + list(getattr(learning, "left_hand_mistakes", None) or []))
+    mistakes = sorted(all_mistakes)[-50:]  # positions only; the count is mistakes_total
     return jsonify({
         "success": True,
         "song": getattr(learning, "current_song_name", None),
@@ -526,6 +527,7 @@ def touch_practice_state():
         "combo": int(scores.get_combo()) if scores else 0,
         "multiplier": int(scores.get_multiplier()) if scores else 1,
         "mistakes": mistakes,
+        "mistakes_total": len(all_mistakes),
         "hand_colors": {"R": hand_color("hand_colorR"), "L": hand_color("hand_colorL")},
         "server_time": time.time(),
     })

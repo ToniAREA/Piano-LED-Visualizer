@@ -4,6 +4,7 @@
 {% block body_class %}practice-page{% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='touch/staff.js') }}"></script>
+<script src="{{ url_for('static', filename='touch/practice_live.js') }}"></script>
 <script src="{{ url_for('static', filename='touch/practice.js') }}"></script>
 {% endblock %}
 {% block body %}
@@ -125,7 +126,8 @@
         <button type="button" class="btn btn-round" @click="tempoBy(10)" :disabled="!canFaster()" aria-label="Más deprisa">{{ icons.plus() }}</button>
       </div>
       <div class="bar-progress" aria-label="Progreso"><span x-ref="progress"></span></div>
-      <div class="bar-score"><b x-ref="liveScore">0</b> puntos<span class="bar-combo" x-ref="combo"></span></div>
+      {# The engine only scores mode 0: in modes 1 and 2 the score and combo are hidden. #}
+      <div class="bar-score" x-show="practice === 0"><b x-ref="liveScore">0</b> puntos<span class="bar-combo" x-ref="combo"></span></div>
     </div>
     <div class="prac-bar" x-show="phase === 'review'" style="display:none">
       <button type="button" class="btn" @click="backToSummary()">{{ icons.back() }} Resumen</button>
