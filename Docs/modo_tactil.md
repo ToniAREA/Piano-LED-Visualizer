@@ -143,7 +143,7 @@ nada del piano. Con el navegador de la Pi (no desde otro ordenador), abre:
 http://localhost/touch/banco?song=<archivo.mid>
 ```
 
-Cambia `<archivo.mid>` por el nombre de una canción de `Songs/`, por ejemplo `?song=fur_elise.mid`.
+Cambia `<archivo.mid>` por el nombre de una canción de `Songs/`, por ejemplo `?song=Ludwig van Beethoven - Fur Elise.mid` (los espacios valen tal cual; el navegador los convierte).
 Sin `?song=` usa la primera que encuentre. Se puede añadir `&secs=30` para cambiar la duración
 (60 s por defecto).
 
