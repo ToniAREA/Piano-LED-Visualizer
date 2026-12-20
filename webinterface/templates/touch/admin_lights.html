@@ -6,7 +6,8 @@
                 @click="animate('{{ id }}')" :aria-pressed="animation === '{{ id }}' ? 'true' : 'false'">{{ label }}</button>
 {% endmacro %}
 {% block body %}
-<main class="screen lights" x-data="adminLights()" x-init="init()">
+<script src="{{ url_for('static', filename='touch/lights.js') }}"></script>
+<main class="screen lights" x-data="adminLights()" data-palette="{{ palette|tojson|forceescape }}" x-init="init()">
   <header class="topbar">
     <a class="btn btn-round btn-ghost" href="/touch/admin" aria-label="Volver">{{ icons.back() }}</a>
     <div class="grow"><h1 class="hello">Luces</h1></div>
@@ -18,7 +19,7 @@
       <section class="lights-card">
         <h2 class="lights-title">Brillo</h2>
         <div class="bright-row">
-          <button type="button" class="btn btn-round" @click="step(-10)" :disabled="brightness <= 0" aria-label="Menos brillo">{{ icons.minus() }}</button>
+          <button type="button" class="btn btn-round" @click="step(-10)" :disabled="brightness <= 10" aria-label="Menos brillo">{{ icons.minus() }}</button>
           <span class="bright-value"><span x-text="brightness"></span> %</span>
           <button type="button" class="btn btn-round" @click="step(10)" :disabled="brightness >= 100" aria-label="Más brillo">{{ icons.plus() }}</button>
         </div>
@@ -33,7 +34,7 @@
     </div>
 
     <section class="lights-card">
-      <h2 class="lights-title">Color</h2>
+      <h2 class="lights-title">Color de las teclas</h2>
       <div class="swatch-grid">
         <template x-for="c in colors" :key="c.hex">
           <button type="button" class="swatch" :class="{ 'is-current': color === c.hex }"
@@ -49,6 +50,7 @@
       </div>
     </section>
 
+    <div class="lights-row bottom">
     <section class="lights-card">
       <h2 class="lights-title">Animaciones</h2>
       <div class="light-grid">
@@ -58,9 +60,10 @@
 {{ anim('aurora', 'Aurora') }}
 {{ anim('fireplace', 'Chimenea') }}
         <button type="button" class="light-tile is-stop" @click="animate('stop')">{{ icons.stop() }} Parar animación</button>
-        <button type="button" class="light-tile is-off" @click="lightsOff()">{{ icons.power() }} Apagar luces</button>
       </div>
     </section>
+    <button type="button" class="lights-off" @click="lightsOff()">{{ icons.power() }} <span>Apagar luces</span></button>
+    </div>
   </div>
 </main>
 {% endblock %}

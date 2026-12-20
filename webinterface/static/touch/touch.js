@@ -710,79 +710,85 @@
     };
   }
 
-  // Free lighting: the 8 hand-palette colours (hand_colorList order) as RRGGBB, plus Rainbow.
-  var LIGHT_COLORS = [
-    { hex: "00FF00", name: "Verde", ink: "#14182e" }, { hex: "0000FF", name: "Azul", ink: "#ffffff" },
-    { hex: "FF8000", name: "Naranja", ink: "#14182e" }, { hex: "FFFF00", name: "Amarillo", ink: "#14182e" },
-    { hex: "00FFFF", name: "Cian", ink: "#14182e" }, { hex: "FF00FF", name: "Magenta", ink: "#14182e" },
-    { hex: "FF0000", name: "Rojo", ink: "#ffffff" }, { hex: "FFFFFF", name: "Blanco", ink: "#14182e" }
-  ];
+  // Free lighting. The 8 colours are the server's hand palette (hand_colorList), passed in data-palette.
+  function lightColors(el) {
+    var palette = [];
+    try { palette = JSON.parse(el.getAttribute("data-palette") || "[]"); } catch (e) { palette = []; }
+    return palette.map(function (c, i) {
+      var hex = c.map(function (v) { return ("0" + Number(v).toString(16)).slice(-2); }).join("").toUpperCase();
+      var light = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] > 150;
+      return { hex: hex, name: HAND_COLOR_NAMES[i] || "Color " + (i + 1), ink: light ? "#14182e" : "#ffffff" };
+    });
+  }
 
   function adminLights() {
     return {
       ready: false,
-      colors: LIGHT_COLORS,
+      colors: [],
       brightness: 50,
       color: null,       // "RRGGBB", "rainbow" or null (nothing chosen / unknown)
       lightMode: null,   // "Normal" | "Fading" | null
       animation: null,   // id of the animation started from this page
-      _sending: false,
-      _queued: null,
-      init: function () { adminPageInit(this, this.load); },
+      backlight: 0,      // backlight_brightness: what "Apagar luces" leaves lit
+      _bright: null,
+      init: function () {
+        var self = this;
+        this.colors = lightColors(this.$el);
+        this._bright = PLVLights.serialSender(function (v) {
+          return self.setting("brightness", v).then(function (ok) {
+            return ok ? self.setting("led_animation_brightness_percent", v) : false;
+          });
+        }, function () { self.load(); });
+        adminPageInit(this, this.load);
+      },
       load: function () {
         var self = this;
         return api("/api/get_settings").then(function (res) {
           if (!res.ok) { toast(errorText(res.data.error)); return; }
-          var d = res.data;
-          var b = parseInt(d.brightness, 10);
-          if (!isNaN(b)) self.brightness = Math.max(0, Math.min(100, Math.round(b / 10) * 10));
-          if (d.color_mode === "Rainbow") self.color = "rainbow";
-          else if (d.color_mode === "Single" && typeof d.led_color === "string") {
-            var hex = d.led_color.replace("#", "").toUpperCase();
-            self.color = LIGHT_COLORS.some(function (c) { return c.hex === hex; }) ? hex : null;
-          }
-          if (d.light_mode === "Normal" || d.light_mode === "Fading") self.lightMode = d.light_mode;
+          var p = PLVLights.preselect(res.data, self.colors.map(function (c) { return c.hex; }));
+          self.brightness = p.brightness;
+          self.color = p.color;
+          self.lightMode = p.lightMode;
+          self.backlight = p.backlight;
         });
       },
       /** GET a guarded endpoint; resolves true on success, else toasts the reason. */
       send: function (path) {
         return adminGet(path).then(function (res) {
           if (res.ok && res.data.success !== false) return true;
-          if (res.data.error !== "cancelled") toast(errorText(res.ok ? "" : res.data.error));
-          else toast(errorText("cancelled"));
+          toast(errorText(res.ok ? "" : res.data.error));
           return false;
         });
       },
       setting: function (name, value) {
         return this.send("/api/change_setting?setting_name=" + name + "&value=" + encodeURIComponent(value));
       },
-      step: function (delta) {
-        var next = Math.max(0, Math.min(100, this.brightness + delta));
-        if (next === this.brightness) return;
-        this.brightness = next;
-        this.flushBrightness(next);
-      },
-      /** One brightness request at a time; taps made meanwhile collapse into the last value. */
-      flushBrightness: function (value) {
+      stopAnimation: function () {
         var self = this;
-        if (this._sending) { this._queued = value; return; }
-        this._sending = true;
-        this.setting("brightness", value).then(function (ok) {
-          self._sending = false;
-          if (!ok) { self._queued = null; self.load(); return; }
-          var q = self._queued;
-          self._queued = null;
-          if (q !== null && q !== value) self.flushBrightness(q);
+        return this.send("/api/start_animation?name=stop").then(function (ok) {
+          if (ok) self.animation = null;
+          return ok;
         });
       },
-      pickColor: function (c) {
-        var self = this;
-        this.setting("led_color", c.hex).then(function (ok) { if (ok) self.color = c.hex; });
+      step: function (delta) {
+        var next = PLVLights.stepBrightness(this.brightness, delta);
+        if (next === this.brightness) return;
+        this.brightness = next;
+        this._bright.push(next);
       },
-      pickRainbow: function () {
+      /** Set the key colour, then stop any animation so it shows on the next key press. */
+      applyColor: function (setPromise, value) {
         var self = this;
-        this.setting("color_mode", "Rainbow").then(function (ok) { if (ok) self.color = "rainbow"; });
+        return setPromise.then(function (ok) {
+          if (!ok) return;
+          self.color = value;
+          return self.stopAnimation().then(function (stopped) {
+            if (stopped) toast("Color guardado: se verá al tocar");
+          });
+        });
       },
+      pickColor: function (c) { this.applyColor(this.setting("led_color", c.hex), c.hex); },
+      pickRainbow: function () { this.applyColor(this.setting("color_mode", "Rainbow"), "rainbow"); },
       setMode: function (mode) {
         var self = this;
         this.setting("light_mode", mode).then(function (ok) { if (ok) self.lightMode = mode; });
@@ -795,8 +801,13 @@
       },
       lightsOff: function () {
         var self = this;
-        this.setting("clean_ledstrip", 0).then(function (ok) {
-          if (ok) { self.animation = null; toast("Luces apagadas"); }
+        this.stopAnimation().then(function (ok) {
+          if (!ok) return;
+          return new Promise(function (r) { setTimeout(r, 300); }).then(function () {
+            return self.setting("clean_ledstrip", 0);
+          }).then(function (done) {
+            if (done) toast(self.backlight > 0 ? "Luces apagadas (queda la luz de fondo)" : "Luces apagadas");
+          });
         });
       }
     };

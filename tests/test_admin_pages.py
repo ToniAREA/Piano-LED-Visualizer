@@ -142,7 +142,7 @@ def test_lights_page(env):
     assert re.search(r'<h1 class="hello">\s*Luces', html)
     assert "Modo adulto" in html and 'data-theme="noche"' in html
     assert 'href="/touch/admin"' in html
-    for text in ("Brillo", "Color", "Al pulsar teclas", "Animaciones", "Apagar luces", "Parar animación"):
+    for text in ("Brillo", "Color de las teclas", "Al pulsar teclas", "Animaciones", "Apagar luces", "Parar animación"):
         assert text in html, text
     for anim in ("rainbow", "breathing", "fireworks", "aurora", "fireplace", "stop"):
         assert f"'{anim}'" in html, anim
