@@ -19,6 +19,16 @@
     var origFetch = window.fetch ? window.fetch.bind(window) : null;
     var pending = null; // shared promise<boolean> while the modal is open
 
+    // Background/automatic requests that must never pop the modal: their 403 passes through untouched.
+    var SILENT_PATHS = ['/api/get_logs'];
+
+    function isSilent(url) {
+        try {
+            var path = new URL(String(url && url.url ? url.url : url), location.href).pathname.replace(/\/+$/, '');
+            return SILENT_PATHS.indexOf(path) !== -1;
+        } catch (e) { return false; }
+    }
+
     function isAdminError(status, body) {
         if (status !== 403 || !body) return null;
         var err = body.error;
@@ -179,8 +189,9 @@
         window.fetch = function (input, init) {
             var replayInput = input;
             try { if (input instanceof Request) replayInput = input.clone(); } catch (e) { /* body used */ }
+            var silent = isSilent(input);
             return origFetch(input, init).then(function (resp) {
-                if (resp.status !== 403) return resp;
+                if (resp.status !== 403 || silent) return resp;
                 return resp.clone().text().then(function (text) {
                     var reason = isAdminError(resp.status, parseJson(text));
                     if (!reason) return resp;
@@ -194,12 +205,17 @@
 
     // ---- XMLHttpRequest (no replay) ------------------------------------------
     var origSend = XMLHttpRequest.prototype.send;
+    var origOpen = XMLHttpRequest.prototype.open;
     var inJqueryAjax = false;
+    XMLHttpRequest.prototype.open = function (method, url) {
+        this.__adminPinSilent = isSilent(url);
+        return origOpen.apply(this, arguments);
+    };
     XMLHttpRequest.prototype.send = function () {
         var xhr = this;
         if (inJqueryAjax) xhr.__adminPinHandled = true;
         xhr.addEventListener('loadend', function () {
-            if (xhr.status !== 403 || xhr.__adminPinHandled) return;
+            if (xhr.status !== 403 || xhr.__adminPinHandled || xhr.__adminPinSilent) return;
             if (xhr.responseType !== '' && xhr.responseType !== 'text') return;
             var reason = isAdminError(xhr.status, parseJson(xhr.responseText));
             if (!reason) return;
@@ -224,6 +240,7 @@
             var opts = options || {};
             if (typeof url === 'object') { opts = url; url = undefined; }
             var replayOpts = $.extend({}, opts);
+            if (isSilent(url !== undefined ? url : opts.url)) return callAjax(url, opts);
             var jq = callAjax(url, opts);
             if (replayOpts.__adminPinReplay) return jq;
             jq.fail(function (x) {

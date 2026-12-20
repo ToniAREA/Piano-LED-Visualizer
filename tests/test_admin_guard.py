@@ -47,6 +47,22 @@ def test_allowlists_are_exact():
     assert len(EXPECTED_OPEN_SETTINGS) == 23
     assert admin_guard.OPEN_SETTINGS == EXPECTED_OPEN_SETTINGS
     assert admin_guard.OPEN_ROUTES == EXPECTED_OPEN_ROUTES
+    assert (("GET", "/api/update_visualizer") not in admin_guard.OPEN_ROUTES)  # status-only special case
+
+
+def test_update_visualizer_status_is_open():
+    assert admin_guard.is_request_allowed("GET", "/api/update_visualizer", {"action": "status"})
+    assert admin_guard.is_request_allowed("GET", "/api/update_visualizer/", {"action": "status"})
+
+
+def test_update_visualizer_other_actions_blocked(env):
+    for args in ({}, {"action": "update"}, {"action": "restart"}, {"action": "Status"}):
+        assert not admin_guard.is_request_allowed("GET", "/api/update_visualizer", args)
+    assert not admin_guard.is_request_allowed("POST", "/api/update_visualizer", {"action": "status"})
+    client, app_state = env
+    app_state.admin_auth.set_pin("1234")
+    r = client.get("/api/update_visualizer?action=update")
+    assert r.status_code == 403 and r.get_json()["error"] == "admin_required"
 
 
 def test_other_settings_not_allowed():

@@ -70,6 +70,9 @@ def is_request_allowed(method: str, path: str, args: Mapping) -> bool:
         return True
     if path == "/api/change_setting" and method == "GET":
         return args.get("setting_name") in OPEN_SETTINGS
+    if path == "/api/update_visualizer" and method == "GET":
+        # The home page polls the update status on load; any other action stays admin-only.
+        return args.get("action") == "status"
     return (method, path) in OPEN_ROUTES
 
 
