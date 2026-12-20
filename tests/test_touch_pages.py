@@ -182,3 +182,16 @@ def test_sample_sheet_available_in_dev_mode(tmp_path):
     result = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True,
                             env={**os.environ, "PLV_DEV": "1"}, timeout=60)
     assert result.returncode == 0, result.stderr[-2000:]
+
+
+def test_classic_index_loads_admin_pin_script_first(env):
+    client, _ = env
+    r = client.get("/")
+    assert r.status_code == 200
+    html = r.get_data(as_text=True)
+    tag = '/static/js/admin_pin.js"></script>'
+    assert tag in html
+    assert "defer" not in html[html.index("admin_pin.js") - 80: html.index("admin_pin.js") + 60].split("<script")[-1]
+    # patched before the other app scripts and before jQuery
+    assert html.index("admin_pin.js") < html.index("jquery-1.11.1.min.js") < html.index("static/index.js")
+    assert html.index("admin_pin.js") < html.index("js/ui.js")

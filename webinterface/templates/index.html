@@ -16,6 +16,9 @@
     <link href="{{ url_for('static', filename='sheet_music.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='tailwind.css') }}" rel="stylesheet">
 
+    <!-- Admin PIN prompt: patches fetch/XHR/$.ajax, so it must load before any other script -->
+    <script src="{{ url_for('static', filename='js/admin_pin.js') }}"></script>
+
     <!-- local links to chart plugins -->
     <script src="{{ url_for('static', filename='js/lib/chart.min.js') }}"></script>
     <script src="{{ url_for('static', filename='js/lib/chartjs-adapter-date-fns.bundle.min.js') }}"></script>
