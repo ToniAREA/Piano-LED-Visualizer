@@ -1,5 +1,6 @@
 import logging
 from logging.handlers import RotatingFileHandler
+import os
 import sys
 
 # Create a custom logger
@@ -10,7 +11,11 @@ logger.setLevel(logging.DEBUG)
 
 # Create handlers
 console_handler = logging.StreamHandler()
-file_handler = RotatingFileHandler('/home/Piano-LED-Visualizer/visualizer.log', maxBytes=500000, backupCount=10)
+_log_path = os.environ.get("PLV_LOG_FILE") or '/home/Piano-LED-Visualizer/visualizer.log'
+if not os.path.isdir(os.path.dirname(_log_path)):
+    # Not on the Raspberry Pi (e.g. macOS dev machine): log inside the project root
+    _log_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'visualizer.log')
+file_handler = RotatingFileHandler(_log_path, maxBytes=500000, backupCount=10)
 
 
 # Set the level for handlers
