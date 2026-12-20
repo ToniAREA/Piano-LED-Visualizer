@@ -297,12 +297,14 @@ def touch_admin_song_delete():
     name = data["song"]
     root = _songs_root()
     try:
-        safe_song_path(root, name, (".mid",))
+        path = safe_song_path(root, name, (".mid",))
     except SongAdminError as e:
         return _error(e.code)
     learning = getattr(app_state, "learning", None)
-    if learning is not None and getattr(learning, "current_song_name", None) == name \
-            and _engine_threads(learning)[1]:
+    current = getattr(learning, "current_song_name", None)
+    # Compared by real path: "x.mid" and a link to it inside the folder are the same song.
+    if isinstance(current, str) and current and "\0" not in current \
+            and os.path.realpath(os.path.join(root, current)) == path and _engine_threads(learning)[1]:
         return _error("song_in_use")
     try:
         delete_song(root, name)

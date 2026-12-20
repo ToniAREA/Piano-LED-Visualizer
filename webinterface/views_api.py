@@ -39,6 +39,26 @@ def _songs_root():
 def _invalid_song():
     return jsonify(success=False, error="invalid_song"), 400
 
+
+def _main_group(songs_root, value):
+    """(prefix, files) of a recording group "<prefix>_main.mid": the regular .mid files
+    named "<prefix>_..." inside songs_root (symlinks out of the folder are skipped).
+    Raises SongAdminError for an empty prefix."""
+    prefix = value.replace("_main.mid", "")
+    if not prefix:
+        raise SongAdminError("invalid_song")
+    files = []
+    for fname in sorted(os.listdir(songs_root)):
+        if not (fname.startswith(prefix + "_") and fname.lower().endswith(".mid")):
+            continue
+        try:
+            safe_song_path(songs_root, fname)
+        except SongAdminError:
+            continue
+        if os.path.isfile(os.path.join(songs_root, fname)):
+            files.append(fname)
+    return prefix, files
+
 SENSECOVER = 12
 if not HAT_DISABLED:
     GPIO.setmode(GPIO.BCM)
@@ -1248,28 +1268,35 @@ def change_setting():
     if setting_name == "change_song_name":
         songs_root = _songs_root()
         try:
-            old_path = safe_song_path(songs_root, value, _MIDI_EXTS)
-            new_path = safe_song_path(songs_root, second_value, _MIDI_EXTS)
+            safe_song_path(songs_root, value, _MIDI_EXTS)
+            safe_song_path(songs_root, second_value, _MIDI_EXTS)
         except SongAdminError:
             return _invalid_song()
+        # Rename the entries themselves (a symlink stays a symlink), never their targets.
+        old_path = os.path.join(songs_root, value)
+        new_path = os.path.join(songs_root, second_value)
         if os.path.lexists(new_path):
             return jsonify(success=False, reload_songs=True, error=second_value + " already exists")
 
         if "_main" in value:
-            search_name = value.replace("_main.mid", "")
-            if not search_name:
-                return _invalid_song()
             renames = []
             try:
-                for fname in os.listdir(songs_root):
-                    if search_name in fname:
-                        new_name = second_value.replace(".mid", "") + fname.replace(search_name, "")
-                        renames.append((safe_song_path(songs_root, fname), safe_song_path(songs_root, new_name)))
+                prefix, group = _main_group(songs_root, value)
+                for fname in group:
+                    new_name = second_value.replace(".mid", "") + fname[len(prefix):]
+                    safe_song_path(songs_root, new_name, _MIDI_EXTS)
+                    renames.append((os.path.join(songs_root, fname), os.path.join(songs_root, new_name)))
             except SongAdminError:
                 return _invalid_song()
+            for _, dst in renames:
+                if os.path.lexists(dst):
+                    return jsonify(success=False, reload_songs=True,
+                                   error=os.path.basename(dst) + " already exists")
             for src, dst in renames:
                 os.rename(src, dst)
         else:
+            if not os.path.lexists(old_path):
+                return jsonify(success=False, error="not_found"), 404
             os.rename(old_path, new_path)
             try:
                 os.rename(os.path.join(songs_root, "cache", value + ".p"),
@@ -1282,28 +1309,26 @@ def change_setting():
     if setting_name == "remove_song":
         songs_root = _songs_root()
         try:
-            song_path = safe_song_path(songs_root, value, _MIDI_EXTS)
+            safe_song_path(songs_root, value, _MIDI_EXTS)
         except SongAdminError:
             return _invalid_song()
+        # Remove the entries themselves: a symlink inside the folder goes, its target stays.
         if "_main" in value:
-            name_no_suffix = value.replace("_main.mid", "")
-            if not name_no_suffix:
+            try:
+                _, group = _main_group(songs_root, value)
+            except SongAdminError:
                 return _invalid_song()
-            for fname in os.listdir(songs_root):
-                if name_no_suffix in fname and fname != "catalog.json":
-                    try:
-                        path = safe_song_path(songs_root, fname)
-                    except SongAdminError:
-                        continue
-                    if os.path.isfile(path):
-                        os.remove(path)
+            for fname in group:
+                os.remove(os.path.join(songs_root, fname))
         else:
-            os.remove(song_path)
+            os.remove(os.path.join(songs_root, value))
 
             file_types = [".musicxml", ".xml", ".mxl", ".abc"]
             for file_type in file_types:
+                sibling = os.path.splitext(value)[0] + file_type
                 try:
-                    os.remove(safe_song_path(songs_root, value.replace(".mid", file_type)))
+                    safe_song_path(songs_root, sibling)
+                    os.remove(os.path.join(songs_root, sibling))
                 except (OSError, SongAdminError):
                     pass
 
@@ -1320,13 +1345,15 @@ def change_setting():
                 os.path.join(songs_root, value)).startswith(songs_root + os.sep):
             return jsonify(success=False, error="invalid_song"), 400
         if "_main" in value:
+            try:
+                _, group = _main_group(songs_root, value)
+            except SongAdminError:
+                return jsonify(success=False, error="invalid_song"), 400
             zipObj = ZipFile("Songs/" + value.replace(".mid", "") + ".zip", 'w')
-            name_no_suffix = value.replace("_main.mid", "")
             songs_count = 0
-            for fname in os.listdir('Songs'):
-                if name_no_suffix in fname and ".zip" not in fname:
-                    songs_count += 1
-                    zipObj.write("Songs/" + fname)
+            for fname in group:
+                songs_count += 1
+                zipObj.write("Songs/" + fname)
             zipObj.close()
             if songs_count == 1:
                 os.remove("Songs/" + value.replace(".mid", "") + ".zip")

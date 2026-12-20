@@ -391,3 +391,119 @@ def test_start_midi_play_contained(env, monkeypatch):
     assert r.status_code == 200
     st.saving.t.join()
     assert calls == ["a.mid"]
+
+
+# --- fix round 1 ----------------------------------------------------------------------
+def test_old_change_song_name_main_renames_only_group_mids(env):
+    client, st = env
+    _login(client, st)
+    (st.songs / "catalog.json").write_text('{"version": 1, "songs": []}', encoding="utf-8")
+    _song(st, "ca_main.mid"); _song(st, "ca_#1.mid"); _song(st, "cancion.mid")
+    r = _setting(client, "change_song_name", "ca_main.mid", "zz.mid")
+    assert r.get_json()["success"] is True
+    assert sorted(os.listdir(st.songs)) == ["cache", "cancion.mid", "catalog.json", "zz_#1.mid", "zz_main.mid"]
+
+
+def test_old_remove_song_main_matches_prefix_only(env):
+    client, st = env
+    _login(client, st)
+    keep = "Toni y Dani - Himno a la alegría.mid"
+    _song(st, "To_main.mid"); _song(st, "To_#1.mid"); _song(st, keep); (st.songs / "To_notas.txt").write_text("x")
+    assert _setting(client, "remove_song", "To_main.mid").get_json()["success"] is True
+    assert sorted(os.listdir(st.songs)) == sorted(["cache", keep, "To_notas.txt"])
+
+
+def test_main_group_helper_used_by_download_song(env):
+    from webinterface.views_api import _main_group
+    _, st = env
+    _song(st, "To_main.mid"); _song(st, "To_#1.MID"); _song(st, "Toni.mid"); (st.songs / "To_x.zip").write_bytes(b"z")
+    assert _main_group(str(st.songs), "To_main.mid") == ("To", ["To_#1.MID", "To_main.mid"])
+
+
+def test_old_change_song_name_missing_source_404(env):
+    client, st = env
+    _login(client, st)
+    r = _setting(client, "change_song_name", "nada.mid", "otra.mid")
+    assert r.status_code == 404 and r.get_json()["error"] == "not_found"
+
+
+@pytest.mark.parametrize("name", ["a#b.mid", "a&b.mid", "50%.mid", "a+b.mid", "rec_#1.mid"])
+def test_upload_rejects_url_unsafe_names(env, name):
+    from lib.song_admin import SongAdminError, save_upload
+    _, st = env
+    with pytest.raises(SongAdminError) as e:
+        save_upload(str(st.songs), name, MIDI)
+    assert e.value.code == "invalid_song"
+    assert sorted(os.listdir(st.songs)) == ["cache"]
+
+
+def test_upload_nfc_duplicates_and_mode(env):
+    import stat
+    import unicodedata
+    from lib.song_admin import SongAdminError, save_upload
+    _, st = env
+    decomposed = unicodedata.normalize("NFD", "Canción.mid")
+    stored = save_upload(str(st.songs), decomposed, MIDI)
+    assert stored == "Canción.mid" == unicodedata.normalize("NFC", stored)
+    assert stat.S_IMODE(os.stat(st.songs / stored).st_mode) == 0o644
+    with pytest.raises(SongAdminError) as e:
+        save_upload(str(st.songs), "CANCIÓN.mid", MIDI)
+    assert e.value.code == "exists"
+
+
+def test_catalog_written_0644(env):
+    import stat
+    from lib.song_admin import update_entry
+    _, st = env
+    _song(st, "a.mid")
+    update_entry(str(st.songs), "a.mid", {"level": 1})
+    assert stat.S_IMODE(os.stat(st.songs / "catalog.json").st_mode) == 0o644
+
+
+def test_delete_inside_symlink_removes_link_only(env):
+    client, st = env
+    _login(client, st)
+    _song(st, "a.mid"); _song(st, "b.mid")
+    os.symlink(st.songs / "a.mid", st.songs / "link.mid")
+    os.symlink(st.songs / "b.mid", st.songs / "link2.mid")
+    assert client.post("/touch/api/admin/songs/delete", json={"song": "link.mid"}).status_code == 200
+    assert _setting(client, "remove_song", "link2.mid").get_json()["success"] is True
+    assert sorted(os.listdir(st.songs)) == ["a.mid", "b.mid", "cache"]
+
+
+def test_delete_in_use_compares_real_paths(env):
+    client, st = env
+    _login(client, st)
+    _song(st, "a.mid")
+    os.symlink(st.songs / "a.mid", st.songs / "link.mid")
+    stop = threading.Event()
+    worker = threading.Thread(target=stop.wait)
+    worker.start()
+    try:
+        st.learning.current_song_name = "link.mid"
+        st.learning.t = worker
+        r = client.post("/touch/api/admin/songs/delete", json={"song": "a.mid"})
+        assert r.status_code == 409 and r.get_json()["error"] == "song_in_use"
+    finally:
+        stop.set()
+        worker.join()
+
+
+def test_delete_survives_catalog_write_failure(env, monkeypatch):
+    from lib import song_admin
+    client, st = env
+    _login(client, st)
+    pm = st.profile_manager
+    _song(st, "a.mid")
+    (st.songs / "catalog.json").write_text(json.dumps({"version": 1, "songs": [{"file": "a.mid"}]}),
+                                           encoding="utf-8")
+    pid = pm.create_profile("Ana")
+    pm.set_favorite(pid, "a.mid", True)
+    st.learning.is_loaded_midi = {"a.mid": True}
+
+    def boom(root, data):
+        raise OSError("disk full")
+    monkeypatch.setattr(song_admin, "_write_raw", boom)
+    r = client.post("/touch/api/admin/songs/delete", json={"song": "a.mid"})
+    assert r.status_code == 200
+    assert pm.get_favorites(pid) == [] and st.learning.is_loaded_midi == {}

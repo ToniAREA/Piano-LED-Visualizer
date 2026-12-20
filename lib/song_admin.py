@@ -8,6 +8,7 @@ import json
 import os
 import tempfile
 import threading
+import unicodedata
 
 from lib.log_setup import logger
 from lib.song_catalog import CATALOG_FILE, GENRES, MAX_CATALOG_BYTES, SECTIONS, _build, _is_int
@@ -16,7 +17,9 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 MIDI_HEADER = b"MThd"
 SHEET_EXTS = (".musicxml", ".xml", ".mxl", ".abc")
 _MAX_NAME_BYTES = 240  # leaves room for "cache/<name>.p" within the usual 255-byte limit
-_UPLOAD_FORBIDDEN = set("'\"<>`")  # the original web UI puts song names in JS strings
+# The original web UI puts song names in JS strings and URLs ("#&%+" break a query
+# string), and "_#" marks the variants it hides from the song lists.
+_UPLOAD_FORBIDDEN = set("'\"<>`#&%+")
 _MAX_TEXT = 200
 
 _lock = threading.Lock()  # one writer at a time for uploads and catalog.json
@@ -59,6 +62,7 @@ def _write_atomic(directory, final_path, data: bytes):
         with os.fdopen(fd, "wb") as f:
             f.write(data)
             f.flush()
+            os.fchmod(f.fileno(), 0o644)  # mkstemp creates 0600
             os.fsync(f.fileno())
         os.replace(tmp, final_path)
     except BaseException:
@@ -67,11 +71,28 @@ def _write_atomic(directory, final_path, data: bytes):
         except OSError:
             pass
         raise
+    try:  # make the rename itself durable
+        dir_fd = os.open(directory, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    except OSError:
+        pass
+
+
+def _nfc_fold(name):
+    return unicodedata.normalize("NFC", name).casefold()
 
 
 def save_upload(songs_dir: str, name: str, data: bytes) -> str:
-    """Store an uploaded MIDI file as ``name``; returns the name. Never overwrites."""
-    if not isinstance(name, str) or any(c in _UPLOAD_FORBIDDEN or ord(c) < 32 for c in name) \
+    """Store an uploaded MIDI file as ``name`` (NFC-normalised); returns the stored name.
+    Never overwrites, and refuses a name that differs from an existing one only in case
+    or Unicode normalisation."""
+    if not isinstance(name, str):
+        raise SongAdminError("invalid_song")
+    name = unicodedata.normalize("NFC", name)
+    if "_#" in name or any(c in _UPLOAD_FORBIDDEN or ord(c) < 32 for c in name) \
             or len(name.encode("utf-8", "surrogatepass")) > _MAX_NAME_BYTES:
         raise SongAdminError("invalid_song")
     path = safe_song_path(songs_dir, name)
@@ -83,9 +104,9 @@ def save_upload(songs_dir: str, name: str, data: bytes) -> str:
         raise SongAdminError("not_midi")
     root = os.path.dirname(path)
     with _lock:
-        folded = name.casefold()
+        folded = _nfc_fold(name)
         try:
-            taken = any(n.casefold() == folded for n in os.listdir(root))
+            taken = any(_nfc_fold(n) == folded for n in os.listdir(root))
         except OSError:
             taken = False
         if taken or os.path.lexists(path):
@@ -108,7 +129,8 @@ def delete_song(songs_dir: str, name: str) -> None:
     if not os.path.isfile(path):
         raise SongAdminError("not_found")
     root = os.path.dirname(path)
-    os.remove(path)
+    # The entry itself goes: a symlink inside the folder is removed, not its target.
+    os.remove(os.path.join(root, name))
     stem = os.path.splitext(name)[0]
     for ext in SHEET_EXTS:
         try:
@@ -116,7 +138,7 @@ def delete_song(songs_dir: str, name: str) -> None:
         except SongAdminError:
             continue  # e.g. a symlink pointing out of the folder: left alone
         if os.path.isfile(sibling):
-            _remove(sibling)
+            _remove(os.path.join(root, stem + ext))
     cache_dir = os.path.realpath(os.path.join(root, "cache"))
     cache = os.path.realpath(os.path.join(cache_dir, name + ".p"))
     if os.path.dirname(cache) == cache_dir and os.path.isfile(cache):
@@ -166,7 +188,11 @@ def _remove_entry(root, name):
         songs = [e for e in data["songs"] if not (isinstance(e, dict) and e.get("file") == name)]
         if len(songs) != len(data["songs"]):
             data["songs"] = songs
-            _write_raw(root, data)
+            try:
+                _write_raw(root, data)
+            except (OSError, SongAdminError) as exc:
+                # The song file is already gone; load_catalog drops the stale entry.
+                logger.warning("song_admin: cannot update catalog.json for %s: %s", name, exc)
 
 
 def _optional_text(v):
