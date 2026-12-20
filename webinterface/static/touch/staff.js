@@ -155,6 +155,27 @@ var PLVStaff = (function () {
     }
 
     // Items, with accidentals that hold for the rest of the bar on the same staff step.
+    // Local beat (seconds per quarter note) of each bar, so a tempo change mid-song keeps
+    // the figures: the bar's length over its beats. The first time signature gives the
+    // beats, unless it is a pickup marker (< 2 beats), then the usual bar at the first
+    // tempo does. The first and last bars may be partial: they take their neighbour's.
+    // Without bars, the first tempo.
+    var barLen = [];
+    for (var b = 0; b + 1 < barTimes.length; b++) barLen.push(barTimes[b + 1] - barTimes[b]);
+    if (barLen.length >= 2 && barLen[0] < barLen[1] * 0.9) barLen[0] = barLen[1];
+    if (barLen.length) barLen.push(barLen[barLen.length - 1]);
+    var quartersPerBar = ts[0] * 4 / ts[1];
+    if (ts[0] < 2 && barLen.length) {
+      var sortedLen = barLen.slice().sort(function (a, b2) { return a - b2; });
+      quartersPerBar = Math.max(0.5, Math.round(2 * sortedLen[sortedLen.length >> 1] / beatSec) / 2);
+    }
+    function beatAt(t) {
+      var m = measureOf(t);
+      if (m < 0 || !barLen.length) return beatSec;
+      var len = barLen[Math.max(0, Math.min(barLen.length - 1, m - 1))];
+      return len > 0 ? len / quartersPerBar : beatSec;
+    }
+
     var items = [], state = {}, stateBar = null;
     sorted.forEach(function (n) {
       var clef = clefFor(n);
@@ -166,7 +187,7 @@ var PLVStaff = (function () {
       var current = Object.prototype.hasOwnProperty.call(state, key) ? state[key] : (alters[s.letter] || 0);
       var accidental = accidentalSign(s.alter, current);
       state[key] = s.alter;
-      var q = quantize(n.d, beatSec);
+      var q = quantize(n.d, beatAt(n.t));
       var y = yOf(clef, step, sp);
       var ledger = [];
       for (var ls = -2; ls >= step; ls -= 2) ledger.push(yOf(clef, ls, sp));
@@ -314,6 +335,67 @@ var PLVStaff = (function () {
       " 0 a " + r1(r) + " " + r1(r) + " 0 1 0 " + r1(-2 * r) + " 0 ";
   }
 
+  /** Path data of one accidental sign ("#", "b" or "n"; anything else draws nothing). */
+  function accidentalD(sign, x, y, sp) {
+    if (sign === "#") return { thin: pathAt(GLYPH.sharpThin, x, y, sp) + " ", thick: pathAt(GLYPH.sharpThick, x, y, sp) + " " };
+    if (sign === "b") return { thin: pathAt(GLYPH.flatThin, x, y, sp) + " ", thick: "" };
+    if (sign === "n") return { thin: pathAt(GLYPH.naturalThin, x, y, sp) + " ", thick: pathAt(GLYPH.naturalThick, x, y, sp) + " " };
+    return { thin: "", thick: "" };
+  }
+
+  /** Both clefs and the key signature, from x = 0: {clef, dots, accThin, accThick, width}. */
+  function clefAndKey(sp, keySig) {
+    var clef = pathAt(GLYPH.treble, 0.5 * sp, yOf("treble", 2, sp), sp) + " " +
+      pathAt(GLYPH.bass, 0.5 * sp, yOf("bass", 6, sp), sp);
+    var dots = circleAt(0.5 * sp + GLYPH.trebleDot[0] * sp, yOf("treble", 2, sp) + GLYPH.trebleDot[1] * sp,
+      GLYPH.trebleDot[2] * sp);
+    GLYPH.bassDots.forEach(function (d) {
+      dots += circleAt(0.5 * sp + d[0] * sp, yOf("bass", 6, sp) + d[1] * sp, d[2] * sp);
+    });
+    var out = { clef: clef, dots: dots, accThin: "", accThick: "" };
+    var nSharps = SHARP_KEYS[keySig] || 0, nFlats = FLAT_KEYS[keySig] || 0;
+    ["treble", "bass"].forEach(function (c) {
+      var off = c === "bass" ? -2 : 0;
+      for (var k = 0; k < nSharps; k++) {
+        var a = accidentalD("#", 4.5 * sp + k * 0.95 * sp, yOf(c, SHARP_STEPS[k] + off, sp), sp);
+        out.accThin += a.thin; out.accThick += a.thick;
+      }
+      for (var k2 = 0; k2 < nFlats; k2++) {
+        var a2 = accidentalD("b", 4.5 * sp + k2 * 0.95 * sp, yOf(c, FLAT_STEPS[k2] + off, sp), sp);
+        out.accThin += a2.thin; out.accThick += a2.thick;
+      }
+    });
+    out.width = Math.ceil(4.5 * sp + Math.max(nSharps, nFlats) * 0.95 * sp + (nSharps || nFlats ? 0.6 * sp : 0));
+    return out;
+  }
+
+  /** The fixed panel beside the scrolling strip: staff lines, both clefs and the key
+      signature of layout L, in an SVG of the given width (emptied container first). */
+  function buildClefs(container, L, width) {
+    var sp = L.sp;
+    while (container.firstChild) container.removeChild(container.firstChild);
+    var head = clefAndKey(sp, L.keySig);
+    var w = Math.max(width || 0, head.width);
+    var lines = "";
+    ["treble", "bass"].forEach(function (clef) {
+      for (var s = 0; s <= 8; s += 2) {
+        var y = r1(yOf(clef, s, sp)) + 0.5;
+        lines += "M 0 " + y + " L " + w + " " + y + " ";
+      }
+    });
+    var trebleTop = yOf("treble", 8, sp), bassBottom = yOf("bass", 0, sp);
+    var svg = el("svg", { width: w, height: L.height, viewBox: "0 0 " + w + " " + L.height,
+      "class": "staff-clefs-svg" });
+    el("path", { d: lines, "class": "st-lines" }, svg);
+    el("path", { d: "M 1 " + trebleTop + " L 1 " + bassBottom, "class": "st-bars" }, svg);
+    el("path", { d: head.clef, "class": "st-clef" }, svg);
+    el("path", { d: head.dots, "class": "st-fill" }, svg);
+    if (head.accThin) el("path", { d: head.accThin, "class": "st-acc" }, svg);
+    if (head.accThick) el("path", { d: head.accThick, "class": "st-acc-thick" }, svg);
+    container.appendChild(svg);
+    return svg;
+  }
+
   // --- DOM -----------------------------------------------------------------
   function el(tag, attrs, parent) {
     var e = document.createElementNS(SVG_NS, tag);
@@ -379,34 +461,14 @@ var PLVStaff = (function () {
 
     // Clefs and key signature at the start of the strip.
     var first = chunks[0];
-    var clefTreble = pathAt(GLYPH.treble, 0.5 * sp, yOf("treble", 2, sp), sp);
-    var clefBass = pathAt(GLYPH.bass, 0.5 * sp, yOf("bass", 6, sp), sp);
-    var clefDots = circleAt(0.5 * sp + GLYPH.trebleDot[0] * sp, yOf("treble", 2, sp) + GLYPH.trebleDot[1] * sp,
-      GLYPH.trebleDot[2] * sp);
-    GLYPH.bassDots.forEach(function (d) {
-      clefDots += circleAt(0.5 * sp + d[0] * sp, yOf("bass", 6, sp) + d[1] * sp, d[2] * sp);
-    });
-    var nSharps = SHARP_KEYS[L.keySig] || 0, nFlats = FLAT_KEYS[L.keySig] || 0;
-    ["treble", "bass"].forEach(function (clef) {
-      var off = clef === "bass" ? -2 : 0;
-      for (var k2 = 0; k2 < nSharps; k2++) {
-        accidentalPath(first, "#", 4.5 * sp + k2 * 0.95 * sp, yOf(clef, SHARP_STEPS[k2] + off, sp));
-      }
-      for (var k3 = 0; k3 < nFlats; k3++) {
-        accidentalPath(first, "b", 4.5 * sp + k3 * 0.95 * sp, yOf(clef, FLAT_STEPS[k3] + off, sp));
-      }
-    });
+    var head = clefAndKey(sp, L.keySig);
+    first.accThin += head.accThin;
+    first.accThick += head.accThick;
 
     function accidentalPath(c, sign, x, y) {
-      if (sign === "#") {
-        c.accThin += pathAt(GLYPH.sharpThin, x, y, sp) + " ";
-        c.accThick += pathAt(GLYPH.sharpThick, x, y, sp) + " ";
-      } else if (sign === "b") {
-        c.accThin += pathAt(GLYPH.flatThin, x, y, sp) + " ";
-      } else if (sign === "n") {
-        c.accThin += pathAt(GLYPH.naturalThin, x, y, sp) + " ";
-        c.accThick += pathAt(GLYPH.naturalThick, x, y, sp) + " ";
-      }
+      var a = accidentalD(sign, x, y, sp);
+      c.accThin += a.thin;
+      c.accThick += a.thick;
     }
 
     var noteEls = new Map();
@@ -462,8 +524,8 @@ var PLVStaff = (function () {
       if (c.bars) el("path", { d: c.bars, "class": "st-bars" }, svg);
       if (c.ledger) el("path", { d: c.ledger, "class": "st-ledger" }, svg);
       if (k === 0) {
-        el("path", { d: clefTreble + " " + clefBass, "class": "st-clef" }, svg);
-        el("path", { d: clefDots, "class": "st-fill" }, svg);
+        el("path", { d: head.clef, "class": "st-clef" }, svg);
+        el("path", { d: head.dots, "class": "st-fill" }, svg);
       }
       if (c.stems) el("path", { d: c.stems, "class": "st-stems" }, svg);
       if (c.flags) el("path", { d: c.flags, "class": "st-fill" }, svg);
@@ -483,7 +545,7 @@ var PLVStaff = (function () {
 
   return {
     quantize: quantize, staffPos: staffPos, clefFor: clefFor, noteName: noteName,
-    layout: layout, buildStrip: buildStrip, CHUNK: CHUNK,
+    layout: layout, buildStrip: buildStrip, buildClefs: buildClefs, CHUNK: CHUNK,
   };
 })();
 if (typeof window !== "undefined") window.PLVStaff = PLVStaff;

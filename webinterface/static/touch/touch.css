@@ -1145,11 +1145,13 @@ body.sample-sheet { overflow-y: auto; }
 .opt-text b { font-size: 20px; font-weight: 900; }
 .opt-text small { font-size: 15px; font-weight: 700; color: var(--text-muted); }
 
-/* ---------- screen 3: practice (playing; Task 6 draws into these places) ----------
+/* ---------- screen 3: practice (playing, summary, review) ----------
    ~60 % staff, ~25 % mini-keyboard, ~15 % bar. The clef panel stays fixed on the left;
-   only the strip inside .staff-view moves. */
-.screen.practice.is-playing { padding: 0; gap: 0; }
-.screen.practice.is-playing .prac-head { display: none; }
+   only the strip inside .staff-view moves (transform, from practice.js). Everything
+   animated per frame is a transform or the canvas: no filters or shadows change. */
+.screen.practice.is-playing, .screen.practice.is-summary, .screen.practice.is-review { padding: 0; gap: 0; }
+.screen.practice.is-playing .prac-head, .screen.practice.is-summary .prac-head,
+.screen.practice.is-review .prac-head { display: none; }
 .prac-play { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .prac-staff {
   position: relative;
@@ -1167,7 +1169,20 @@ body.sample-sheet { overflow-y: auto; }
   background: var(--bg);
   box-shadow: 6px 0 10px -6px rgba(0, 0, 0, 0.45);
 }
+.staff-clefs-svg { display: block; overflow: visible; }
 .staff-view { position: relative; flex: 1; min-width: 0; overflow: hidden; contain: strict; }
+.is-review .staff-view { touch-action: none; cursor: grab; }
+/* Static decoration around the reading line (painted once, never animated). */
+.staff-hitzone {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  bottom: 0;
+  left: 76px;
+  width: 60px;
+  background: linear-gradient(to right, transparent, var(--accent) 50%, transparent);
+  opacity: 0.13;
+}
 .staff-readline {
   position: absolute;
   z-index: 1;
@@ -1177,27 +1192,158 @@ body.sample-sheet { overflow-y: auto; }
   width: 4px;
   border-radius: 2px;
   background: var(--accent);
-  opacity: 0.85;
+  opacity: 0.9;
+}
+.staff-fade {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 48px;
+  background: linear-gradient(to right, var(--bg), transparent);
+  pointer-events: none;
 }
 .staff-fx { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
-.prac-keys { flex: 25 1 0; min-height: 0; background: var(--bg-2); }
+.staff-msg {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  max-width: 90%;
+  padding: 6px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 800;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Mini-keyboard: keys are placed in % by practice.js; lit keys get their hand color
+   inline (only when the engine moves on). */
+.prac-keys {
+  position: relative;
+  flex: 25 1 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-2);
+  border-top: 3px solid var(--accent);
+}
+.pk { position: absolute; top: 0; box-sizing: border-box; }
+.pk-white {
+  bottom: 0;
+  border-right: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 0 0 4px 4px;
+  background: #f3f4fa;
+}
+.pk-black {
+  z-index: 1;
+  height: 60%;
+  border-radius: 0 0 3px 3px;
+  background: #1c1d26;
+}
+.pk-c4::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: #8a8fa8;
+}
+.pk.lit { border-right-color: rgba(0, 0, 0, 0.5); }
+.pk-black.lit { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.85); }
+
 .prac-bar {
   flex: 15 1 0;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   min-height: 72px;
   padding: 4px 12px;
   background: var(--surface);
 }
 .prac-bar .btn { min-height: 64px; }
+.prac-bar .btn svg { width: 24px; height: 24px; }
 .prac-bar .btn-danger svg { width: 24px; height: 24px; }
-.bar-speed { display: flex; align-items: center; gap: 8px; }
-.bar-speed b { min-width: 64px; text-align: center; font-size: 20px; font-variant-numeric: tabular-nums; }
-.bar-progress { flex: 1; height: 14px; border-radius: 7px; background: var(--bg); overflow: hidden; }
-.bar-progress span { display: block; height: 100%; border-radius: 7px; background: var(--accent); transition: width 0.25s linear; }
-.bar-score { font-size: 17px; font-weight: 800; color: var(--text-muted); white-space: nowrap; }
+.bar-exit { flex: none; }
+.bar-spacer { flex: 1; }
+.bar-speed { display: flex; align-items: center; gap: 6px; }
+.bar-speed b { min-width: 60px; text-align: center; font-size: 20px; font-variant-numeric: tabular-nums; }
+.bar-progress { flex: 1; min-width: 60px; height: 14px; border-radius: 7px; background: var(--bg); overflow: hidden; }
+.bar-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 7px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.2s linear;
+}
+.bar-score {
+  position: relative;
+  min-width: 112px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text-muted);
+  white-space: nowrap;
+  text-align: right;
+}
 .bar-score b { color: var(--text); font-size: 22px; font-variant-numeric: tabular-nums; }
+.bar-combo {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 2px);
+  padding: 2px 10px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 15px;
+  font-weight: 900;
+  visibility: hidden;
+}
+.bar-combo.on { visibility: visible; }
+.bar-combo.pop { animation: combo-pop 0.3s cubic-bezier(.2, 1.6, .5, 1); }
+@keyframes combo-pop { from { transform: scale(1.45); } to { transform: none; } }
+
+/* Summary: when the song ends by itself. */
+.summary {
+  width: 540px;
+  padding: 22px 26px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.summary h2 { font-size: 32px; font-weight: 900; }
+.sum-stars { display: flex; gap: 10px; font-size: 64px; line-height: 1; color: var(--text-muted); }
+.sum-stars span { display: inline-block; animation: star-in 0.45s cubic-bezier(.2, 1.6, .5, 1) both; }
+.sum-stars span:nth-child(2) { animation-delay: 0.18s; }
+.sum-stars span:nth-child(3) { animation-delay: 0.36s; }
+.sum-stars .on { color: #ffcf3f; }
+@keyframes star-in { from { transform: scale(0) rotate(-40deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.sum-record {
+  padding: 4px 16px;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 20px;
+  font-weight: 900;
+  animation: record-in 0.6s 0.5s cubic-bezier(.2, 1.6, .5, 1) both;
+}
+@keyframes record-in { from { transform: scale(0.3) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.sum-score { font-size: 18px; font-weight: 800; color: var(--text-muted); }
+.sum-score b { color: var(--text); font-size: 30px; font-variant-numeric: tabular-nums; }
+.sum-detail { font-size: 17px; font-weight: 700; color: var(--text-muted); }
+.sum-actions { display: flex; gap: 12px; margin-top: 12px; }
+.sum-actions .btn { padding: 0 18px; }
+.sum-actions .btn svg { width: 24px; height: 24px; }
 
 /* --- Grand staff (staff.js) ---------------------------------------------------
    Built once; the strip only moves with translateX. Hand colors come from the LED
@@ -1212,14 +1358,14 @@ body.sample-sheet { overflow-y: auto; }
   pointer-events: none;
 }
 .staff-strip > svg { position: absolute; top: 0; overflow: visible; }
-.staff-strip .st-lines { fill: none; stroke: var(--text-muted); stroke-width: 1.2; }
-.staff-strip .st-bars { fill: none; stroke: var(--text-muted); stroke-width: 1.6; }
+.staff-strip .st-lines, .staff-clefs-svg .st-lines { fill: none; stroke: var(--text-muted); stroke-width: 1.2; }
+.staff-strip .st-bars, .staff-clefs-svg .st-bars { fill: none; stroke: var(--text-muted); stroke-width: 1.6; }
 .staff-strip .st-ledger { fill: none; stroke: var(--text); stroke-width: 1.4; }
 .staff-strip .st-stems { fill: none; stroke: var(--text); stroke-width: 1.4; }
-.staff-strip .st-clef { fill: none; stroke: var(--text); stroke-width: 2.4; stroke-linecap: round; }
-.staff-strip .st-fill { fill: var(--text); }
-.staff-strip .st-acc { fill: none; stroke: var(--text); stroke-width: 1.3; }
-.staff-strip .st-acc-thick { fill: none; stroke: var(--text); stroke-width: 2.8; }
+.staff-strip .st-clef, .staff-clefs-svg .st-clef { fill: none; stroke: var(--text); stroke-width: 2.4; stroke-linecap: round; }
+.staff-strip .st-fill, .staff-clefs-svg .st-fill { fill: var(--text); }
+.staff-strip .st-acc, .staff-clefs-svg .st-acc { fill: none; stroke: var(--text); stroke-width: 1.3; }
+.staff-strip .st-acc-thick, .staff-clefs-svg .st-acc-thick { fill: none; stroke: var(--text); stroke-width: 2.8; }
 .staff-strip .nh { fill: var(--text); }
 .staff-strip .nh.h-R { fill: var(--hand-R); }
 .staff-strip .nh.h-L { fill: var(--hand-L); }
@@ -1236,6 +1382,33 @@ body.sample-sheet { overflow-y: auto; }
 .staff-strip .nn.h-R { fill: var(--ink-R); }
 .staff-strip .nn.h-L { fill: var(--ink-L); }
 .staff-strip .nn.open { fill: var(--text); }
+
+/* Notes on the staff once played: green (mode 0) or grey (modes 1 and 2); the next
+   group gets a halo; mistakes are red ✕ on the strip. Changed only when the engine
+   moves on, never per frame. */
+.staff-strip .nh.next { stroke: var(--accent); stroke-width: 3.5; }
+.staff-strip .nh.ok { fill: #34d27b; stroke: #eafff1; stroke-width: 1.5; }
+.staff-strip .nn.ok { fill: #0b2a17; }
+.staff-strip .nh.past { fill: #8b8fa3; stroke: none; opacity: 0.75; }
+.staff-strip .nn.past { fill: #20222c; }
+.staff-strip .nh.open.ok { fill: var(--bg); stroke: #34d27b; stroke-width: 2.6; }
+.staff-strip .nh.open.past { fill: var(--bg); stroke: #8b8fa3; stroke-width: 2.6; }
+.staff-strip .nn.open.ok, .staff-strip .nn.open.past { fill: var(--text); }
+.miss-x {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border-radius: 50%;
+  background: #e0334a;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 30px;
+  text-align: center;
+  animation: miss-in 0.25s cubic-bezier(.2, 1.6, .5, 1) both;
+}
+@keyframes miss-in { from { transform: scale(0.2); } to { transform: none; } }
 
 /* --- Staff bench (/touch/banco) ---------------------------------------------- */
 .banco { padding: 12px 16px; gap: 10px; }
