@@ -272,8 +272,12 @@ def touch_admin_set_hand_colors():
     pm = app_state.profile_manager
     if pm.get_prefs(pid) is None:
         return _error("not_found")
+    if "lh" not in data and "rh" not in data:
+        return _error("bad_request")
+    # A hand left out keeps its stored colour (the page sends only the hand that changed).
+    current = pm.get_hand_colors(pid)
     try:
-        pm.set_hand_colors(pid, data.get("lh"), data.get("rh"))
+        pm.set_hand_colors(pid, data.get("lh", current["lh"]), data.get("rh", current["rh"]))
     except ValueError as e:
         return _error("invalid_color" if str(e) == "invalid_color" else "not_found")
     if pid == app_state.current_profile_id:

@@ -690,8 +690,8 @@
         var p = this.sheet.p;
         var hand = this.sheet.hand;
         if (p[hand] === i) { this.sheet = null; return; }
-        var body = { profile_id: p.id, lh: p.lh, rh: p.rh };
-        body[hand] = i;
+        var body = { profile_id: p.id };
+        body[hand] = i;  // only the hand that changed; the server keeps the other one
         var self = this;
         this.busy = true;
         adminCall("/touch/api/admin/hand_colors", body).then(function (res) {
@@ -715,22 +715,40 @@
       title: "¿Reiniciar el programa?",
       text: "Las luces y esta pantalla se apagan un momento y vuelven solas.",
       ok: "Reiniciar", wait: "Reiniciando… espera un minuto",
-      fail: "No se ha podido reiniciar el programa.", giveUpMs: 25000
+      fail: "No se ha podido reiniciar el programa.", giveUpMs: 25000, deadlineMs: 180000
     },
     restart_rpi: {
       title: "¿Reiniciar la Pi?",
       text: "Se apaga todo y vuelve a arrancar. Tarda un par de minutos.",
       ok: "Reiniciar", wait: "Reiniciando… espera un minuto",
-      fail: "No se ha podido reiniciar la Pi.", giveUpMs: 45000
+      fail: "No se ha podido reiniciar la Pi.", giveUpMs: 90000, deadlineMs: 300000
     },
     turnoff_rpi: {
       title: "¿Apagar la Pi?",
       text: "Para volver a encenderla hay que desenchufarla y enchufarla otra vez.",
       ok: "Apagar", wait: "Apagando… cuando se apague la luz verde de la Pi, ya puedes desenchufarla",
-      fail: "No se ha podido apagar la Pi.", giveUpMs: 45000
+      fail: "No se ha podido apagar la Pi.", giveUpMs: 90000, deadlineMs: 0  // no deadline: it stays off
     }
   };
   var SYSTEM_POLL_MS = 3000;
+  var SYSTEM_POLL_TIMEOUT_MS = 4000;
+  var SYSTEM_DOWN_AFTER = 2;  // consecutive failed polls before the server counts as gone
+
+  /** GET the admin status with a time limit, so polls never pile up. Resolves {ok:false} on failure. */
+  function statusWithTimeout(ms) {
+    var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, ms) : null;
+    var opts = { credentials: "same-origin" };
+    if (ctrl) opts.signal = ctrl.signal;
+    return fetch("/touch/api/admin/status", opts).then(function (r) {
+      return r.json().then(function (data) { return { ok: r.ok, data: data || {} }; });
+    }).catch(function () {
+      return { ok: false, data: {} };
+    }).then(function (res) {
+      if (timer) clearTimeout(timer);
+      return res;
+    });
+  }
 
   function adminSystem() {
     return {
@@ -756,11 +774,13 @@
       },
       /* Send the command and watch the server. Success: it goes away (restart/shutdown under way) or
          answers with a new server_id (restarted). Failure: the command returns an error, or the same
-         server keeps answering long after the command returned (e.g. sudo refused on a dev Mac). */
+         server keeps answering long after the command returned (e.g. sudo refused on a dev Mac), or a
+         restart has not come back within its hard deadline. */
       start: function (setting, serverId) {
         var action = SYSTEM_ACTIONS[setting];
         var self = this;
-        var watch = { sentOk: 0, wentDown: false, over: false };
+        var watch = { sentOk: 0, wentDown: false, over: false, misses: 0, polling: false };
+        var startedAt = Date.now();
         this.waiting = setting;
 
         var finish = function (failText) {
@@ -776,19 +796,34 @@
           .then(function (res) {
             if (watch.over) return;
             if (res.ok) { watch.sentOk = Date.now(); return; }
-            if (res.status === 0) { watch.wentDown = true; return; }  // cut off mid-request: on its way
+            if (res.status === 0) {  // cut off mid-request: probably on its way
+              watch.wentDown = true;
+              watch.sentOk = Date.now();  // but keep the give-up timer in case the server is still up
+              return;
+            }
             finish(res.data.error === "cancelled" ? errorText("cancelled") : action.fail);
           });
 
         this._poll = setInterval(function () {
-          api("/touch/api/admin/status").then(function (res) {
+          if (watch.over) return;
+          if (action.deadlineMs && Date.now() - startedAt > action.deadlineMs) { finish(action.fail); return; }
+          if (watch.polling) return;
+          watch.polling = true;
+          statusWithTimeout(SYSTEM_POLL_TIMEOUT_MS).then(function (res) {
+            watch.polling = false;
             if (watch.over) return;
             if (!res.ok) {
-              watch.wentDown = true;
-              if (setting === "turnoff_rpi") finish(null);  // nothing to come back to: keep the message
+              watch.misses += 1;
+              if (watch.misses >= SYSTEM_DOWN_AFTER) {
+                watch.wentDown = true;
+                if (setting === "turnoff_rpi") finish(null);  // nothing to come back to: keep the message
+              }
               return;
             }
-            var restarted = watch.wentDown || (serverId && res.data.server_id && res.data.server_id !== serverId);
+            watch.misses = 0;
+            // Restarted: a new server_id (or, with no id to compare, it went away and came back).
+            // The same id after a blip means it never restarted: the give-up timer decides.
+            var restarted = serverId ? (res.data.server_id && res.data.server_id !== serverId) : watch.wentDown;
             if (restarted) { if (setting !== "turnoff_rpi") back(); return; }
             if (watch.sentOk && Date.now() - watch.sentOk > action.giveUpMs) finish(action.fail);
           });

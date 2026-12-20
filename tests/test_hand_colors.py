@@ -94,3 +94,29 @@ def test_current_profile_change_clears_loaded_midi(env):
     st.current_profile_id = pid
     client.post("/touch/api/admin/hand_colors", json={"profile_id": pid, "lh": 1, "rh": 2})
     assert not ev.is_set()
+
+
+def test_post_one_hand_keeps_the_other(env):
+    client, st = env
+    _login(client, st)
+    pid = st.profile_manager.create_profile("Ana")
+    r = client.post("/touch/api/admin/hand_colors", json={"profile_id": pid, "lh": 2})
+    assert r.status_code == 200
+    assert st.profile_manager.get_hand_colors(pid) == {"lh": 2, "rh": 0}
+    r = client.post("/touch/api/admin/hand_colors", json={"profile_id": pid, "rh": 6})
+    assert r.status_code == 200
+    assert st.profile_manager.get_hand_colors(pid) == {"lh": 2, "rh": 6}
+    r = client.post("/touch/api/admin/hand_colors", json={"profile_id": pid, "lh": 1, "rh": 3})
+    assert r.status_code == 200
+    assert st.profile_manager.get_hand_colors(pid) == {"lh": 1, "rh": 3}
+
+
+def test_post_needs_at_least_one_hand(env):
+    client, st = env
+    _login(client, st)
+    pid = st.profile_manager.create_profile("Ana")
+    r = client.post("/touch/api/admin/hand_colors", json={"profile_id": pid})
+    assert r.status_code == 400 and r.get_json()["error"] == "bad_request"
+    r = client.post("/touch/api/admin/hand_colors", json={"profile_id": pid, "rh": 9})
+    assert r.status_code == 400 and r.get_json()["error"] == "invalid_color"
+    assert st.profile_manager.get_hand_colors(pid) == {"lh": 5, "rh": 0}
