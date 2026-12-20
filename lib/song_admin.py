@@ -82,7 +82,7 @@ def _write_atomic(directory, final_path, data: bytes):
 
 
 def _nfc_fold(name):
-    return unicodedata.normalize("NFC", name).casefold()
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", name).casefold())
 
 
 def save_upload(songs_dir: str, name: str, data: bytes) -> str:

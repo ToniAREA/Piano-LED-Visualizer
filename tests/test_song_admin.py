@@ -507,3 +507,64 @@ def test_delete_survives_catalog_write_failure(env, monkeypatch):
     r = client.post("/touch/api/admin/songs/delete", json={"song": "a.mid"})
     assert r.status_code == 200
     assert pm.get_favorites(pid) == [] and st.learning.is_loaded_midi == {}
+
+
+# --- fix round 2 ----------------------------------------------------------------------
+def test_is_main_group_decision():
+    from webinterface.views_api import _is_main_group
+    assert _is_main_group("rec_main.mid")
+    for name in ("a_main_theme.mid", "x_maintenance.mid", "main.mid", "a_main.MID.bak", None):
+        assert not _is_main_group(name), name
+
+
+def test_old_remove_song_main_in_middle_is_single_file(env):
+    client, st = env
+    _login(client, st)
+    _song(st, "a_main_theme.mid"); (st.songs / "a_main_theme.abc").write_text("x"); _song(st, "a_main_x.mid")
+    r = _setting(client, "remove_song", "a_main_theme.mid")
+    assert r.get_json()["success"] is True
+    assert sorted(os.listdir(st.songs)) == ["a_main_x.mid", "cache"]
+
+
+def test_old_change_song_name_main_in_middle_is_single_file(env):
+    client, st = env
+    _login(client, st)
+    _song(st, "a_main_theme.mid"); _song(st, "x_maintenance.mid")
+    assert _setting(client, "change_song_name", "a_main_theme.mid", "tema.mid").get_json()["success"] is True
+    assert sorted(os.listdir(st.songs)) == ["cache", "tema.mid", "x_maintenance.mid"]
+
+
+def test_old_main_group_missing_source_404(env):
+    client, st = env
+    _login(client, st)
+    for setting, second in (("remove_song", None), ("change_song_name", "otra.mid")):
+        r = _setting(client, setting, "nada_main.mid", second)
+        assert r.status_code == 404 and r.get_json()["error"] == "not_found", setting
+
+
+def test_download_song_branch_decision(env, monkeypatch, tmp_path):
+    from webinterface import views_api
+    client, st = env
+    monkeypatch.chdir(tmp_path)  # download_song uses the CWD-relative Songs/
+    sent = []
+    monkeypatch.setattr(views_api, "send_file", lambda path, **kw: sent.append((path, kw["download_name"])) or "ok")
+    _song(st, "a_main_theme.mid"); _song(st, "a_main_x.mid")
+    assert _setting(client, "download_song", "a_main_theme.mid").status_code == 200
+    assert sent[-1][1] == "a_main_theme.mid"
+    assert not [n for n in os.listdir(st.songs) if n.endswith(".zip")]
+    _song(st, "rec_main.mid"); _song(st, "rec_#1.mid")
+    assert _setting(client, "download_song", "rec_main.mid").status_code == 200
+    assert sent[-1][1] == "rec_main.zip"
+    import zipfile
+    with zipfile.ZipFile(st.songs / "rec_main.zip") as z:
+        assert sorted(z.namelist()) == ["Songs/rec_#1.mid", "Songs/rec_main.mid"]
+    r = _setting(client, "download_song", "nada_main.mid")
+    assert r.status_code == 404 and r.get_json()["error"] == "not_found"
+
+
+def test_nfc_fold_is_stable():
+    import unicodedata
+    from lib.song_admin import _nfc_fold
+    for text in ("Canción", unicodedata.normalize("NFD", "CANCIÓN"), "Straße", "ǰ"):
+        once = _nfc_fold(text)
+        assert once == unicodedata.normalize("NFC", once) and _nfc_fold(once) == once

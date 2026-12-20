@@ -40,11 +40,16 @@ def _invalid_song():
     return jsonify(success=False, error="invalid_song"), 400
 
 
+def _is_main_group(value):
+    """True for the "<prefix>_main.mid" name of a recording group (not e.g. "a_main_theme.mid")."""
+    return isinstance(value, str) and value.endswith("_main.mid")
+
+
 def _main_group(songs_root, value):
     """(prefix, files) of a recording group "<prefix>_main.mid": the regular .mid files
     named "<prefix>_..." inside songs_root (symlinks out of the folder are skipped).
     Raises SongAdminError for an empty prefix."""
-    prefix = value.replace("_main.mid", "")
+    prefix = value[:-len("_main.mid")]
     if not prefix:
         raise SongAdminError("invalid_song")
     files = []
@@ -1278,10 +1283,12 @@ def change_setting():
         if os.path.lexists(new_path):
             return jsonify(success=False, reload_songs=True, error=second_value + " already exists")
 
-        if "_main" in value:
+        if _is_main_group(value):
             renames = []
             try:
                 prefix, group = _main_group(songs_root, value)
+                if not group:
+                    return jsonify(success=False, error="not_found"), 404
                 for fname in group:
                     new_name = second_value.replace(".mid", "") + fname[len(prefix):]
                     safe_song_path(songs_root, new_name, _MIDI_EXTS)
@@ -1313,11 +1320,13 @@ def change_setting():
         except SongAdminError:
             return _invalid_song()
         # Remove the entries themselves: a symlink inside the folder goes, its target stays.
-        if "_main" in value:
+        if _is_main_group(value):
             try:
                 _, group = _main_group(songs_root, value)
             except SongAdminError:
                 return _invalid_song()
+            if not group:
+                return jsonify(success=False, error="not_found"), 404
             for fname in group:
                 os.remove(os.path.join(songs_root, fname))
         else:
@@ -1344,11 +1353,13 @@ def change_setting():
         if not isinstance(value, str) or not value or not os.path.realpath(
                 os.path.join(songs_root, value)).startswith(songs_root + os.sep):
             return jsonify(success=False, error="invalid_song"), 400
-        if "_main" in value:
+        if _is_main_group(value):
             try:
                 _, group = _main_group(songs_root, value)
             except SongAdminError:
                 return jsonify(success=False, error="invalid_song"), 400
+            if not group:
+                return jsonify(success=False, error="not_found"), 404
             zipObj = ZipFile("Songs/" + value.replace(".mid", "") + ".zip", 'w')
             songs_count = 0
             for fname in group:
