@@ -136,3 +136,32 @@ def test_select_other_profile_forgets_loaded_song(env):
     # A stub engine without the attribute does not break the selection.
     state.learning = make_learning_stub()
     assert client.post("/touch/api/select", json={"profile_id": a}).status_code == 200
+
+
+def test_state_busy_sees_learn_thread_after_t_was_replaced(env):
+    """learning_load_song replaces learning.t; a stopping learn_midi thread still counts."""
+    import threading
+    client, state = env
+    release = threading.Event()
+
+    class Engine(types.SimpleNamespace):
+        def learn_midi(self):
+            release.wait(5)
+
+        def load_midi(self, song):
+            pass
+
+    engine = Engine(**vars(make_learning_stub(t=_Dead(), is_started_midi=False)))
+    state.learning = engine
+    th = threading.Thread(target=engine.learn_midi)
+    th.start()
+    try:
+        body = client.get(URL).get_json()
+        assert body["busy"] is True and body["running"] is False
+        engine.is_started_midi = True
+        assert client.get(URL).get_json()["running"] is True
+    finally:
+        release.set()
+        th.join(5)
+    body = client.get(URL).get_json()
+    assert body["busy"] is False and body["running"] is False

@@ -456,6 +456,33 @@ def _note_index(learning, percent):
     return _nonmeta_before(tracks, _cut_index(learning, percent))
 
 
+def _engine_threads(learning):
+    """(learn_busy, any_busy): is a learn_midi / any engine thread of `learning` alive?
+
+    learning.t alone is not enough: learning_load_song replaces it with the loader
+    thread, which ends almost at once (cache, or an early return for a song already
+    loaded), while a stopped learn_midi thread may still be winding down in one of its
+    sleeps. Starting again then would leave two learn_midi threads playing. So every
+    live thread whose target is this object's learn_midi or load_midi counts; t stays
+    as a fallback (stubs, or a thread started some other way)."""
+    def bound_to(target, name):
+        method = getattr(learning, name, None)
+        return (getattr(target, "__self__", None) is learning
+                and getattr(target, "__func__", None) is not None
+                and getattr(target, "__func__", None) is getattr(method, "__func__", None))
+
+    learn = load = False
+    for th in threading.enumerate():
+        target = getattr(th, "_target", None)
+        if target is None or not th.is_alive():
+            continue
+        learn = learn or bound_to(target, "learn_midi")
+        load = load or bound_to(target, "load_midi")
+    thread = getattr(learning, "t", None)
+    t_alive = bool(thread is not None and thread.is_alive())
+    return learn or t_alive, learn or load or t_alive
+
+
 @webinterface.route("/touch/api/practice/state", methods=["GET"])
 def touch_practice_state():
     """Read-only snapshot of the learning engine, polled by the practice screen."""
@@ -471,9 +498,8 @@ def touch_practice_state():
     idx = _nonmeta_before(tracks, start_cut) + max(0, raw_idx - start_cut)
     idx = max(0, min(idx, len(notes_time) - 1)) if notes_time else 0
     pos = float(notes_time[idx]) if notes_time else 0.0
-    thread = getattr(learning, "t", None)
-    busy = bool(thread is not None and thread.is_alive())  # an engine thread still alive
-    running = bool(busy and getattr(learning, "is_started_midi", False))
+    learn_busy, busy = _engine_threads(learning)
+    running = bool(learn_busy and getattr(learning, "is_started_midi", False))
     scores = getattr(learning, "score_manager", None)
     colors = getattr(learning, "hand_colorList", None) or []
 

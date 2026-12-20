@@ -236,12 +236,13 @@
       wholeSong: function () {
         var self = this;
         if (this.isWholeSong()) return;
-        this.setting("learning_start_point", 0).then(function (res) {
-          if (!res.ok) T.toast(T.errorText(res.data.error));
-        });
-        this.setting("learning_end_point", 100).then(function (res) {
-          if (!res.ok) T.toast(T.errorText(res.data.error));
-          return self.refreshStatus();
+        var first = this.setting("learning_start_point", 0);
+        this.setting("learning_end_point", 100).then(function (second) {
+          return first.then(function (res) {
+            var failed = !res.ok ? res : !second.ok ? second : null;
+            if (failed) T.toast(T.errorText(failed.data.error));  // one toast for both
+            return self.refreshStatus();
+          });
         });
       },
 
