@@ -204,3 +204,38 @@ def test_admin_users_back_button_logs_out(env):
     back = re.search(r'<[^>]*aria-label="Volver"[^>]*>', html).group(0)
     assert "logout()" in back
     assert "href" not in back
+
+
+@pytest.fixture
+def bench_env(tmp_path):
+    from webinterface import webinterface
+    songs = tmp_path / "Songs"
+    songs.mkdir()
+    (songs / "b.mid").write_bytes(b"")
+    (songs / "a.mid").write_bytes(b"")
+    webinterface.config["PLV_SONGS_DIR"] = str(songs)
+    yield make_client(str(tmp_path))
+    webinterface.config.pop("PLV_SONGS_DIR", None)
+
+
+def test_bench_page_is_open_and_loads_staff_js(bench_env):
+    client, _ = bench_env
+    r = client.get("/touch/banco?song=a.mid&secs=30")  # no PIN, no profile, no admin
+    assert r.status_code == 200
+    html = r.get_data(as_text=True)
+    assert "touch/staff.js" in html
+    assert '"secs": 30' in html and '"song": "a.mid"' in html
+
+
+def test_bench_page_defaults_to_first_song_and_clamps_secs(bench_env):
+    client, _ = bench_env
+    html = client.get("/touch/banco?secs=abc").get_data(as_text=True)
+    assert '"song": "a.mid"' in html and '"secs": 60' in html
+    assert '"secs": 5' in client.get("/touch/banco?secs=1").get_data(as_text=True)
+
+
+def test_bench_page_song_is_json_escaped(bench_env):
+    client, _ = bench_env
+    html = client.get("/touch/banco", query_string={"song": "</script><b>x.mid"}).get_data(as_text=True)
+    assert "</script><b>" not in html
+    assert "\\u003c/script\\u003e" in html

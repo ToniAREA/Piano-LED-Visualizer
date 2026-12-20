@@ -358,6 +358,26 @@ def touch_song_notes():
     return jsonify(dict(result, success=True, song=song))
 
 
+@webinterface.route("/touch/banco")
+def touch_bench_page():
+    """Staff rendering benchmark (read-only, always available): scrolls a song and shows fps."""
+    pid = _current_profile_id()
+    prefs = app_state.profile_manager.get_prefs(pid) if pid is not None else None
+    theme = (prefs or {}).get("theme") or PICKER_THEME
+    song = request.args.get("song", "")
+    if not song:
+        files = sorted(s["file"] for s in load_catalog(_songs_root()))
+        song = files[0] if files else ""
+    try:
+        secs = max(5, min(600, int(request.args.get("secs", 60))))
+    except ValueError:
+        secs = 60
+    return render_template("touch/banco.html", theme=theme,
+                           cfg={"song": song, "secs": secs,
+                                "notesUrl": url_for("touch_song_notes"),
+                                "stateUrl": url_for("touch_practice_state")})
+
+
 @webinterface.route("/touch/api/songs", methods=["GET"])
 def touch_songs():
     """The catalog for the current profile, with its favorites and best scores."""

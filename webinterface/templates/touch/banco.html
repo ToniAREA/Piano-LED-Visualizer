@@ -1,0 +1,118 @@
+{% extends "touch/base.html" %}
+{% block title %}Banco de partitura{% endblock %}
+{% block body_class %}banco-page{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='touch/staff.js') }}"></script>{% endblock %}
+{% block body %}
+{# Read-only benchmark: renders a song's grand staff and scrolls it at constant speed.
+   The song name only reaches the page as JSON (tojson) and is shown with textContent. #}
+<main class="screen banco">
+  <header class="banco-head">
+    <a class="btn" href="{{ url_for('touch_home') }}">← Volver</a>
+    <div class="banco-stats" aria-live="polite">
+      <span id="b-song" class="banco-song">Cargando…</span>
+      <span>fps <b id="b-fps">–</b></span>
+      <span>media <b id="b-mean">–</b></span>
+      <span>p5 <b id="b-p5">–</b></span>
+      <span>montaje <b id="b-build">–</b> ms</span>
+      <span>notas <b id="b-notes">–</b></span>
+    </div>
+  </header>
+  <div class="banco-view" id="b-view">
+    <div id="b-strip"></div>
+    <div class="banco-readline" aria-hidden="true"></div>
+  </div>
+  <footer class="banco-foot">
+    <button type="button" class="btn" id="b-names">Nombres: sí</button>
+    <button type="button" class="btn btn-accent" id="b-run">Repetir</button>
+    <span id="b-msg" class="banco-msg"></span>
+  </footer>
+</main>
+<script type="application/json" id="banco-cfg">{{ cfg | tojson }}</script>
+<script>
+(function () {
+  "use strict";
+  var cfg = JSON.parse(document.getElementById("banco-cfg").textContent);
+  var READ_X = 200;
+  var $ = function (id) { return document.getElementById(id); };
+  var strip = $("b-strip");
+  var song = null, layoutResult = null, handColors = null, names = true, runId = 0;
+
+  function msg(text) { $("b-msg").textContent = text; }
+
+  function build() {
+    var t0 = performance.now();
+    layoutResult = PLVStaff.layout(song.notes, song);
+    PLVStaff.buildStrip(strip, layoutResult, { names: names, handColors: handColors });
+    var built = performance.now() - t0;
+    strip.style.transform = "translate3d(0px,0,0)";
+    // Two frames later the strip has been styled, laid out and painted once.
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        var painted = performance.now() - t0;
+        $("b-build").textContent = Math.round(built) + " / " + Math.round(painted);
+        window.__banco = Object.assign(window.__banco || {}, { buildMs: built, firstPaintMs: painted,
+          notes: song.notes.length, elements: strip.getElementsByTagName("*").length });
+        run();
+      });
+    });
+  }
+
+  function run() {
+    var id = ++runId, start = null, last = null, frameMs = [];
+    var maxShift = Math.max(1, layoutResult.width - READ_X - layoutResult.leadIn);
+    var lastShown = 0;
+    $("b-mean").textContent = "–";
+    $("b-p5").textContent = "–";
+    msg("Midiendo " + cfg.secs + " s…");
+    function frame(now) {
+      if (id !== runId) return;
+      if (start === null) { start = last = now; requestAnimationFrame(frame); return; }
+      frameMs.push(now - last);
+      last = now;
+      var elapsed = (now - start) / 1000;
+      var shift = (elapsed * layoutResult.pxPerSec) % maxShift;
+      strip.style.transform = "translate3d(" + (-shift).toFixed(1) + "px,0,0)";
+      if (now - lastShown > 500) {
+        lastShown = now;
+        var recent = frameMs.slice(-30);
+        var avg = recent.reduce(function (a, b) { return a + b; }, 0) / recent.length;
+        $("b-fps").textContent = Math.round(1000 / avg);
+      }
+      if (elapsed < cfg.secs) { requestAnimationFrame(frame); return; }
+      var fps = frameMs.map(function (ms) { return 1000 / ms; }).sort(function (a, b) { return a - b; });
+      var mean = frameMs.length / elapsed;
+      var p5 = fps[Math.floor(fps.length * 0.05)];
+      $("b-mean").textContent = mean.toFixed(1);
+      $("b-p5").textContent = p5.toFixed(1);
+      window.__banco = Object.assign(window.__banco || {}, { mean: mean, p5: p5, frames: frameMs.length,
+        secs: elapsed });
+      msg("Terminado.");
+    }
+    requestAnimationFrame(frame);
+  }
+
+  $("b-run").addEventListener("click", function () { if (song) run(); });
+  $("b-names").addEventListener("click", function () {
+    if (!song) return;
+    names = !names;
+    $("b-names").textContent = "Nombres: " + (names ? "sí" : "no");
+    runId++;
+    build();
+  });
+
+  $("b-song").textContent = cfg.song || "Sin canción";
+  if (!cfg.song) { msg("No hay canciones en la carpeta."); return; }
+  var stateReq = fetch(cfg.stateUrl).then(function (r) { return r.json(); })
+    .then(function (s) { handColors = s.hand_colors || null; }).catch(function () {});
+  fetch(cfg.notesUrl + "?song=" + encodeURIComponent(cfg.song))
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (!data.success) { msg("No se puede abrir la canción (" + data.error + ")."); return; }
+      song = data;
+      $("b-notes").textContent = data.notes.length;
+      return stateReq.then(build);
+    })
+    .catch(function () { msg("Error de red al cargar la canción."); });
+})();
+</script>
+{% endblock %}
