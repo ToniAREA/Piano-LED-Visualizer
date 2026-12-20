@@ -710,6 +710,98 @@
     };
   }
 
+  // Free lighting: the 8 hand-palette colours (hand_colorList order) as RRGGBB, plus Rainbow.
+  var LIGHT_COLORS = [
+    { hex: "00FF00", name: "Verde", ink: "#14182e" }, { hex: "0000FF", name: "Azul", ink: "#ffffff" },
+    { hex: "FF8000", name: "Naranja", ink: "#14182e" }, { hex: "FFFF00", name: "Amarillo", ink: "#14182e" },
+    { hex: "00FFFF", name: "Cian", ink: "#14182e" }, { hex: "FF00FF", name: "Magenta", ink: "#14182e" },
+    { hex: "FF0000", name: "Rojo", ink: "#ffffff" }, { hex: "FFFFFF", name: "Blanco", ink: "#14182e" }
+  ];
+
+  function adminLights() {
+    return {
+      ready: false,
+      colors: LIGHT_COLORS,
+      brightness: 50,
+      color: null,       // "RRGGBB", "rainbow" or null (nothing chosen / unknown)
+      lightMode: null,   // "Normal" | "Fading" | null
+      animation: null,   // id of the animation started from this page
+      _sending: false,
+      _queued: null,
+      init: function () { adminPageInit(this, this.load); },
+      load: function () {
+        var self = this;
+        return api("/api/get_settings").then(function (res) {
+          if (!res.ok) { toast(errorText(res.data.error)); return; }
+          var d = res.data;
+          var b = parseInt(d.brightness, 10);
+          if (!isNaN(b)) self.brightness = Math.max(0, Math.min(100, Math.round(b / 10) * 10));
+          if (d.color_mode === "Rainbow") self.color = "rainbow";
+          else if (d.color_mode === "Single" && typeof d.led_color === "string") {
+            var hex = d.led_color.replace("#", "").toUpperCase();
+            self.color = LIGHT_COLORS.some(function (c) { return c.hex === hex; }) ? hex : null;
+          }
+          if (d.light_mode === "Normal" || d.light_mode === "Fading") self.lightMode = d.light_mode;
+        });
+      },
+      /** GET a guarded endpoint; resolves true on success, else toasts the reason. */
+      send: function (path) {
+        return adminGet(path).then(function (res) {
+          if (res.ok && res.data.success !== false) return true;
+          if (res.data.error !== "cancelled") toast(errorText(res.ok ? "" : res.data.error));
+          else toast(errorText("cancelled"));
+          return false;
+        });
+      },
+      setting: function (name, value) {
+        return this.send("/api/change_setting?setting_name=" + name + "&value=" + encodeURIComponent(value));
+      },
+      step: function (delta) {
+        var next = Math.max(0, Math.min(100, this.brightness + delta));
+        if (next === this.brightness) return;
+        this.brightness = next;
+        this.flushBrightness(next);
+      },
+      /** One brightness request at a time; taps made meanwhile collapse into the last value. */
+      flushBrightness: function (value) {
+        var self = this;
+        if (this._sending) { this._queued = value; return; }
+        this._sending = true;
+        this.setting("brightness", value).then(function (ok) {
+          self._sending = false;
+          if (!ok) { self._queued = null; self.load(); return; }
+          var q = self._queued;
+          self._queued = null;
+          if (q !== null && q !== value) self.flushBrightness(q);
+        });
+      },
+      pickColor: function (c) {
+        var self = this;
+        this.setting("led_color", c.hex).then(function (ok) { if (ok) self.color = c.hex; });
+      },
+      pickRainbow: function () {
+        var self = this;
+        this.setting("color_mode", "Rainbow").then(function (ok) { if (ok) self.color = "rainbow"; });
+      },
+      setMode: function (mode) {
+        var self = this;
+        this.setting("light_mode", mode).then(function (ok) { if (ok) self.lightMode = mode; });
+      },
+      animate: function (id) {
+        var self = this;
+        this.send("/api/start_animation?name=" + encodeURIComponent(id)).then(function (ok) {
+          if (ok) self.animation = id === "stop" ? null : id;
+        });
+      },
+      lightsOff: function () {
+        var self = this;
+        this.setting("clean_ledstrip", 0).then(function (ok) {
+          if (ok) { self.animation = null; toast("Luces apagadas"); }
+        });
+      }
+    };
+  }
+
   var SYSTEM_ACTIONS = {
     restart_visualizer: {
       title: "¿Reiniciar el programa?",
@@ -858,4 +950,5 @@
   window.adminHub = adminHub;
   window.adminColors = adminColors;
   window.adminSystem = adminSystem;
+  window.adminLights = adminLights;
 })();

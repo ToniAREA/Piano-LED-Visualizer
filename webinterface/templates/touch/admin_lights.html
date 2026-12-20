@@ -1,0 +1,66 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Administración · Luces{% endblock %}
+{% macro anim(id, label) %}
+        <button type="button" class="light-tile" :class="{ 'is-on': animation === '{{ id }}' }"
+                @click="animate('{{ id }}')" :aria-pressed="animation === '{{ id }}' ? 'true' : 'false'">{{ label }}</button>
+{% endmacro %}
+{% block body %}
+<main class="screen lights" x-data="adminLights()" x-init="init()">
+  <header class="topbar">
+    <a class="btn btn-round btn-ghost" href="/touch/admin" aria-label="Volver">{{ icons.back() }}</a>
+    <div class="grow"><h1 class="hello">Luces</h1></div>
+    <span class="admin-badge">{{ icons.lock() }} Modo adulto</span>
+  </header>
+
+  <div class="lights-body" x-show="ready" style="display:none">
+    <div class="lights-row two">
+      <section class="lights-card">
+        <h2 class="lights-title">Brillo</h2>
+        <div class="bright-row">
+          <button type="button" class="btn btn-round" @click="step(-10)" :disabled="brightness <= 0" aria-label="Menos brillo">{{ icons.minus() }}</button>
+          <span class="bright-value"><span x-text="brightness"></span> %</span>
+          <button type="button" class="btn btn-round" @click="step(10)" :disabled="brightness >= 100" aria-label="Más brillo">{{ icons.plus() }}</button>
+        </div>
+      </section>
+      <section class="lights-card">
+        <h2 class="lights-title">Al pulsar teclas</h2>
+        <div class="seg">
+          <button type="button" class="seg-btn" :class="{ 'is-on': lightMode === 'Normal' }" @click="setMode('Normal')">Normal</button>
+          <button type="button" class="seg-btn" :class="{ 'is-on': lightMode === 'Fading' }" @click="setMode('Fading')">Se desvanece</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="lights-card">
+      <h2 class="lights-title">Color</h2>
+      <div class="swatch-grid">
+        <template x-for="c in colors" :key="c.hex">
+          <button type="button" class="swatch" :class="{ 'is-current': color === c.hex }"
+                  :style="'background-color: #' + c.hex" @click="pickColor(c)"
+                  :aria-label="c.name" :aria-pressed="color === c.hex ? 'true' : 'false'">
+            <span class="swatch-tick" :style="'color: ' + c.ink" x-show="color === c.hex">{{ icons.check() }}</span>
+          </button>
+        </template>
+        <button type="button" class="swatch swatch-rainbow" :class="{ 'is-current': color === 'rainbow' }"
+                @click="pickRainbow()" aria-label="Arcoíris" :aria-pressed="color === 'rainbow' ? 'true' : 'false'">
+          <span class="swatch-tick" x-show="color === 'rainbow'">{{ icons.check() }}</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="lights-card">
+      <h2 class="lights-title">Animaciones</h2>
+      <div class="light-grid">
+{{ anim('rainbow', 'Arcoíris') }}
+{{ anim('breathing', 'Respirar') }}
+{{ anim('fireworks', 'Fuegos artificiales') }}
+{{ anim('aurora', 'Aurora') }}
+{{ anim('fireplace', 'Chimenea') }}
+        <button type="button" class="light-tile is-stop" @click="animate('stop')">{{ icons.stop() }} Parar animación</button>
+        <button type="button" class="light-tile is-off" @click="lightsOff()">{{ icons.power() }} Apagar luces</button>
+      </div>
+    </section>
+  </div>
+</main>
+{% endblock %}

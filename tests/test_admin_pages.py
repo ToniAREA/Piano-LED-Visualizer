@@ -133,3 +133,29 @@ def test_status_reports_a_server_id(env):
     a = client.get("/touch/api/admin/status").get_json()
     b = client.get("/touch/api/admin/status").get_json()
     assert a["server_id"] and a["server_id"] == b["server_id"]
+
+
+def test_lights_page(env):
+    client, _ = env
+    _with_pin(client)
+    html = _html(client, "/touch/admin/luces")
+    assert re.search(r'<h1 class="hello">\s*Luces', html)
+    assert "Modo adulto" in html and 'data-theme="noche"' in html
+    assert 'href="/touch/admin"' in html
+    for text in ("Brillo", "Color", "Al pulsar teclas", "Animaciones", "Apagar luces", "Parar animación"):
+        assert text in html, text
+    for anim in ("rainbow", "breathing", "fireworks", "aurora", "fireplace", "stop"):
+        assert f"'{anim}'" in html, anim
+    assert "clean_ledstrip" in open(os.path.join(ROOT, "webinterface", "static", "touch", "touch.js"),
+                                    encoding="utf-8").read()
+    assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|x-html", html)
+
+
+def test_lights_page_redirects_without_pin_and_hub_tile_is_active(env):
+    client, _ = env
+    r = client.get("/touch/admin/luces")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/touch/primer-pin")
+    _with_pin(client)
+    hub = _html(client, "/touch/admin")
+    tile = re.search(r'<a class="hub-tile[^"]*" href="/touch/admin/luces">', hub)
+    assert tile, "Luces tile must be a link once the page exists"

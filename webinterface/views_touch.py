@@ -487,6 +487,13 @@ def touch_admin_colors_page():
     return render_template("touch/admin_colors.html", theme=PICKER_THEME)
 
 
+@webinterface.route("/touch/admin/luces")
+def touch_admin_lights_page():
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    return render_template("touch/admin_lights.html", theme=PICKER_THEME)
+
+
 @webinterface.route("/touch/admin/sistema")
 def touch_admin_system_page():
     if _needs_first_pin():
