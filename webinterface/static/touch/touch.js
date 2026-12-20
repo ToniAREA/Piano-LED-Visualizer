@@ -445,6 +445,19 @@
     };
   }
 
+  /** Flip component.noteNames now and save it in the profile; put it back on failure. */
+  function toggleNoteNames(component) {
+    var want = !component.noteNames;
+    component.noteNames = want;
+    return api("/touch/api/me/prefs", { note_names: want }).then(function (res) {
+      if (res.ok) return true;
+      component.noteNames = !want;
+      if (res.data.error === "no_profile") { window.location.href = "/touch"; return false; }
+      toast(errorText(res.data.error));
+      return false;
+    });
+  }
+
   // -------------------------------------------------------------------- pages
   function pickerPage() {
     return {
@@ -489,17 +502,7 @@
       avatar: initial.avatar,
       avatarBase: initial.avatarBase,
       noteNames: initial.noteNames !== false,
-      toggleNoteNames: function () {
-        var self = this;
-        var want = !this.noteNames;
-        this.noteNames = want;
-        api("/touch/api/me/prefs", { note_names: want }).then(function (res) {
-          if (res.ok) return;
-          self.noteNames = !want;
-          if (res.data.error === "no_profile") { window.location.href = "/touch"; return; }
-          toast(errorText(res.data.error));
-        });
-      },
+      toggleNoteNames: function () { toggleNoteNames(this); },
       save: function (field, value) {
         var previous = this[field];
         if (previous === value) return;
@@ -601,7 +604,8 @@
 
   window.Touch = {
     api: api, adminCall: adminCall, ensureAdmin: ensureAdmin, requestPin: requestPin,
-    requestText: requestText, confirmAsk: confirmAsk, toast: toast, errorText: errorText
+    requestText: requestText, confirmAsk: confirmAsk, toast: toast, errorText: errorText,
+    toggleNoteNames: toggleNoteNames
   };
   window.pinPad = pinPad;
   window.onScreenKeyboard = onScreenKeyboard;

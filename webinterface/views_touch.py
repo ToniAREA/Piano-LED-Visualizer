@@ -65,6 +65,12 @@ def touch_select():
     pid = data["profile_id"]
     if app_state.profile_manager.get_prefs(pid) is None:
         return _error("not_found")
+    if pid != app_state.current_profile_id:
+        # The engine skips re-loading a song it already has (and with it the per-user
+        # settings, tempo included): forget it so the new user's values are read.
+        loaded = getattr(getattr(app_state, "learning", None), "is_loaded_midi", None)
+        if loaded is not None and hasattr(loaded, "clear"):
+            loaded.clear()
     app_state.current_profile_id = pid
     return jsonify({"success": True, "current_profile_id": pid})
 
@@ -466,8 +472,8 @@ def touch_practice_state():
     idx = max(0, min(idx, len(notes_time) - 1)) if notes_time else 0
     pos = float(notes_time[idx]) if notes_time else 0.0
     thread = getattr(learning, "t", None)
-    running = bool(thread is not None and thread.is_alive()
-                   and getattr(learning, "is_started_midi", False))
+    busy = bool(thread is not None and thread.is_alive())  # an engine thread still alive
+    running = bool(busy and getattr(learning, "is_started_midi", False))
     scores = getattr(learning, "score_manager", None)
     colors = getattr(learning, "hand_colorList", None) or []
 
@@ -482,6 +488,7 @@ def touch_practice_state():
         "song": getattr(learning, "current_song_name", None),
         "loading": int(getattr(learning, "loading", 0) or 0),
         "running": running,
+        "busy": busy,
         "idx": idx,
         "pos": pos,
         "tempo": int(getattr(learning, "set_tempo", 100)),

@@ -102,3 +102,37 @@ def test_state_idx_with_start_point_and_meta_messages(env):
     assert body["start_idx"] == 1
     state.learning.current_idx = 5  # just started
     assert client.get(URL).get_json()["idx"] == 1
+
+
+class _Dead:
+    def is_alive(self):
+        return False
+
+
+def test_state_reports_busy_engine_thread(env):
+    client, state = env
+    assert client.get(URL).get_json()["busy"] is False
+    # Stopped (is_started_midi False) but the old learn_midi thread has not ended yet.
+    state.learning = make_learning_stub(t=_Alive(), is_started_midi=False)
+    body = client.get(URL).get_json()
+    assert body["busy"] is True and body["running"] is False
+    state.learning = make_learning_stub(t=_Dead(), is_started_midi=True)
+    body = client.get(URL).get_json()
+    assert body["busy"] is False and body["running"] is False
+
+
+def test_select_other_profile_forgets_loaded_song(env):
+    client, state = env
+    a = state.profile_manager.create_profile("Ana")
+    b = state.profile_manager.create_profile("Beto")
+    state.learning = make_learning_stub(is_loaded_midi={"a.mid": True})
+    assert client.post("/touch/api/select", json={"profile_id": a}).status_code == 200
+    assert state.learning.is_loaded_midi == {}  # a different user: reload with their settings
+    state.learning.is_loaded_midi["a.mid"] = True
+    assert client.post("/touch/api/select", json={"profile_id": a}).status_code == 200
+    assert state.learning.is_loaded_midi == {"a.mid": True}  # same user: kept
+    assert client.post("/touch/api/select", json={"profile_id": b}).status_code == 200
+    assert state.learning.is_loaded_midi == {}
+    # A stub engine without the attribute does not break the selection.
+    state.learning = make_learning_stub()
+    assert client.post("/touch/api/select", json={"profile_id": a}).status_code == 200

@@ -18,6 +18,7 @@
 
   var POLL_MS = 250;
   var LOAD_TIMEOUT_MS = 20000;   // loading stuck in 1-3 for longer than this -> error
+  var STOP_TIMEOUT_MS = 5000;    // the engine thread must end within this after a stop
   var TEMPO_MIN = 10;
   var TEMPO_MAX = 200;
   var TEMPO_STEP = 10;
@@ -28,10 +29,18 @@
     return url;
   }
 
+  /** Keep a tempo inside 10-200 % (no rounding: the engine may hold e.g. 75). */
   function clampTempo(v) {
-    v = Math.round(Number(v) / TEMPO_STEP) * TEMPO_STEP;
+    v = Math.round(Number(v));
     if (!isFinite(v)) v = 100;
     return Math.max(TEMPO_MIN, Math.min(TEMPO_MAX, v));
+  }
+
+  /** One step up or down, landing on a multiple of 10 (75 -> 80 / 70). */
+  function stepTempo(v, dir) {
+    var next = dir > 0 ? Math.floor(v / TEMPO_STEP) * TEMPO_STEP + TEMPO_STEP
+                       : Math.ceil(v / TEMPO_STEP) * TEMPO_STEP - TEMPO_STEP;
+    return clampTempo(next);
   }
 
   /** "2:35" for 155 s; "" when unknown. */
@@ -60,6 +69,7 @@
     var queue = Promise.resolve();
     var loadStarted = 0;
     var seenRunning = false;
+    var idleTimer = null;
 
     return {
       phase: "loading",         // loading | error | setup | playing
@@ -76,6 +86,7 @@
       hasPlayed: false,         // "Marcar inicio / fin" need a position in the song
       moreOpen: false,
       starting: false,
+      stopping: false,          // after a stop, until the engine thread has ended
       lengthText: "",           // song length, "2:35"
       progress: 0,              // 0..1 while playing
       score: 0,
@@ -100,6 +111,9 @@
           song = res.data;
           self.lengthText = durationText(song.duration);
         });
+        // A reload mid-song must not leave the engine playing behind the controls
+        // (idempotent when nothing plays).
+        this.setting("stop_learning_song");
         this.setting("learning_load_song", config.song).then(function (res) {
           if (!res.ok) { self.fail(T.errorText(res.data.error)); return; }
           self.pollLoading();
@@ -113,7 +127,7 @@
           if (self.phase !== "loading") return;
           var st = res.data || {};
           var ours = res.ok && st.song === config.song;
-          if (ours && st.loading === 4) { running = !!st.running; self.loaded(); return; }
+          if (ours && st.loading === 4 && !st.busy) { running = false; self.loaded(); return; }
           if (ours && st.loading === 5) { self.fail(""); return; }
           if (Date.now() - loadStarted > LOAD_TIMEOUT_MS) {
             self.fail(res.ok ? "Ha tardado demasiado." : T.errorText("network"));
@@ -125,8 +139,6 @@
 
       loaded: function () {
         var self = this;
-        // A reload during a song leaves the engine running: setup starts from silence.
-        if (running) this.stopIfRunning();
         this.refreshStatus().then(function () { self.phase = "setup"; });
       },
 
@@ -186,7 +198,10 @@
       // ------------------------------------------------------------ controls
       setHands: function (v) { this.change("hands", v, "change_hands"); },
       setPractice: function (v) { this.change("practice", v, "change_practice"); },
-      tempoBy: function (delta) { this.change("tempo", clampTempo(this.tempo + delta), "change_tempo"); },
+      tempoBy: function (delta) {
+        var next = stepTempo(this.tempo, delta);
+        this.change("tempo", next, "change_tempo");
+      },
       canSlower: function () { return this.tempo > TEMPO_MIN; },
       canFaster: function () { return this.tempo < TEMPO_MAX; },
       toggleLoop: function () {
@@ -201,17 +216,7 @@
         var want = !this.futureNotes;
         this.change("futureNotes", want, "change_future_notes", want ? 1 : 0);
       },
-      toggleNoteNames: function () {
-        var self = this;
-        var want = !this.noteNames;
-        this.noteNames = want;
-        T.api("/touch/api/me/prefs", { note_names: want }).then(function (res) {
-          if (res.ok) return;
-          self.noteNames = !want;
-          if (res.data.error === "no_profile") { window.location.href = "/touch"; return; }
-          T.toast(T.errorText(res.data.error));
-        });
-      },
+      toggleNoteNames: function () { T.toggleNoteNames(this); },
 
       rangeText: function () { return rangeText(this.startPoint, this.endPoint); },
       isWholeSong: function () { return this.startPoint <= 0 && this.endPoint >= 100; },
@@ -231,7 +236,9 @@
       wholeSong: function () {
         var self = this;
         if (this.isWholeSong()) return;
-        this.setting("learning_start_point", 0);
+        this.setting("learning_start_point", 0).then(function (res) {
+          if (!res.ok) T.toast(T.errorText(res.data.error));
+        });
         this.setting("learning_end_point", 100).then(function (res) {
           if (!res.ok) T.toast(T.errorText(res.data.error));
           return self.refreshStatus();
@@ -241,12 +248,20 @@
       // ------------------------------------------------------------- playing
       start: function () {
         var self = this;
-        if (this.starting || this.phase !== "setup") return;
+        if (this.starting || this.stopping || this.phase !== "setup") return;
         this.starting = true;
-        this.setting("start_learning_song").then(function (res) {
-          self.starting = false;
-          if (!res.ok) { T.toast(T.errorText(res.data.error)); return; }
-          self.startPlaying();
+        // Never start while an old engine thread is alive: it would play next to the new one.
+        T.api(config.stateUrl).then(function (st) {
+          if (!st.ok || st.data.busy) {
+            self.starting = false;
+            if (st.ok) self.waitIdle(); else T.toast(T.errorText("network"));
+            return null;
+          }
+          return self.setting("start_learning_song").then(function (res) {
+            self.starting = false;
+            if (!res.ok) { T.toast(T.errorText(res.data.error)); return; }
+            self.startPlaying();
+          });
         });
       },
 
@@ -290,6 +305,26 @@
       stopPlaying: function () {
         clearTimeout(pollTimer);
         this.phase = "setup";
+        this.waitIdle();
+      },
+
+      /** «Parando…»: keep EMPEZAR off until the engine thread has ended (5 s at most). */
+      waitIdle: function () {
+        var self = this;
+        var since = Date.now();
+        clearTimeout(idleTimer);
+        this.stopping = true;
+        (function check() {
+          T.api(config.stateUrl).then(function (res) {
+            if (res.ok && !res.data.busy) { self.stopping = false; return; }
+            if (Date.now() - since > STOP_TIMEOUT_MS) {
+              self.stopping = false;
+              T.toast("El piano no se ha parado. Espera un momento y vuelve a probar.");
+              return;
+            }
+            idleTimer = setTimeout(check, POLL_MS);
+          });
+        })();
       },
 
       songData: function () { return song; },
@@ -298,6 +333,7 @@
   }
 
   var exported = { practicePage: practicePage, settingUrl: settingUrl, clampTempo: clampTempo,
+    stepTempo: stepTempo,
     durationText: durationText, rangeText: rangeText };
   if (typeof window !== "undefined") window.practicePage = practicePage;
   if (typeof module !== "undefined") module.exports = exported;

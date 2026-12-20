@@ -118,13 +118,32 @@ def test_practice_page_links(env):
     assert 'x-ref="clefs"' in html and 'x-ref="staffView"' in html
 
 
-def test_practice_page_has_stop_on_leave():
+def test_practice_page_has_stop_on_leave(env):
     js = _read("practice.js")
-    assert "pagehide" in js
-    handler = js[js.index("pagehide"):]
-    assert "stop_learning_song" in js
-    assert re.search(r"keepalive\s*:\s*true|sendBeacon", js)
-    assert re.search(r"stopIfRunning|stop_learning_song", handler)
+    # The pagehide listener itself stops the song...
+    assert re.search(r'addEventListener\("pagehide",[^\n]*stopIfRunning\(\)', js)
+    # ...which sends stop_learning_song in a request that survives the page going away.
+    stop = js[js.index("stopIfRunning: function"):]
+    stop = stop[:stop.index("\n      },")]
+    assert "stop_learning_song" in stop and re.search(r"keepalive\s*:\s*true", stop)
+    # Both header links stop it too, before the normal navigation.
+    client, state, songs = env
+    shutil.copy(SAMPLE, songs / "a.mid")
+    _pin(client)
+    _select(client, state)
+    html = client.get(_url("a.mid")).get_data(as_text=True)
+    for href in ("/touch/canciones", "/touch"):
+        assert re.search(r'<a [^>]*href="%s"[^>]*@click="stopIfRunning\(\)"' % re.escape(href), html), href
+
+
+def test_practice_start_waits_for_idle_engine():
+    js = _read("practice.js")
+    start = js[js.index("start: function"):js.index("startPlaying: function")]
+    assert "busy" in start  # checks the engine thread before start_learning_song
+    assert "Parando…" in open(os.path.join(ROOT, "webinterface", "templates", "touch", "practice.html"),
+                              encoding="utf-8").read()
+    load = js[js.index("load: function"):js.index("pollLoading: function")]
+    assert load.index('"stop_learning_song"') < load.index('"learning_load_song"')
 
 
 def test_practice_uses_only_open_settings():

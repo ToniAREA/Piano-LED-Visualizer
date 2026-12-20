@@ -89,8 +89,9 @@
         </div>
       </div>
       <button type="button" class="btn more-btn" @click="moreOpen = true">{{ icons.sliders() }} Más opciones</button>
-      <button type="button" class="btn btn-accent go-btn" @click="start()" :disabled="starting">
-        <span class="go-play">{{ icons.play() }}</span> EMPEZAR
+      <button type="button" class="btn btn-accent go-btn" @click="start()" :disabled="starting || stopping">
+        <span class="go-play" x-show="!stopping">{{ icons.play() }}</span>
+        <span x-text="stopping ? 'Parando…' : 'EMPEZAR'">EMPEZAR</span>
       </button>
     </div>
   </section>
