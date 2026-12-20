@@ -41,6 +41,8 @@ def test_indices_align_with_learnmidi(path):
     nonmeta, notes_time = _engine_parse(path)
     result = extract_notes(path)
     assert result["notes"]
+    assert len(result["notes"]) == sum(
+        1 for m in nonmeta if m.type == "note_on" and m.velocity > 0)
     for note in result["notes"]:
         msg = nonmeta[note["i"]]
         assert msg.type == "note_on" and msg.velocity > 0 and msg.note == note["n"]
@@ -90,6 +92,21 @@ def test_hand_none_for_other_layouts(tmp_path):
     mid.save(p)
     hands = {x["n"]: x["h"] for x in extract_notes(p)["notes"]}
     assert hands == {60: "R", 48: "L"}
+
+
+def test_same_pitch_overlapping_on_two_channels(tmp_path):
+    mid = mido.MidiFile(ticks_per_beat=480)
+    mid.tracks.append(mido.MidiTrack([
+        mido.Message("note_on", note=60, velocity=64, time=0),
+        mido.Message("note_off", note=60, velocity=0, time=480)]))
+    mid.tracks.append(mido.MidiTrack([
+        mido.Message("note_on", note=60, velocity=64, time=240),
+        mido.Message("note_off", note=60, velocity=0, time=720)]))
+    p = str(tmp_path / "o.mid")
+    mid.save(p)
+    by_hand = {n["h"]: n for n in extract_notes(p)["notes"]}
+    assert by_hand["R"]["t"] == pytest.approx(0) and by_hand["R"]["d"] == pytest.approx(0.5)
+    assert by_hand["L"]["t"] == pytest.approx(0.25) and by_hand["L"]["d"] == pytest.approx(0.75)
 
 
 def test_song_notes_route(tmp_path):

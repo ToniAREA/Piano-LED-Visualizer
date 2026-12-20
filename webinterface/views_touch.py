@@ -1,10 +1,12 @@
 """Touch-screen UI: pages, plus the JSON API for profiles, preferences, favorites and admin PIN."""
 import os
 import sqlite3
+import threading
 import time
 
 from flask import current_app, jsonify, redirect, render_template, request, session, url_for
 
+from lib.log_setup import logger
 from webinterface import webinterface, app_state
 
 _STATUS = {
@@ -298,6 +300,7 @@ def touch_admin_users_page():
 
 
 # --- song notes -----------------------------------------------------------
+_NOTES_LOCK = threading.Lock()
 _NOTES_CACHE = {}  # (path, mtime) -> extract_notes() result; at most 8 entries
 
 
@@ -326,26 +329,48 @@ def touch_song_notes():
         key = (path, os.path.getmtime(path))
     except OSError:
         return _error("not_found")
-    result = _NOTES_CACHE.get(key)
+    with _NOTES_LOCK:
+        result = _NOTES_CACHE.get(key)
     if result is None:
         try:
             result = extract_notes(path)
-        except Exception:
+        except Exception as exc:
+            logger.warning("song_notes: cannot parse %s: %s", song, exc)
             return _error("invalid_song")
-        if len(_NOTES_CACHE) >= 8:
-            _NOTES_CACHE.pop(next(iter(_NOTES_CACHE)))
-        _NOTES_CACHE[key] = result
+        with _NOTES_LOCK:
+            while len(_NOTES_CACHE) >= 8:
+                _NOTES_CACHE.pop(next(iter(_NOTES_CACHE)), None)
+            _NOTES_CACHE[key] = result
     return jsonify(dict(result, success=True, song=song))
+
+
+_NONMETA_CACHE = {}  # single entry: (id(song_tracks), len, cut) -> non-meta count
+
+
+def _nonmeta_before(tracks, cut):
+    """Number of non-meta messages in tracks[:cut], cached (polled ~10x/s)."""
+    key = (id(tracks), len(tracks), cut)
+    count = _NONMETA_CACHE.get(key)
+    if count is None:
+        count = sum(1 for msg in tracks[:cut] if not getattr(msg, "is_meta", False))
+        _NONMETA_CACHE.clear()
+        _NONMETA_CACHE[key] = count
+    return count
+
+
+def _cut_index(learning, percent):
+    """Index into song_tracks (meta included) for a start/end percent, as the engine."""
+    tracks = getattr(learning, "song_tracks", None) or []
+    try:
+        return int(float(percent) * len(tracks) / 100)
+    except (TypeError, ValueError):
+        return 0
 
 
 def _note_index(learning, percent):
     """Index into notes_time for a percent of song_tracks (counting non-meta messages)."""
     tracks = getattr(learning, "song_tracks", None) or []
-    try:
-        cut = int(float(percent) * len(tracks) / 100)
-    except (TypeError, ValueError):
-        return 0
-    return sum(1 for msg in tracks[:cut] if not getattr(msg, "is_meta", False))
+    return _nonmeta_before(tracks, _cut_index(learning, percent))
 
 
 @webinterface.route("/touch/api/practice/state", methods=["GET"])
@@ -353,8 +378,16 @@ def touch_practice_state():
     """Read-only snapshot of the learning engine, polled by the practice screen."""
     learning = getattr(app_state, "learning", None)
     notes_time = list(getattr(learning, "notes_time", None) or [])
-    idx = int(getattr(learning, "current_idx", 0) or 0)
-    pos = float(notes_time[min(max(idx, 0), len(notes_time) - 1)]) if notes_time else 0.0
+    # The engine starts with current_idx = start_idx, an index into song_tracks that
+    # INCLUDES meta messages (lib/learnmidi.py:473), then counts only non-meta ones.
+    # So with start_point > 0 the raw value is not a notes_time index: convert the
+    # start offset to non-meta messages and add the notes played since.
+    raw_idx = int(getattr(learning, "current_idx", 0) or 0)
+    tracks = getattr(learning, "song_tracks", None) or []
+    start_cut = _cut_index(learning, getattr(learning, "start_point", 0))
+    idx = _nonmeta_before(tracks, start_cut) + max(0, raw_idx - start_cut)
+    idx = max(0, min(idx, len(notes_time) - 1)) if notes_time else 0
+    pos = float(notes_time[idx]) if notes_time else 0.0
     thread = getattr(learning, "t", None)
     running = bool(thread is not None and thread.is_alive()
                    and getattr(learning, "is_started_midi", False))

@@ -85,3 +85,20 @@ def test_update_highscore_own_profile_only(env):
     with client.session_transaction() as sess:
         state.admin_auth.grant_session(sess)
     assert post(other).status_code == 200
+
+
+def test_state_idx_with_start_point_and_meta_messages(env):
+    client, state = env
+    meta, note = types.SimpleNamespace(is_meta=True), types.SimpleNamespace(is_meta=False)
+    # 10 messages, 4 of them meta among the first 5; start_point 50 -> engine cut = 5
+    tracks = [meta, note, meta, meta, meta, note, note, note, note, note]
+    state.learning = make_learning_stub(
+        notes_time=[float(i) for i in range(6)], song_tracks=tracks,
+        start_point=50, end_point=100, t=_Alive(), is_started_midi=True,
+        current_idx=7)  # engine raw: 5 (cut) + 2 notes played
+    body = client.get(URL).get_json()
+    # non-meta before the cut = 1, plus 2 played -> notes_time index 3
+    assert body["idx"] == 3 and body["pos"] == 3.0
+    assert body["start_idx"] == 1
+    state.learning.current_idx = 5  # just started
+    assert client.get(URL).get_json()["idx"] == 1
