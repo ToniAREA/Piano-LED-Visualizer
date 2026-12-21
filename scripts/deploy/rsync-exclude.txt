@@ -1,0 +1,59 @@
+# Archivos que deploy.sh NUNCA envía a la Raspberry Pi con el código.
+# Una regla por línea; las líneas que empiezan por # son comentarios.
+# deploy.sh aplica estas reglas él mismo a la lista de `git ls-files` (el rsync
+# de macOS, openrsync, no las aplica con --files-from) y además se las pasa a
+# rsync con --exclude-from, por si acaso.
+#
+# Formato (subconjunto de rsync):
+#   nombre/        cualquier carpeta con ese nombre, con todo lo que contenga
+#   a/b/           la carpeta a/b (desde la raíz del proyecto)
+#   a/archivo      ese archivo exacto (desde la raíz del proyecto)
+#   *.ext          cualquier archivo cuyo nombre encaje con el patrón
+
+# Estado de la Pi: profiles.db (perfiles y progreso), secret_key y admin.json
+# (PIN del administrador). Lo crea webinterface/__init__.py en tiempo de ejecución.
+data/
+
+# Canciones: viajan sólo en el paso de canciones (desde _midi_library/deploy/Songs,
+# sin borrar nada). Aquí se excluyen también los 4 .mid de ejemplo y Songs/cache/*.p
+# que el repositorio trae de upstream, y las canciones que se subieron en la Pi.
+Songs/
+
+# Biblioteca MIDI local del Mac (de aquí sale el paquete de canciones); no es código.
+_midi_library/
+
+# Entorno de Python de la Pi (lo crea autoinstall_bookworm.sh; se actualiza con
+# --install-deps). El del Mac no sirve en la Pi.
+.venv/
+
+# El clon git de la Pi es suyo: no se toca su historial.
+.git/
+
+# Ajustes del usuario: lib/usersettings.py los escribe en config/settings.xml
+# (no está en git, pero se excluye por si alguien lo añadiera).
+# config/default_settings.xml SÍ se envía: son los valores por defecto del código.
+config/settings.xml
+
+# Secuencias de luces: la web (webinterface/views_api.py) las edita y guarda en
+# este mismo archivo, así que en la Pi es estado del usuario.
+config/sequences.xml
+
+# Presets de color guardados por el usuario en la Pi (en git sólo está su .gitignore).
+config/presets/
+
+# Configuración de la Wi-Fi/punto de acceso que escribe la Pi (lib/platform.py
+# la protege igual al actualizar).
+config/wpa_disable_ap.conf
+
+# Registros de ejecución de la Pi (visualizer.log, score_log.txt y rotados).
+*.log
+*.log.*
+score_log.txt
+score_log.txt.*
+
+# Herramientas de desarrollo del Mac (Claude Code, planes); no hacen falta en la Pi.
+.claude/
+.superpowers/
+
+# Basura de macOS.
+.DS_Store

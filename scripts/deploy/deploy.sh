@@ -1,0 +1,288 @@
+#!/usr/bin/env bash
+# Piano LED Visualizer — envía el código y las canciones desde el Mac a la
+# Raspberry Pi por SSH y reinicia el visualizador. Nunca borra nada en la Pi.
+#
+# Compatible con el bash 3.2 y el rsync (openrsync, protocolo 29) de macOS:
+#  - sólo se usan las opciones -a -z --checksum --from0 --files-from=-
+#    --exclude-from de rsync (ninguna opción de borrado); se evitan --mkpath, --info=,
+#    --protect-args/-s, --chown/--chmod, --iconv y --append-verify, que el rsync
+#    de macOS no tiene o no trata igual.
+#  - openrsync ignora --exclude-from cuando hay --files-from, así que el propio
+#    script filtra la lista de git ls-files con rsync-exclude.txt antes de
+#    pasársela; --exclude-from se mantiene como segunda barrera con un rsync GNU.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Uso: scripts/deploy/deploy.sh [opciones]
+
+Envía a la Raspberry Pi el código de este Mac y las canciones preparadas, y
+reinicia el visualizador. Nunca borra nada en la Pi.
+
+Pasos:
+  1. Comprueba que la Pi responde por SSH.
+  2. Código: copia los archivos que están en git (tal como estén en el Mac,
+     aunque no estén guardados en un commit), salvo los de
+     scripts/deploy/rsync-exclude.txt (datos, ajustes y canciones de la Pi).
+  3. (con --install-deps) instala las dependencias de Python en la Pi.
+  4. Canciones: copia _midi_library/deploy/Songs a la carpeta Songs de la Pi.
+     Las canciones que ya estén en la Pi se conservan. El catalog.json de la Pi
+     se reemplaza por el nuevo; antes se guarda una copia catalog.json.bak-FECHA.
+  5. Reinicia el visualizador y espera a que la pantalla táctil responda.
+
+Opciones:
+  --host USUARIO@PI  Pi de destino (por defecto plv@pianoledvisualizer.local)
+  --dir CARPETA      Carpeta del proyecto en la Pi (por defecto /home/Piano-LED-Visualizer)
+  --songs CARPETA    Canciones a enviar (por defecto _midi_library/deploy/Songs)
+  --no-code          No envía el código
+  --no-songs         No envía las canciones
+  --no-restart       No reinicia el visualizador
+  --install-deps     Instala requirements.txt en el .venv de la Pi
+  --dry-run          Sólo muestra los comandos (con "+ "), sin ejecutar nada
+  --help             Muestra esta ayuda
+
+También se pueden fijar con las variables PLV_HOST, PLV_DIR y PLV_SONGS.
+
+Notas:
+  - En la Pi, "git status" mostrará archivos cambiados: es normal, el código
+    llega copiado desde el Mac y no con "git pull".
+  - No uses el botón de actualizar de la web del visualizador: hace
+    "git reset --hard" y "git pull" del proyecto original, y quitaría lo que
+    envía este script. Para volver a tenerlo, ejecuta deploy.sh otra vez.
+  - Con una llave SSH (ssh-copy-id) no hace falta escribir la contraseña de la
+    Pi en cada paso.
+EOF
+}
+
+HOST="${PLV_HOST:-plv@pianoledvisualizer.local}"
+DIR="${PLV_DIR:-/home/Piano-LED-Visualizer}"
+SONGS="${PLV_SONGS:-_midi_library/deploy/Songs}"
+DO_CODE=1
+DO_SONGS=1
+DO_RESTART=1
+INSTALL_DEPS=0
+DRY_RUN=0
+EXCLUDE_FILE="scripts/deploy/rsync-exclude.txt"
+
+need_value() {
+  if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+    echo "Falta el valor de $1" >&2
+    exit 1
+  fi
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --host) need_value "$@"; HOST="$2"; shift 2 ;;
+    --host=*) HOST="${1#*=}"; shift ;;
+    --dir) need_value "$@"; DIR="$2"; shift 2 ;;
+    --dir=*) DIR="${1#*=}"; shift ;;
+    --songs) need_value "$@"; SONGS="$2"; shift 2 ;;
+    --songs=*) SONGS="${1#*=}"; shift ;;
+    --no-code) DO_CODE=0; shift ;;
+    --no-songs) DO_SONGS=0; shift ;;
+    --no-restart) DO_RESTART=0; shift ;;
+    --install-deps) INSTALL_DEPS=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Opción desconocida: $1" >&2; usage >&2; exit 1 ;;
+  esac
+done
+
+# Host y carpeta van dentro de comandos remotos: sólo caracteres seguros.
+case "$HOST" in
+  ''|-*|*[!A-Za-z0-9._@-]*)
+    echo "Nombre de la Pi no válido: $HOST (ejemplo: plv@pianoledvisualizer.local)" >&2
+    exit 1 ;;
+esac
+if [ "$DIR" != "/" ]; then
+  DIR="${DIR%/}"
+fi
+case "$DIR" in
+  /*) ;;
+  *) echo "La carpeta de la Pi debe empezar por /: $DIR" >&2; exit 1 ;;
+esac
+case "$DIR" in
+  *[!A-Za-z0-9._/-]*|*..*)
+    echo "Carpeta de la Pi no válida (sin espacios ni símbolos): $DIR" >&2
+    exit 1 ;;
+esac
+case "$HOST" in
+  *@*) REMOTE_USER="${HOST%%@*}" ;;
+  *) REMOTE_USER="plv" ;;
+esac
+
+# Siempre se trabaja desde la raíz del repositorio, se lance desde donde se lance.
+# --songs relativo se entiende desde la carpeta en la que se lanzó el script.
+START_DIR="$(pwd)"
+case "$SONGS" in
+  /*) ;;
+  *) if [ -d "$START_DIR/$SONGS" ]; then SONGS="$START_DIR/$SONGS"; fi ;;
+esac
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$REPO_ROOT"
+if [ ! -f visualizer.py ] || [ ! -f "$EXCLUDE_FILE" ] || ! git rev-parse --git-dir >/dev/null 2>&1; then
+  echo "No encuentro el proyecto en $REPO_ROOT (falta visualizer.py, $EXCLUDE_FILE o git)." >&2
+  exit 1
+fi
+if [ "$SONGS" != "/" ]; then
+  SONGS="${SONGS%/}"
+fi
+
+# Muestra un comando como "+ ..." entrecomillando los argumentos con espacios.
+show() {
+  local out="" a
+  for a in "$@"; do
+    case "$a" in
+      ''|*[!A-Za-z0-9_./:=@,+%-]*)
+        a="${a//\\/\\\\}"; a="${a//\"/\\\"}"; a="${a//\$/\\\$}"; a="${a//\`/\\\`}"
+        a="\"$a\"" ;;
+    esac
+    out="$out${out:+ }$a"
+  done
+  echo "+ $out"
+}
+
+# Ejecuta un comando, o en --dry-run sólo lo muestra.
+run() {
+  if [ "$DRY_RUN" -eq 1 ]; then
+    show "$@"
+    return 0
+  fi
+  "$@"
+}
+
+# --- filtro de rsync-exclude.txt sobre la lista de git ls-files -z -----------
+RULES=()
+while IFS= read -r rule || [ -n "$rule" ]; do
+  rule="${rule%$'\r'}"
+  case "$rule" in ''|'#'*) continue ;; esac
+  RULES+=("$rule")
+done < "$EXCLUDE_FILE"
+if [ "${#RULES[@]}" -eq 0 ]; then
+  echo "$EXCLUDE_FILE está vacío; no envío el código sin exclusiones." >&2
+  exit 1
+fi
+
+is_excluded() {
+  local path="$1" rule dir
+  for rule in "${RULES[@]}"; do
+    case "$rule" in
+      */)
+        dir="${rule%/}"
+        case "$dir" in
+          */*) case "$path" in "$dir"/*) return 0 ;; esac ;;
+          *) case "$path" in "$dir"/*|*/"$dir"/*) return 0 ;; esac ;;
+        esac ;;
+      */*)
+        # shellcheck disable=SC2254  # la regla es un patrón a propósito
+        case "$path" in $rule) return 0 ;; esac ;;
+      *)
+        # shellcheck disable=SC2254
+        case "${path##*/}" in $rule) return 0 ;; esac ;;
+    esac
+  done
+  return 1
+}
+
+filter_files() {
+  local f
+  while IFS= read -r -d '' f; do
+    if ! is_excluded "$f"; then
+      printf '%s\0' "$f"
+    fi
+  done
+}
+
+# --- 1. comprobaciones ---------------------------------------------------------
+if [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+  echo "Aviso: hay cambios sin guardar en git; se envían los archivos tal como están ahora."
+fi
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "Modo prueba: no se ejecuta nada, sólo se muestran los comandos."
+fi
+if ! run ssh -o ConnectTimeout=8 "$HOST" true; then
+  echo "No encuentro la Pi en $HOST. ¿Está encendida y en la misma Wi-Fi?" >&2
+  exit 2
+fi
+
+perm_hint() {
+  echo "Si el error dice «Permission denied», en la Pi ejecuta: sudo chown -R $REMOTE_USER $DIR" >&2
+  echo "y vuelve a lanzar este script." >&2
+}
+
+# --- 2. código -----------------------------------------------------------------
+if [ "$DO_CODE" -eq 1 ]; then
+  echo "Enviando el código..."
+  RSYNC_CODE=(rsync -az --from0 --files-from=- "--exclude-from=$EXCLUDE_FILE" ./ "$HOST:$DIR/")
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "+ git ls-files -z | $(show "${RSYNC_CODE[@]}" | cut -c3-)"
+    n="$(git ls-files -z | filter_files | tr -cd '\0' | wc -c | tr -d ' ')"
+    echo "  ($n archivos de código)"
+  else
+    if ! git ls-files -z | filter_files | "${RSYNC_CODE[@]}"; then
+      echo "No pude copiar el código en la Pi ($DIR)." >&2
+      perm_hint
+      exit 3
+    fi
+  fi
+fi
+
+# --- 3. dependencias -----------------------------------------------------------
+if [ "$INSTALL_DEPS" -eq 1 ]; then
+  echo "Instalando dependencias de Python en la Pi (puede tardar)..."
+  if ! run ssh "$HOST" "cd $DIR && .venv/bin/pip install -r requirements.txt"; then
+    echo "Falló la instalación de dependencias en la Pi. No reinicio el visualizador." >&2
+    exit 4
+  fi
+fi
+
+# --- 4. canciones --------------------------------------------------------------
+if [ "$DO_SONGS" -eq 1 ]; then
+  if [ ! -d "$SONGS" ]; then
+    echo "No encuentro las canciones en $SONGS; me salto este paso."
+    echo "Para prepararlas, en esta carpeta ejecuta: .venv/bin/python -m scripts.build_songs"
+  else
+    echo "Enviando canciones (las que ya están en la Pi se conservan)."
+    echo "El catalog.json de la Pi se reemplaza por el nuevo: si cambiaste títulos o"
+    echo "niveles en la pantalla táctil, quedan en una copia catalog.json.bak-FECHA."
+    STAMP="$(date +%Y%m%d%H%M%S)"
+    if ! run ssh "$HOST" "cp -p $DIR/Songs/catalog.json $DIR/Songs/catalog.json.bak-$STAMP 2>/dev/null || true"; then
+      echo "No pude hacer la copia de seguridad de catalog.json en la Pi; no envío las canciones." >&2
+      exit 5
+    fi
+    if ! run rsync -az --checksum "$SONGS/" "$HOST:$DIR/Songs/"; then
+      echo "No pude copiar las canciones en la Pi ($DIR/Songs)." >&2
+      perm_hint
+      exit 5
+    fi
+  fi
+fi
+
+# --- 5. reinicio ---------------------------------------------------------------
+if [ "$DO_RESTART" -eq 0 ]; then
+  echo "Hecho (sin reiniciar el visualizador)."
+  exit 0
+fi
+echo "Reiniciando el visualizador..."
+if ! run ssh -t "$HOST" "sudo systemctl restart visualizer"; then
+  echo "No pude reiniciar el visualizador en la Pi." >&2
+  exit 6
+fi
+if [ "$DRY_RUN" -eq 1 ]; then
+  show ssh "$HOST" curl -fsS -o /dev/null http://localhost/touch
+  exit 0
+fi
+deadline=$((SECONDS + 60))
+while :; do
+  if ssh "$HOST" curl -fsS -o /dev/null http://localhost/touch 2>/dev/null; then
+    echo "Listo. La pantalla táctil ya responde."
+    exit 0
+  fi
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    echo "Aviso: el visualizador aún no responde tras 60 s. Espera un poco más o reinicia la Pi."
+    exit 0
+  fi
+  sleep 3
+done
