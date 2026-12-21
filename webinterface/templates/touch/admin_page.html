@@ -1,0 +1,13 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Administración · {{ title }}{% endblock %}
+{% block body %}
+<main class="screen">
+  <header class="topbar">
+    <a class="btn btn-round btn-ghost" href="/touch/admin" aria-label="Volver">{{ icons.back() }}</a>
+    <div class="grow"><h1 class="hello">{{ title }}</h1></div>
+    <span class="admin-badge">{{ icons.lock() }} Modo adulto</span>
+  </header>
+  <section class="admin-intro"><p>Muy pronto.</p></section>
+</main>
+{% endblock %}

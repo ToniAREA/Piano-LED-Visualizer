@@ -617,6 +617,32 @@ def touch_admin_system_page():
     return render_template("touch/admin_system.html", theme=PICKER_THEME)
 
 
+def _admin_placeholder(title):
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    return render_template("touch/admin_page.html", theme=PICKER_THEME, title=title)
+
+
+@webinterface.route("/touch/admin/tira")
+def touch_admin_strip_page():
+    return _admin_placeholder("Tira LED")
+
+
+@webinterface.route("/touch/admin/midi")
+def touch_admin_midi_page():
+    return _admin_placeholder("MIDI")
+
+
+@webinterface.route("/touch/admin/red")
+def touch_admin_network_page():
+    return _admin_placeholder("Red")
+
+
+@webinterface.route("/touch/admin/luces/mas")
+def touch_admin_lights_more_page():
+    return _admin_placeholder("Luces avanzadas")
+
+
 @webinterface.route("/touch/admin/canciones")
 def touch_admin_songs_page():
     if _needs_first_pin():

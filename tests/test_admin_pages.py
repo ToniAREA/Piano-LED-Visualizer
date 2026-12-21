@@ -11,6 +11,10 @@ PAGES = {
     "/touch/admin/colores": "Colores de manos",
     "/touch/admin/sistema": "Sistema",
     "/touch/admin/canciones": "Canciones",
+    "/touch/admin/tira": "Tira LED",
+    "/touch/admin/midi": "MIDI",
+    "/touch/admin/red": "Red",
+    "/touch/admin/luces/mas": "Luces avanzadas",
 }
 
 
@@ -54,16 +58,20 @@ def test_admin_pages_have_no_inner_html(env):
         assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|x-html", html), path
 
 
-def test_hub_has_the_six_tiles_and_footer(env):
+def test_hub_has_the_eight_tiles_and_footer(env):
     client, _ = env
     _with_pin(client)
     html = _html(client, "/touch/admin")
-    for label in ("Usuarios", "Colores de manos", "Luces", "Canciones", "Sistema", "Web completa"):
+    for label in ("Usuarios", "Colores de manos", "Luces", "Canciones", "Tira LED", "MIDI", "Red",
+                  "Sistema"):
         assert re.search(r'class="hub-label">\s*' + re.escape(label) + r"\s*<", html), label
+    assert len(re.findall(r'class="hub-label"', html)) == 8
+    assert "Web completa" not in html
+    for href in ("tira", "midi", "red"):
+        assert 'href="/touch/admin/%s"' % href in html
     assert 'href="/touch/admin/usuarios"' in html
     assert 'href="/touch/admin/colores"' in html
     assert 'href="/touch/admin/sistema"' in html
-    assert 'href="/"' in html
     assert "Cambiar PIN" in html and "changePin()" in html
     assert "Salir de administración" in html
     back = re.search(r'<[^>]*aria-label="Salir de administración"[^>]*>', html).group(0)

@@ -28,8 +28,10 @@
     {{ tile("/touch/admin/colores", "Colores de manos", "Un color por mano", icons.palette(), "b") }}
     {{ tile("/touch/admin/luces", "Luces", "Encender y elegir color", icons.bulb(), "a", ready.luces) }}
     {{ tile("/touch/admin/canciones", "Canciones", "Subir, editar y borrar", icons.music(), "b", ready.canciones) }}
-    {{ tile("/touch/admin/sistema", "Sistema", "Actualizar, reiniciar o apagar", icons.power(), "a", news="updateAvailable") }}
-    {{ tile("/", "Web completa", "Todos los ajustes", icons.globe(), "b") }}
+    {{ tile("/touch/admin/tira", "Tira LED", "Montaje y alineado", icons.strip(), "a") }}
+    {{ tile("/touch/admin/midi", "MIDI", "Conexión con el piano", icons.midi(), "b") }}
+    {{ tile("/touch/admin/red", "Red", "Wi-Fi y nombre", icons.wifi(), "a") }}
+    {{ tile("/touch/admin/sistema", "Sistema", "Actualizar, reiniciar o apagar", icons.power(), "b", news="updateAvailable") }}
   </nav>
 
   <footer class="admin-foot" x-show="ready" style="display:none">
