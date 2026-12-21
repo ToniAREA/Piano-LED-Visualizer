@@ -155,3 +155,34 @@ def test_write_lesson_single_file(tmp_path):
     generate_course.write_lesson(LESSONS[0], str(path))
     assert mido.MidiFile(str(path)).length == pytest.approx(
         _beats(LESSONS[0]["right"]) * 60 / LESSONS[0]["tempo"], abs=0.01)
+
+
+def test_notes_pair_up_with_positive_length(course_dir):
+    """Every note_on has a later note_off on the same track and channel; none is zero-length."""
+    for lesson in LESSONS:
+        mid = mido.MidiFile(_file(course_dir, lesson))
+        for track in mid.tracks:
+            tick, open_at = 0, {}
+            for msg in track:
+                tick += msg.time
+                if msg.type == "note_on" and msg.velocity > 0:
+                    key = (msg.channel, msg.note)
+                    assert key not in open_at, (lesson["n"], track.name, msg)
+                    open_at[key] = tick
+                elif msg.type in ("note_on", "note_off"):
+                    start = open_at.pop((msg.channel, msg.note), None)
+                    assert start is not None, (lesson["n"], track.name, msg)
+                    assert tick > start, (lesson["n"], track.name, msg)
+            assert not open_at, (lesson["n"], track.name, open_at)
+
+
+@pytest.mark.parametrize("n, first_eight", [
+    (21, [60, 60, 67, 67, 69, 69, 67, 65]),  # Estrellita: C C G G A A G F
+    (22, [67, 69, 71, 67, 67, 69, 71, 67]),  # Martinillo in G: G A B G G A B G
+    (23, [64, 64, 65, 67, 67, 65, 64, 62]),  # Oda a la alegría: E E F G G F E D
+    (24, [74, 67, 69, 71, 72, 74, 67, 67]),  # Minueto en Sol: D G A B C D G G
+])
+def test_public_domain_melodies_start_right(course_dir, n, first_eight):
+    lesson = LESSONS[n - 1]
+    notes = extract_notes(_file(course_dir, lesson))["notes"]
+    assert [x["n"] for x in notes if x["h"] == "R"][:8] == first_eight

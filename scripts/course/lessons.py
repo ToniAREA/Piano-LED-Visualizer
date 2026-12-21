@@ -82,10 +82,10 @@ LESSONS = [
             "F4:2 E4:2 | D4:4 | E4:2 D4:2 | C4:4"),
     # 3. The left hand plays a short phrase in C3-G3 and the right hand echoes it.
     _lesson(3, "La mano izquierda", 1, 2, 64, "C",
-            f"{_rest(2)} | C4:2 D4:2 | E4:4 | {_rest(2)} | E4:2 D4:2 | C4:4 |"
+            f"{_rest(2)} | C4:2 D4:2 | E4:4 |"
             f"{_rest(2)} | E4:2 F4:2 | G4:4 | {_rest(2)} | G4:2 F4:2 | E4:4 |"
             f"{_rest(2)} | E4:2 D4:2 | C4:4 | {_rest(3)}",
-            f"C3:2 D3:2 | E3:4 | {_rest(2)} | E3:2 D3:2 | C3:4 | {_rest(2)} |"
+            f"C3:2 D3:2 | E3:4 | {_rest(2)} |"
             f"E3:2 F3:2 | G3:4 | {_rest(2)} | G3:2 F3:2 | E3:4 | {_rest(2)} |"
             f"E3:2 D3:2 | C3:4 | {_rest(2)} | C3:2 D3:2 | E3:2 D3:2 | C3:4"),
     # 4. Skips C-E-G, then a first 5-note melody.
@@ -109,7 +109,7 @@ LESSONS = [
             "C3:4 | D3:4 | E3:4 | R:4 | E3:4 | D3:4 | C3:4 | R:4 |"
             "C3:4 | D3:4 | E3:4 | F3:4 | G3:4 | F3:2 E3:2 | D3:4 | C3:4"),
     # 7. First quarter notes in the right hand over a held left-hand note.
-    _lesson(7, "Melodía y nota larga", 1, 2, 72, "C",
+    _lesson(7, "Melodía y nota larga", 1, 2, 66, "C",
             "C4:1 D4:1 E4:2 | E4:1 F4:1 G4:2 | G4:1 F4:1 E4:1 D4:1 | C4:4 |"
             "E4:1 E4:1 D4:1 D4:1 | C4:1 D4:1 E4:2 | F4:1 E4:1 D4:1 E4:1 | D4:4 |"
             "C4:1 D4:1 E4:2 | E4:1 F4:1 G4:2 | G4:1 F4:1 E4:1 D4:1 | C4:4 |"
@@ -131,26 +131,34 @@ LESSONS = [
             "C5:2 B4:2 | A4:2 G4:2 | F4:2 E4:2 | D4:2 C4:2 |"
             "C4:1 D4:1 E4:1 F4:1 | G4:1 A4:1 B4:1 C5:1 | C5:1 B4:1 A4:1 G4:1 | F4:1 E4:1 D4:1 C4:1 |"
             "C4:1 D4:1 E4:1 F4:1 | G4:1 A4:1 B4:1 C5:1 | C5:1 B4:1 A4:1 G4:1 | F4:1 E4:1 D4:1 C4:1 |"
-            "C4:4"),
+            "C4:4 |"
+            # Mini-song: the scale notes as a tune.
+            "E4:1 G4:1 C5:2 | B4:1 A4:1 G4:2 | F4:1 E4:1 D4:1 E4:1 | C4:4"),
     # 10. C major scale, left hand alone (middle finger over at A), then hands together.
     _lesson(10, "Escala de Do con las dos manos", 2, 2, 72, "C",
             f"{_rest(8)} |"
             "C4:2 D4:2 | E4:2 F4:2 | G4:2 A4:2 | B4:2 C5:2 |"
-            "C5:2 B4:2 | A4:2 G4:2 | F4:2 E4:2 | D4:2 C4:2 | C4:4",
+            "C5:2 B4:2 | A4:2 G4:2 | F4:2 E4:2 | D4:2 C4:2 | C4:4 |"
+            # Mini-song together: melody over long bass notes.
+            "E4:2 G4:2 | A4:1 G4:1 F4:2 | D4:2 E4:1 D4:1 | C4:4",
             "C3:2 D3:2 | E3:2 F3:2 | G3:2 A3:2 | B3:2 C4:2 |"
             "C4:2 B3:2 | A3:2 G3:2 | F3:2 E3:2 | D3:2 C3:2 |"
             "C3:2 D3:2 | E3:2 F3:2 | G3:2 A3:2 | B3:2 C4:2 |"
-            "C4:2 B3:2 | A3:2 G3:2 | F3:2 E3:2 | D3:2 C3:2 | C3:4"),
+            "C4:2 B3:2 | A3:2 G3:2 | F3:2 E3:2 | D3:2 C3:2 | C3:4 |"
+            "C3:4 | F3:4 | G3:4 | C3:4"),
     # 11. G major (one sharp, F#): right hand, left hand, then together.
     _lesson(11, "Escala de Sol", 2, 2, 72, "G",
             "G4:1 A4:1 B4:1 C5:1 | D5:1 E5:1 F#5:1 G5:1 | G5:1 F#5:1 E5:1 D5:1 | C5:1 B4:1 A4:1 G4:1 |"
             f"{_rest(4)} |"
             "G4:2 A4:2 | B4:2 C5:2 | D5:2 E5:2 | F#5:2 G5:2 |"
-            "G5:2 F#5:2 | E5:2 D5:2 | C5:2 B4:2 | A4:2 G4:2 | G4:4",
+            "G5:2 F#5:2 | E5:2 D5:2 | C5:2 B4:2 | A4:2 G4:2 | G4:4 |"
+            # Mini-song in G.
+            "B4:2 D5:2 | C5:1 B4:1 A4:2 | B4:1 A4:1 G4:1 F#4:1 | G4:4",
             f"{_rest(4)} |"
             "G3:1 A3:1 B3:1 C4:1 | D4:1 E4:1 F#4:1 G4:1 | G4:1 F#4:1 E4:1 D4:1 | C4:1 B3:1 A3:1 G3:1 |"
             "G3:2 A3:2 | B3:2 C4:2 | D4:2 E4:2 | F#4:2 G4:2 |"
-            "G4:2 F#4:2 | E4:2 D4:2 | C4:2 B3:2 | A3:2 G3:2 | G3:4"),
+            "G4:2 F#4:2 | E4:2 D4:2 | C4:2 B3:2 | A3:2 G3:2 | G3:4 |"
+            "G3:4 | C4:4 | D4:4 | G3:4"),
     # 12. A minor: right-hand scale, left-hand five-finger position, a sad little song.
     _lesson(12, "La menor, la escala triste", 2, 2, 72, "Am",
             "A4:1 B4:1 C5:1 D5:1 | E5:1 F5:1 G5:1 A5:1 | A5:1 G5:1 F5:1 E5:1 | D5:1 C5:1 B4:1 A4:1 |"
@@ -210,12 +218,14 @@ LESSONS = [
             f"{_rest(4)} |"
             "C4:1 E4:1 G4:1 C5:1 | C5:1 G4:1 E4:1 C4:1 | F4:1 A4:1 C5:1 F5:1 | F5:1 C5:1 A4:1 F4:1 |"
             "G4:1 B4:1 D5:1 G5:1 | G5:1 D5:1 B4:1 G4:1 | C4:1 E4:1 G4:1 C5:1 | C5:1 G4:1 E4:1 C4:1 |"
-            "C4:4",
+            "C4:4 |"
+            # Mini-song built on the C, F and G arpeggios.
+            "C4:1 E4:1 G4:2 | A4:1 F4:1 C5:2 | B4:1 G4:1 D5:1 B4:1 | C5:4",
             f"{_rest(4)} |"
             "C3:1 E3:1 G3:1 C4:1 | C4:1 G3:1 E3:1 C3:1 | C3:1 E3:1 G3:1 C4:1 | C4:1 G3:1 E3:1 C3:1 |"
             "C3:1 E3:1 G3:1 C4:1 | C4:1 G3:1 E3:1 C3:1 | F3:1 A3:1 C4:1 F4:1 | F4:1 C4:1 A3:1 F3:1 |"
             "G3:1 B3:1 D4:1 G4:1 | G4:1 D4:1 B3:1 G3:1 | C3:1 E3:1 G3:1 C4:1 | C4:1 G3:1 E3:1 C3:1 |"
-            "C3:4"),
+            "C3:4 | C3:4 | F3:4 | G3:4 | C3:4"),
     # 18. Hanon-style five-finger patterns in eighths: right, left, then together.
     _lesson(18, "Dedos ágiles", 2, 2, 60, "C",
             "C4:0.5 D4:0.5 E4:0.5 F4:0.5 G4:0.5 F4:0.5 E4:0.5 D4:0.5 |"
@@ -224,14 +234,18 @@ LESSONS = [
             f"{_rest(4)} |"
             "C4:0.5 D4:0.5 E4:0.5 F4:0.5 G4:0.5 F4:0.5 E4:0.5 D4:0.5 |"
             "C4:0.5 E4:0.5 D4:0.5 F4:0.5 E4:0.5 G4:0.5 F4:0.5 D4:0.5 |"
-            "C4:0.5 D4:0.5 E4:0.5 F4:0.5 G4:0.5 F4:0.5 E4:0.5 D4:0.5 | C4:4",
+            "C4:0.5 D4:0.5 E4:0.5 F4:0.5 G4:0.5 F4:0.5 E4:0.5 D4:0.5 | C4:4 |"
+            # Mini-song with a few eighths over long bass notes.
+            "E4:1 F4:0.5 E4:0.5 D4:1 C4:1 | D4:1 E4:0.5 F4:0.5 G4:2 |"
+            "G4:0.5 F4:0.5 E4:0.5 D4:0.5 E4:1 D4:1 | C4:4",
             f"{_rest(4)} |"
             "C3:0.5 D3:0.5 E3:0.5 F3:0.5 G3:0.5 F3:0.5 E3:0.5 D3:0.5 |"
             "C3:0.5 D3:0.5 E3:0.5 F3:0.5 G3:0.5 F3:0.5 E3:0.5 D3:0.5 |"
             "C3:0.5 E3:0.5 D3:0.5 F3:0.5 E3:0.5 G3:0.5 F3:0.5 D3:0.5 | C3:4 |"
             "C3:0.5 D3:0.5 E3:0.5 F3:0.5 G3:0.5 F3:0.5 E3:0.5 D3:0.5 |"
             "C3:0.5 E3:0.5 D3:0.5 F3:0.5 E3:0.5 G3:0.5 F3:0.5 D3:0.5 |"
-            "C3:0.5 D3:0.5 E3:0.5 F3:0.5 G3:0.5 F3:0.5 E3:0.5 D3:0.5 | C3:4"),
+            "C3:0.5 D3:0.5 E3:0.5 F3:0.5 G3:0.5 F3:0.5 E3:0.5 D3:0.5 | C3:4 |"
+            "C3:4 | G3:4 | G3:4 | C3:4"),
     # 19. The same tune legato (joined) and staccato (short, bouncing).
     _lesson(19, "Picado y ligado", 2, 2, 66, "C",
             "C4:1 D4:1 E4:1 C4:1 | E4:1 F4:1 G4:2 | G4:1 F4:1 E4:1 D4:1 | C4:4 |"
@@ -245,11 +259,13 @@ LESSONS = [
             f"{_rest(8)} |"
             "C3:4 | C3:4 | G3:4 | C3:4 | C3:4 | C3:4 | G3:4 | C3:4"),
     # 20. A minor: right-hand arpeggio, left-hand broken chords, then a melody over them.
+    #     La menor armónica (sol#): the E chord in the left hand uses G#3; the melody
+    #     rests on B4 over it before the final A.
     _lesson(20, "Arpegios en La menor", 3, 2, 66, "Am",
             "A4:1 C5:1 E5:1 A5:1 | A5:1 E5:1 C5:1 A4:1 | A4:1 C5:1 E5:1 A5:1 | A5:1 E5:1 C5:1 A4:1 |"
             f"{_rest(4)} |"
             "E5:2 C5:2 | D5:2 A4:2 | B4:1 C5:1 D5:1 B4:1 | C5:2 A4:2 |"
-            "E5:1 D5:1 C5:1 E5:1 | D5:1 C5:1 B4:1 D5:1 | C5:2 B4:2 | A4:4",
+            "E5:1 D5:1 C5:1 E5:1 | D5:1 C5:1 B4:1 D5:1 | B4:4 | A4:4",
             f"{_rest(4)} |"
             "A3:1 C4:1 E4:1 C4:1 | A3:1 D4:1 F4:1 D4:1 | G#3:1 B3:1 E4:1 B3:1 | A3:1 C4:1 E4:1 A3:1 |"
             "A3:1 C4:1 E4:1 C4:1 | A3:1 D4:1 F4:1 D4:1 | G#3:1 B3:1 E4:1 B3:1 | A3:1 C4:1 E4:1 C4:1 |"
