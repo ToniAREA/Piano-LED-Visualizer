@@ -10,3 +10,7 @@ data/
 score_log.txt
 score_log.txt.*
 
+
+# Biblioteca local de MIDI (no se sube a GitHub)
+_midi_library/
+Songs/catalog.json
