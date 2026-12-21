@@ -22,6 +22,8 @@ Variables de entorno:
   PLV_WAIT_MAX  Segundos máximos de espera antes de abrir igualmente (por defecto 180;
                 0 = no esperar)
   PLV_BROWSER   Navegador (por defecto el primero que exista de chromium-browser, chromium)
+  PLV_ROTATE    Giro de la pantalla en grados, en sentido horario: 0, 90, 180 o 270
+                (por defecto 0). Se pasa a cage como -r repetido (cada -r gira 90°).
 EOF
 }
 
@@ -38,6 +40,7 @@ done
 URL="${PLV_URL:-http://localhost/touch}"
 WAIT_MAX="${PLV_WAIT_MAX:-180}"
 BROWSER="${PLV_BROWSER:-}"
+ROTATE="${PLV_ROTATE:-0}"
 HOME_DIR="${HOME:-/tmp}"
 DATA_DIR="$HOME_DIR/.config/plv-kiosk-chromium"
 CURSOR_DIR="$HOME_DIR/.local/share/plv-kiosk/icons"
@@ -137,6 +140,17 @@ mark_clean_exit() {
   mv -f "$tmp" "$prefs"
 }
 
+# Giro de la pantalla: cage (0.1.x, el de Bookworm) gira 90° en sentido horario
+# por cada -r, hasta tres veces. Un valor no válido no impide arrancar.
+ROTATE_ARGS=()
+case "$ROTATE" in
+  ''|0) ;;
+  90) ROTATE_ARGS=(-r) ;;
+  180) ROTATE_ARGS=(-r -r) ;;
+  270) ROTATE_ARGS=(-r -r -r) ;;
+  *) echo "PLV_ROTATE=$ROTATE no es válido (usa 0, 90, 180 o 270); la pantalla no se gira." >&2 ;;
+esac
+
 FLAGS=(
   --kiosk
   --noerrdialogs
@@ -149,9 +163,10 @@ FLAGS=(
   "--user-data-dir=$DATA_DIR"
   --ozone-platform=wayland
   --no-first-run
+  --no-default-browser-check
   --password-store=basic
 )
-CMD=(cage -- "$BROWSER" "${FLAGS[@]}" "$URL")
+CMD=(cage ${ROTATE_ARGS[@]+"${ROTATE_ARGS[@]}"} -- "$BROWSER" "${FLAGS[@]}" "$URL")
 
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "XCURSOR_PATH=$CURSOR_DIR XCURSOR_THEME=plv-blank"

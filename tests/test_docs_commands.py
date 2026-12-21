@@ -73,7 +73,7 @@ def test_guide_exists_and_mentions_the_scripts():
     for needed in ("scripts/deploy/deploy.sh", "scripts/kiosk/install_kiosk.sh",
                    "--install-deps", "--no-code", "ssh-copy-id",
                    "sudo systemctl stop plv-kiosk", "aconnect -l",
-                   "git checkout feature/modo-tactil", "/touch/banco"):
+                   "git checkout -", "/touch/banco"):
         assert needed in text, needed
 
 

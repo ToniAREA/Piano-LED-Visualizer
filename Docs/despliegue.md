@@ -49,7 +49,9 @@ En el Mac, descarga e instala **Raspberry Pi Imager** desde <https://www.raspber
 5. Cuando pregunte si quieres **personalizar** el sistema, di que sí («Editar ajustes» o
    «Personalización», según la versión) y rellena:
    - **Nombre del equipo (hostname)**: `pianoledvisualizer`
-   - **Usuario**: `plv`, y una **contraseña** que elijas tú. Apúntala.
+   - **Usuario**: `plv`, y una **contraseña** que elijas tú. Que sea **fuerte**: nada de
+     `raspberry` ni de algo fácil de adivinar, y de **10 caracteres o más**. Apúntala. Es lo
+     que protege la Pi cuando crea su propia red Wi-Fi (ver [Nota de seguridad](#nota-de-seguridad)).
    - **Wi-Fi**: nombre y contraseña de la Wi-Fi de casa, y el país (ES).
    - **Zona horaria**: Europe/Madrid. Teclado: es.
    - **SSH**: actívalo, con **contraseña** («Usar autenticación por contraseña»).
@@ -86,14 +88,28 @@ versión original de onlaj**, sin el modo táctil. No pasa nada: en el
 🍓 En la Pi:
 
 ```
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/onlaj/Piano-LED-Visualizer/master/autoinstall_bookworm.sh)"
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/onlaj/Piano-LED-Visualizer/db014b49d6477bc1904b1ee7d0883367ead865c5/autoinstall_bookworm.sh)"
 ```
+
+- La dirección fija una versión concreta del **instalador** (la que se ha revisado), pero ese
+  instalador sigue descargando el proyecto de onlaj **en su versión más reciente** (la rama
+  `master`). Da igual: el despliegue lo sustituye por el nuestro.
 
 - Tarda un buen rato (media hora o más). Deja que termine.
 - Si ves algún «Command failed» suelto (por ejemplo con `rtpmidid`, que es para MIDI por red y
   aquí no se usa), no te preocupes mientras al final diga «Installation complete».
 - Al acabar, **la Pi se reinicia sola** y la Terminal pierde la conexión: es lo esperado.
   Espera unos 5 minutos antes de seguir.
+
+Después del reinicio, vuelve a entrar en la Pi (`ssh plv@pianoledvisualizer.local`) y pon la
+carpeta del proyecto a nombre del usuario `plv` (🍓 En la Pi):
+
+```
+sudo chown -R plv:plv /home/Piano-LED-Visualizer
+```
+
+El instalador la deja a nombre del administrador (root), y así el despliegue desde el Mac no
+podría copiar nada en ella. Solo hace falta una vez.
 
 ## 3. La llave SSH del Mac (solo una vez)
 
@@ -147,11 +163,16 @@ scripts/deploy/deploy.sh
 Tiene que terminar con «Listo. La pantalla táctil ya responde.». Si se para antes, el mensaje
 dice qué ha fallado (ver [Problemas frecuentes](#problemas-frecuentes)).
 
-> **No añadas `--install-deps` en esta instalación.** Esa opción instala las librerías de Python
-> en una carpeta `.venv` de la Pi, y el instalador de Bookworm no la crea: las instala en el
-> sistema. Con `--install-deps` el despliegue se pararía con «Falló la instalación de
-> dependencias». Hoy no hace falta, porque nuestro proyecto usa las mismas librerías que el de
-> onlaj. Si algún día se añade una librería nueva, se explicará aparte.
+Hoy no hace falta instalar librerías de Python: nuestro proyecto usa las mismas que el de onlaj.
+Si algún día cambia requirements.txt, añade `--install-deps` (necesita Internet en la Pi):
+
+```
+scripts/deploy/deploy.sh --install-deps
+```
+
+> **Crea el PIN de adulto cuanto antes.** Mientras no exista, cualquiera que abra la pantalla
+> táctil podría crearlo. Sigue ya con el [paso 6](#6-instalar-el-kiosco) y, en cuanto la pantalla
+> de la Pi muestre «crear el PIN» (paso 7), créalo.
 
 Para ver qué haría sin hacer nada, añade `--dry-run`:
 
@@ -185,8 +206,9 @@ sudo reboot
 
 Tras el reinicio, espera uno o dos minutos y repasa la pantalla de la Pi:
 
-- [ ] Aparece **«¿Quién va a tocar?»** a pantalla completa (la primera vez, la pantalla pide
-      crear el PIN de adulto).
+- [ ] La primera vez, la pantalla pide **crear el PIN de adulto**: créalo ahora mismo, en la
+      propia pantalla de la Pi, y apúntalo.
+- [ ] Aparece **«¿Quién va a tocar?»** a pantalla completa.
 - [ ] **El tacto funciona**: al tocar una tarjeta o un botón, responde.
 - [ ] **No se ve la flecha del ratón.**
 - [ ] **La pantalla no se apaga**: déjala 15 minutos sin tocar y sigue encendida.
@@ -208,29 +230,35 @@ journalctl -u plv-kiosk -b --no-pager | tail -n 50
 
 ## La pantalla sale del revés
 
-Si la pantalla está montada al revés, se gira 180° con una línea en el arranque.
+Si la pantalla está montada al revés (o de lado), se le dice al kiosco que gire la imagen con
+`PLV_ROTATE`: `180` le da la vuelta; `90` y `270` la giran un cuarto de vuelta (en el sentido de las
+agujas del reloj).
 
-🍓 En la Pi, primero comprueba que no está ya puesta (tiene que decir `0`):
-
-```
-grep -c rotate /boot/firmware/cmdline.txt
-```
-
-Si dice `0`, añádela (una sola vez) y reinicia:
+🍓 En la Pi, abre el editor de ajustes del kiosco:
 
 ```
-sudo sed -i '1 s/$/ video=DSI-1:800x480@60,rotate=180/' /boot/firmware/cmdline.txt
-sudo reboot
+sudo systemctl edit plv-kiosk
 ```
 
-El tacto gira junto con la imagen. Para quitarlo:
+Se abre un editor de texto. En el hueco que hay entre las líneas de comentario del principio,
+escribe exactamente estas dos líneas:
 
 ```
-sudo sed -i 's/ video=DSI-1:800x480@60,rotate=180//' /boot/firmware/cmdline.txt
-sudo reboot
+[Service]
+Environment=PLV_ROTATE=180
 ```
 
-> Esto todavía no se ha probado en esta Pi. Si tras reiniciar la imagen sigue igual, avisa a Claude.
+Guarda con **Ctrl+O** e Intro, y sal con **Ctrl+X**. Después reinicia el kiosco:
+
+```
+sudo systemctl restart plv-kiosk
+```
+
+Para quitarlo, vuelve a abrir `sudo systemctl edit plv-kiosk`, borra esas dos líneas, guarda y
+reinicia el kiosco igual.
+
+> **Por comprobar:** esto todavía no se ha probado en esta Pi. No sabemos aún si **el tacto gira
+> junto con la imagen**; si tras girarla los toques caen en el sitio equivocado, avisa a Claude.
 
 ## Día a día
 
@@ -243,14 +271,20 @@ cd /Volumes/ATLASARCHIVO/developer/piano-led
 scripts/deploy/deploy.sh
 ```
 
-Envía el código y las canciones, y reinicia el visualizador. La pantalla de la Pi se queda un
-momento en blanco y vuelve sola.
+Envía el código y las canciones y reinicia el visualizador. Cuando envía código, reinicia también
+el kiosco (si el kiosco no está instalado, ese paso no hace nada). La pantalla de la Pi se queda un
+momento en negro y vuelve sola.
+
+Si cambian los archivos del propio kiosco (la carpeta `scripts/kiosk` o
+`systemd/plv-kiosk.service`), además repite el [paso 6](#6-instalar-el-kiosco) en la Pi.
 
 ### Solo canciones
 
-Si solo has cambiado canciones (por ejemplo, tras volver a ejecutar `scripts.build_songs`):
+Si solo has cambiado canciones (por ejemplo, tras volver a ejecutar `scripts.build_songs`),
+💻 En el Mac:
 
 ```
+cd /Volumes/ATLASARCHIVO/developer/piano-led
 scripts/deploy/deploy.sh --no-code
 ```
 
@@ -260,7 +294,8 @@ scripts/deploy/deploy.sh --no-code
 > el archivo de correcciones: ver
 > [Corregir un nivel equivocado](modo_tactil.md#corregir-un-nivel-equivocado).
 
-Otras opciones de `scripts/deploy/deploy.sh` (todas se ven con `scripts/deploy/deploy.sh --help`):
+Otras opciones de `scripts/deploy/deploy.sh` (todas se ven con `scripts/deploy/deploy.sh --help`).
+Se escriben igual, 💻 En el Mac, después de `cd /Volumes/ATLASARCHIVO/developer/piano-led`:
 
 | Opción | Qué hace |
 |---|---|
@@ -268,6 +303,7 @@ Otras opciones de `scripts/deploy/deploy.sh` (todas se ven con `scripts/deploy/d
 | `--no-songs` | No envía las canciones (solo código) |
 | `--no-restart` | No reinicia el visualizador |
 | `--dry-run` | Solo enseña lo que haría |
+| `--install-deps` | Instala las librerías de Python de requirements.txt (necesita Internet en la Pi) |
 
 ### Prueba de fluidez
 
@@ -295,9 +331,13 @@ sudo systemctl restart plv-kiosk
 ## Avisos importantes
 
 - **Nunca uses el botón «Actualizar visualizador» («Update Visualizer»)** de la web completa (la
-  interfaz antigua). Descarga otra vez la versión original de onlaj y **borra la nuestra** (el modo
-  táctil desaparece). Si se pulsa por error, vuelve a ejecutar `scripts/deploy/deploy.sh` desde
-  el Mac y todo vuelve.
+  interfaz antigua). Intenta descargar otra vez la versión original de onlaj. Con la carpeta a
+  nombre de `plv` (paso 2) lo normal es que falle sin tocar nada, pero si llegara a funcionar
+  **borraría la nuestra** (el modo táctil desaparecería). Si se pulsa por error, vuelve a ejecutar
+  `scripts/deploy/deploy.sh` desde el Mac y todo vuelve.
+- **No copies `systemd/visualizer.service` del proyecto a `/lib/systemd/system`.** El servicio del
+  visualizador ya lo instaló el instalador original y es el que hay que usar; ese archivo del
+  proyecto es de onlaj y no está pensado para esta instalación.
 - **`config/sequences.xml` no se copia.** Las secuencias de luces se guardan en la Pi desde la web
   y el despliegue no las toca. Si cambias ese archivo en el Mac, el cambio no llega a la Pi.
 - **Cada despliegue con canciones deja una copia `catalog.json.bak-FECHA`** en la carpeta `Songs`
@@ -333,10 +373,12 @@ El despliegue dice «No encuentro la Pi en plv@pianoledvisualizer.local», o `ss
 
 ### Error de permisos al enviar el código
 
-Si el despliegue se para con «Permission denied», el propio mensaje dice qué hacer (🍓 En la Pi):
+Si el despliegue se para diciendo que la carpeta «no es del usuario plv», o con «Permission
+denied», es que falta el último paso del [paso 2](#2-instalar-el-visualizador-instalador-original).
+El propio mensaje dice qué hacer (🍓 En la Pi):
 
 ```
-sudo chown -R plv /home/Piano-LED-Visualizer
+sudo chown -R plv:plv /home/Piano-LED-Visualizer
 ```
 
 Y vuelve a lanzar `scripts/deploy/deploy.sh` desde el Mac.
@@ -345,8 +387,8 @@ Cuando el despliegue se para, dice en qué paso:
 
 | Código | Qué falló |
 |---|---|
-| 2 | No encuentra la Pi |
-| 3 | Copiar el código |
+| 2 | No encuentra la Pi, o falta `rsync` en ella |
+| 3 | La carpeta no es de `plv`, o copiar el código |
 | 4 | Instalar dependencias (`--install-deps`) |
 | 5 | Copiar las canciones |
 | 6 | Reiniciar el visualizador |
@@ -378,6 +420,9 @@ Para parar el kiosco **hasta el siguiente reinicio** (🍓 En la Pi):
 sudo systemctl stop plv-kiosk
 ```
 
+La pantalla se queda en negro: es normal. El visualizador sigue funcionando y la web se puede
+abrir desde otro aparato.
+
 Para **quitarlo del todo** (deshace lo que cambió la instalación; el visualizador y las canciones
 siguen ahí) y reiniciar:
 
@@ -404,12 +449,16 @@ git checkout 507c33b
 scripts/deploy/deploy.sh --no-songs
 ```
 
-Y **vuelve siempre** a la versión actual en el Mac cuando termines:
+Y **vuelve siempre** a la versión actual en el Mac cuando termines (el `-` significa «la de
+antes»):
 
 ```
-git checkout feature/modo-tactil
+git checkout -
 ```
 
+- **Cuidado con los datos:** una versión antigua puede no entender los datos que ya escribió en la
+  Pi una versión más nueva (usuarios, progreso, ajustes). Vuelve atrás solo para salir de un apuro
+  y, en cuanto puedas, despliega otra vez la versión actual.
 - Solo sirven versiones que ya tengan `scripts/deploy/deploy.sh` (de la fase 5 en adelante).
 - El despliegue nunca borra en la Pi: los archivos nuevos de versiones posteriores se quedan
   allí, sin molestar.
@@ -448,7 +497,8 @@ El despliegue y el kiosco **nunca borran nada** en la Pi, y el código nunca pis
 
 - los **usuarios**, sus temas, avatares, favoritas, puntuaciones y progreso del curso;
 - el **PIN** de adulto;
-- las **canciones subidas** desde la pantalla o el móvil;
+- las **canciones subidas** desde la pantalla o el móvil (salvo que una canción subida se llame
+  igual que una del Mac);
 - los **ajustes** del visualizador (luces, puertos, secuencias).
 
 Lo único que se reemplaza al enviar canciones es `Songs/catalog.json` (con copia, ver
@@ -456,10 +506,15 @@ Lo único que se reemplaza al enviar canciones es `Songs/catalog.json` (con copi
 
 ## Nota de seguridad
 
-El instalador original deja la carpeta del proyecto (`/home/Piano-LED-Visualizer`) **con permiso
-de escritura para todos los usuarios** de la Pi. En una Pi de casa, con un solo usuario y sin
-acceso desde Internet, es aceptable.
-
-No se da un comando para endurecerlo: con un solo usuario apenas aporta nada, y cambiar los
-permisos de toda la carpeta no se ha probado en la Pi (podría estorbar al visualizador, que funciona
-como administrador). Si algún día la Pi se usa fuera de casa, conviene revisarlo con calma.
+- **La contraseña de la Pi es lo que la protege.** Si la Pi no consigue entrar en la Wi-Fi de casa,
+  crea su propia red Wi-Fi («PianoLEDVisualizer»), cuya contraseña es la de fábrica
+  (`visualizer`, publicada en [wifi_setup.md](wifi_setup.md)): cualquiera que esté cerca puede
+  conectarse a ella. Por eso la contraseña del usuario `plv` tiene que ser fuerte (paso 1): con ella se entra
+  en la Pi por SSH.
+- El instalador original deja la carpeta del proyecto (`/home/Piano-LED-Visualizer`) con permiso de
+  escritura para todos los usuarios de la Pi. Tras el `chown` del paso 2 la carpeta es de `plv`. En
+  una Pi de casa, con un solo usuario y sin acceso desde Internet, es aceptable.
+- Como la carpeta ya no es del administrador, la actualización del instalador original (que usa
+  `git` como administrador) choca con la protección de `git` contra carpetas de otro dueño
+  («dubious ownership»): el botón «Actualizar visualizador» **falla** en vez de borrar nuestro
+  despliegue. Aun así, **no lo uses** (ver [Avisos importantes](#avisos-importantes)).

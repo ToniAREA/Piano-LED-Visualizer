@@ -24,8 +24,9 @@ Songs/
 # Biblioteca MIDI local del Mac (de aquí sale el paquete de canciones); no es código.
 _midi_library/
 
-# Entorno de Python de la Pi (lo crea autoinstall_bookworm.sh; se actualiza con
-# --install-deps). El del Mac no sirve en la Pi.
+# Entorno de Python de la Pi, si lo hubiera (autoinstall_bookworm.sh instala en
+# el sistema; --install-deps usa el pip del servicio, sea .venv o pip3 del
+# sistema). El .venv del Mac no sirve en la Pi.
 .venv/
 
 # El clon git de la Pi es suyo: no se toca su historial.

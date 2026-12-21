@@ -87,7 +87,8 @@ if [ "$KIOSK_USER" = "root" ]; then
   echo "El kiosco no puede ejecutarse como root; usa --user con un usuario normal (por defecto plv)." >&2
   exit 2
 fi
-if [ -z "$R" ]; then
+# Al desinstalar no se comprueba: el usuario puede haberse borrado ya.
+if [ -z "$R" ] && [ "$UNINSTALL" -eq 0 ]; then
   if command -v getent >/dev/null 2>&1; then
     if ! user_entry="$(getent passwd "$KIOSK_USER")"; then
       echo "No existe el usuario '$KIOSK_USER' en esta Raspberry Pi." >&2

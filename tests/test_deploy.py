@@ -16,6 +16,9 @@ DEPLOY = REPO / "scripts" / "deploy" / "deploy.sh"
 EXCLUDE = REPO / "scripts" / "deploy" / "rsync-exclude.txt"
 HOST = "plv@pianoledvisualizer.local"
 DIR = "/home/Piano-LED-Visualizer"
+SSH_CHECK = f'ssh -o ConnectTimeout=8 {HOST} "command -v rsync >/dev/null"'
+OWNER_CHECK = (f'ssh {HOST} "test -O {DIR} && {{ [ ! -d {DIR}/Songs ] || '
+               f'test -O {DIR}/Songs; }}"')
 
 
 def _stub(bindir, name, body):
@@ -73,21 +76,24 @@ def test_dry_run_prints_all_steps_in_order(bindir, tmp_path):
     assert r.returncode == 0, r.stderr
     assert _calls(tmp_path) == []  # nothing ran
     cmds = _plus(r.stdout)
-    assert cmds[0] == f"ssh -o ConnectTimeout=8 {HOST} true"
-    assert cmds[1].startswith("git ls-files -z | rsync -az --from0 --files-from=- "
+    assert cmds[0] == SSH_CHECK
+    assert cmds[1] == OWNER_CHECK
+    assert cmds[2].startswith("git ls-files -z | rsync -az --from0 --files-from=- "
                               "--exclude-from=scripts/deploy/rsync-exclude.txt --exclude=")
-    assert cmds[1].endswith(f" ./ {HOST}:{DIR}/")
+    assert cmds[2].endswith(f" ./ {HOST}:{DIR}/")
     for rule in _exclude_rules():
-        assert f"--exclude={rule}" in cmds[1]
-    assert cmds[2] == f'ssh {HOST} "cd {DIR} && .venv/bin/pip install -r requirements.txt"'
+        assert f"--exclude={rule}" in cmds[2]
+    assert cmds[3].startswith(f'ssh -t {HOST} "cd {DIR} && ')
+    assert "pip install -r requirements.txt" in cmds[3]
     assert re.fullmatch(
         rf'ssh {HOST} "cp -p {DIR}/Songs/catalog.json {DIR}/Songs/catalog.json.bak-\d{{14}} '
-        r'2>/dev/null \|\| true"', cmds[3]), cmds[3]
-    assert cmds[4] == ("rsync -az --checksum --exclude=.build_manifest.json "
+        r'2>/dev/null \|\| true"', cmds[4]), cmds[4]
+    assert cmds[5] == ("rsync -az --checksum --exclude=.build_manifest.json "
                        f"--exclude=.DS_Store {songs}/ {HOST}:{DIR}/Songs/")
-    assert cmds[5] == f'ssh -t {HOST} "sudo systemctl restart visualizer"'
-    assert cmds[6] == f"ssh -o ConnectTimeout=5 {HOST} curl -fsS -o /dev/null http://localhost/touch"
-    assert len(cmds) == 7
+    assert cmds[6] == f'ssh -t {HOST} "sudo systemctl restart visualizer"'
+    assert cmds[7] == f"ssh -o ConnectTimeout=5 {HOST} curl -fsS -o /dev/null http://localhost/touch"
+    assert cmds[8] == f'ssh -t {HOST} "sudo systemctl try-restart plv-kiosk"'
+    assert len(cmds) == 9
     assert "catalog.json" in r.stdout and "se reemplaza" in r.stdout
 
 
@@ -97,9 +103,11 @@ def test_dry_run_overrides(bindir, tmp_path):
               "--songs", songs], bindir)
     assert r.returncode == 0, r.stderr
     cmds = _plus(r.stdout)
-    assert cmds[0] == "ssh -o ConnectTimeout=8 pi@otra.local true"
-    assert cmds[1].endswith(" ./ pi@otra.local:/srv/plv/")
-    assert f"{songs}/ pi@otra.local:/srv/plv/Songs/" in cmds[3]
+    assert cmds[0] == 'ssh -o ConnectTimeout=8 pi@otra.local "command -v rsync >/dev/null"'
+    assert cmds[1] == ('ssh pi@otra.local "test -O /srv/plv && '
+                       '{ [ ! -d /srv/plv/Songs ] || test -O /srv/plv/Songs; }"')
+    assert cmds[2].endswith(" ./ pi@otra.local:/srv/plv/")
+    assert f"{songs}/ pi@otra.local:/srv/plv/Songs/" in cmds[4]
 
 
 def test_default_songs_dir_is_relative_to_repo(bindir):
@@ -233,9 +241,9 @@ def test_install_deps_failure_stops(bindir, tmp_path):
     r = _run(["--install-deps", "--songs", songs], bindir, SSH_FAIL_MATCH="pip install")
     assert r.returncode == 4
     calls = _calls(tmp_path)
-    assert "pip install" in calls[-1]
+    assert "pip install" in calls[-1] and "[-t]" in calls[-1]
     assert not any("catalog.json" in c or f"{DIR}/Songs/" in c for c in calls)
-    assert not any("systemctl" in c or "curl" in c for c in calls)
+    assert not any("systemctl restart" in c or "curl" in c for c in calls)
 
 
 def test_flags_skip_steps(bindir, tmp_path):
@@ -243,9 +251,10 @@ def test_flags_skip_steps(bindir, tmp_path):
     r = _run(["--dry-run", "--no-code", "--no-songs", "--no-restart", "--songs", songs],
              bindir)
     assert r.returncode == 0, r.stderr
-    assert _plus(r.stdout) == [f"ssh -o ConnectTimeout=8 {HOST} true"]
+    assert _plus(r.stdout) == [SSH_CHECK]
     r = _run(["--dry-run", "--no-code", "--no-restart", "--songs", songs], bindir)
     cmds = _plus(r.stdout)
+    assert cmds[:2] == [SSH_CHECK, OWNER_CHECK]  # songs need the owner check too
     assert not any("git ls-files" in c or "systemctl" in c or "curl" in c for c in cmds)
     assert any(c.startswith("rsync -az --checksum") for c in cmds)
     r = _run(["--dry-run", "--no-songs", "--songs", songs], bindir)
@@ -273,6 +282,125 @@ def test_restart_polls_until_ready(bindir, tmp_path):
     assert any("[-t]" in c and "[sudo systemctl restart visualizer]" in c for c in calls)
     assert "curl" in calls[-1]
     assert "Listo" in r.stdout
+
+
+def test_missing_rsync_on_the_pi_stops(bindir, tmp_path):
+    songs = _songs(tmp_path)
+    r = _run(["--songs", songs], bindir, SSH_FAIL_MATCH="command -v rsync")
+    assert r.returncode == 2
+    assert "Falta rsync en la Pi: sudo apt-get install -y rsync" in r.stderr
+    assert "No encuentro la Pi" not in r.stderr
+    assert len(_calls(tmp_path)) == 1
+
+
+def test_owner_check_failure_stops_before_any_rsync(bindir, tmp_path):
+    songs = _songs(tmp_path)
+    for extra in ([], ["--no-code"]):
+        log = tmp_path / "calls.log"
+        if log.exists():
+            log.unlink()
+        r = _run([*extra, "--songs", songs], bindir, SSH_FAIL_MATCH="test -O")
+        assert r.returncode == 3, r.stdout + r.stderr
+        assert f"sudo chown -R plv:plv {DIR}" in r.stderr
+        calls = _calls(tmp_path)
+        assert len(calls) == 2 and "[test -O " in calls[1]
+        assert not any(c.startswith("rsync") for c in calls)
+        assert not any("systemctl" in c or "catalog.json" in c for c in calls)
+
+
+def test_owner_check_skipped_without_copies(bindir):
+    r = _run(["--dry-run", "--no-code", "--no-songs"], bindir)
+    assert not any("test -O" in c for c in _plus(r.stdout))
+
+
+def _deps_cmd(bindir, tmp_path):
+    r = _run(["--dry-run", "--install-deps", "--no-songs", "--no-restart"], bindir)
+    assert r.returncode == 0, r.stderr
+    cmd = next(c for c in _plus(r.stdout) if "pip" in c)
+    assert cmd.startswith(f"ssh -t {HOST} ")
+    return cmd
+
+
+def test_install_deps_uses_the_service_pip_with_sudo(bindir, tmp_path):
+    cmd = _deps_cmd(bindir, tmp_path)
+    assert f"systemctl cat visualizer 2>/dev/null | grep -q '{DIR}/.venv/bin/python'" in cmd
+    assert "then sudo .venv/bin/pip install -r requirements.txt;" in cmd
+    assert "else sudo pip3 install -r requirements.txt --break-system-packages; fi" in cmd
+
+
+@pytest.mark.parametrize("unit,venv,expected", [
+    (f"ExecStart=sudo python3 {DIR}/visualizer.py", False, "pip3 --break-system-packages"),
+    (f"ExecStart={DIR}/.venv/bin/python {DIR}/visualizer.py", True, ".venv/bin/pip"),
+    (None, True, ".venv/bin/pip"),
+    (None, False, "pip3 --break-system-packages"),
+    (f"ExecStart=sudo python3 {DIR}/visualizer.py", True, "pip3 --break-system-packages"),
+])
+def test_install_deps_branches(bindir, tmp_path, unit, venv, expected):
+    """Run the remote command locally with stub systemctl/sudo, in a tmp DIR."""
+    cmd = _deps_cmd(bindir, tmp_path)
+    remote = cmd[len(f"ssh -t {HOST} "):]
+    assert remote[0] == remote[-1] == '"'
+    remote = remote[1:-1].replace(DIR, str(tmp_path / "pi"))
+    pi = tmp_path / "pi"
+    pi.mkdir()
+    if venv:
+        (pi / ".venv" / "bin").mkdir(parents=True)
+        _stub(pi / ".venv" / "bin", "pip", 'echo ".venv/bin/pip $*"\n')
+    fake = tmp_path / "fakebin"
+    fake.mkdir()
+    if unit is None:
+        _stub(fake, "systemctl", "exit 1\n")
+    else:
+        _stub(fake, "systemctl", f"echo '{unit.replace(DIR, str(pi))}'\n")
+    _stub(fake, "sudo", 'echo "sudo:" >&2; "$@"\n')
+    _stub(fake, "pip3", 'echo "pip3 $*"\n')
+    res = subprocess.run(["bash", "-c", remote], capture_output=True, text=True,
+                         env={**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"})
+    assert res.returncode == 0, res.stderr
+    assert "sudo:" in res.stderr
+    if expected.startswith("pip3"):
+        assert res.stdout.strip() == "pip3 install -r requirements.txt --break-system-packages"
+    else:
+        assert res.stdout.strip() == ".venv/bin/pip install -r requirements.txt"
+
+
+def test_kiosk_restarted_only_after_code(bindir, tmp_path):
+    r = _run(["--no-songs"], bindir, RSYNC_STDIN_LOG=tmp_path / "stdin.bin")
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = _calls(tmp_path)
+    curl = max(i for i, c in enumerate(calls) if "curl" in c)
+    assert calls[-1] == f"ssh [-t] [{HOST}] [sudo systemctl try-restart plv-kiosk]"
+    assert curl == len(calls) - 2
+    assert r.stdout.rstrip().endswith("Listo. La pantalla táctil ya responde.")
+    (tmp_path / "calls.log").unlink()
+    r = _run(["--no-code", "--no-songs"], bindir)
+    assert not any("plv-kiosk" in c for c in _calls(tmp_path))
+
+
+def test_filter_files_skips_a_deleted_tracked_file(bindir, tmp_path):
+    """A tracked file deleted in the Mac (not committed) is not sent."""
+    repo = tmp_path / "repo"
+    (repo / "scripts" / "deploy").mkdir(parents=True)
+    shutil.copy(DEPLOY, repo / "scripts" / "deploy" / "deploy.sh")
+    shutil.copy(EXCLUDE, repo / "scripts" / "deploy" / "rsync-exclude.txt")
+    (repo / "visualizer.py").write_text("# dummy\n")
+    (repo / "borrado.py").write_text("# se borra\n")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run([*git, "add", "-A"], cwd=repo, check=True)
+    subprocess.run([*git, "commit", "-qm", "x"], cwd=repo, check=True)
+    (repo / "borrado.py").unlink()
+    stdin_log = tmp_path / "stdin.bin"
+    env = dict(os.environ)
+    env["PATH"] = f"{bindir}{os.pathsep}{env['PATH']}"
+    env["RSYNC_STDIN_LOG"] = str(stdin_log)
+    r = subprocess.run(["bash", str(repo / "scripts" / "deploy" / "deploy.sh"),
+                        "--no-songs", "--no-restart"], cwd=repo, env=env,
+                       capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    assert r.returncode == 0, r.stdout + r.stderr
+    sent = [p for p in stdin_log.read_bytes().decode().split("\0") if p]
+    assert "visualizer.py" in sent
+    assert "borrado.py" not in sent
 
 
 def test_bad_option_and_help(bindir):

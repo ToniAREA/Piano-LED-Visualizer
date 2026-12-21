@@ -28,6 +28,8 @@ FLAGS = [
     "--overscroll-history-navigation=0",
     "--check-for-update-interval=31536000",
     "--ozone-platform=wayland",
+    "--no-first-run",
+    "--no-default-browser-check",
 ]
 
 
@@ -156,7 +158,7 @@ def test_start_kiosk_launches_anyway_after_max(bindir, tmp_path):
 def test_start_kiosk_hung_curl_cannot_extend_the_wait(bindir, tmp_path):
     """A curl that hangs (ignoring --max-time) must not stall the kiosk past PLV_WAIT_MAX."""
     _stub(bindir, "chromium", "exit 0\n")
-    _stub(bindir, "curl", "sleep 30\n")
+    _stub(bindir, "curl", "exec sleep 30\n")
     t0 = time.monotonic()
     res = _run([START, "--dry-run"], _env(bindir, PLV_WAIT_MAX=2, HOME=tmp_path), timeout=20)
     elapsed = time.monotonic() - t0
@@ -171,6 +173,36 @@ def test_start_kiosk_flags_are_safe(bindir, tmp_path):
     assert "--hide-crash-restore-bubble" in res.stdout.split()
     assert "--no-sandbox" not in res.stdout
     assert "--remote-debugging" not in res.stdout
+
+
+@pytest.mark.parametrize("degrees,expected", [
+    ("0", "cage -- chromium "),
+    ("90", "cage -r -- chromium "),
+    ("180", "cage -r -r -- chromium "),
+    ("270", "cage -r -r -r -- chromium "),
+])
+def test_start_kiosk_rotation(bindir, tmp_path, degrees, expected):
+    """PLV_ROTATE becomes one cage -r per 90 degrees (cage 0.1.x: up to three)."""
+    res = _run([START, "--dry-run"], _env(bindir, PLV_WAIT_MAX=0, HOME=tmp_path,
+                                          PLV_BROWSER="chromium", PLV_ROTATE=degrees))
+    assert res.returncode == 0, res.stderr
+    assert expected in res.stdout
+    assert res.stderr == ""
+
+
+def test_start_kiosk_bad_rotation_still_starts(bindir, tmp_path):
+    res = _run([START, "--dry-run"], _env(bindir, PLV_WAIT_MAX=0, HOME=tmp_path,
+                                          PLV_BROWSER="chromium", PLV_ROTATE="45"))
+    assert res.returncode == 0, res.stderr
+    assert "cage -- chromium " in res.stdout
+    assert "-r" not in res.stdout.split()
+    assert "PLV_ROTATE=45 no es válido" in res.stderr
+
+
+def test_start_kiosk_help_mentions_rotation(bindir):
+    res = _run([START, "--help"], _env(bindir))
+    assert res.returncode == 0
+    assert "PLV_ROTATE" in res.stdout and "270" in res.stdout
 
 
 def test_unit_never_runs_as_root():
@@ -351,6 +383,28 @@ def test_install_requires_root_on_real_system(bindir):
     res = _run([INSTALL], _env(bindir))
     assert res.returncode == 1
     assert "sudo" in res.stderr
+
+
+def _getent_stub(bindir):
+    # getent that knows no user at all (as if the kiosk user had been deleted)
+    _stub(bindir, "getent", "exit 2\n")
+    _stub(bindir, "systemctl", "exit 0\n")
+
+
+def test_uninstall_skips_the_user_check(bindir):
+    """--uninstall must work even when the kiosk user no longer exists."""
+    _getent_stub(bindir)
+    res = _run([INSTALL, "--uninstall", "--dry-run", "--user", "nadie_plv_test"], _env(bindir))
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "No existe el usuario" not in res.stderr
+    assert "Simulación" in res.stdout
+
+
+def test_install_still_checks_the_user(bindir):
+    _getent_stub(bindir)
+    res = _run([INSTALL, "--dry-run", "--user", "nadie_plv_test"], _env(bindir))
+    assert res.returncode == 2
+    assert "No existe el usuario 'nadie_plv_test'" in res.stderr
 
 
 def test_install_cmdline_fallback(pi):
