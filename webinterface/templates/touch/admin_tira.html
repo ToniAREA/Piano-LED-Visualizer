@@ -1,0 +1,229 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Administración · Tira LED{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='touch/admin_tira.js') }}"></script>{% endblock %}
+
+{# A number with big − / + buttons; tap the number to type it. big=1 adds ±10 buttons. #}
+{% macro num(key, label, hint, unit="", big=1) %}
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">{{ label }}</h3>
+          <p class="tira-hint">{{ hint }}</p>
+        </div>
+        <div class="tira-step">
+          {% if big %}<button type="button" class="tira-btn small" @click="bump('{{ key }}', -F.{{ key }}.big)" aria-label="{{ label }}: mucho menos"><span x-text="'−' + F.{{ key }}.big"></span></button>{% endif %}
+          <button type="button" class="tira-btn" @click="bump('{{ key }}', -F.{{ key }}.step)" aria-label="{{ label }}: menos">{{ icons.minus() }}</button>
+          <button type="button" class="tira-val" @click="typeIn('{{ key }}', '{{ label }}')" aria-label="{{ label }}: escribir el número"><span x-text="fmt('{{ key }}')"></span>{% if unit %}<small>{{ unit }}</small>{% endif %}</button>
+          <button type="button" class="tira-btn" @click="bump('{{ key }}', F.{{ key }}.step)" aria-label="{{ label }}: más">{{ icons.plus() }}</button>
+          {% if big %}<button type="button" class="tira-btn small" @click="bump('{{ key }}', F.{{ key }}.big)" aria-label="{{ label }}: mucho más"><span x-text="'+' + F.{{ key }}.big"></span></button>{% endif %}
+        </div>
+      </div>
+{% endmacro %}
+
+{# A row of exclusive choices. #}
+{% macro choice(label, hint, key, setting, options) %}
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">{{ label }}</h3>
+          <p class="tira-hint">{{ hint }}</p>
+        </div>
+        <div class="tira-choices">
+          {% for value, text in options %}
+          <button type="button" class="seg-btn" :class="{ 'is-on': v.{{ key }} === '{{ value }}' }"
+                  @click="choose('{{ key }}', '{{ setting }}', '{{ value }}')"
+                  :aria-pressed="v.{{ key }} === '{{ value }}' ? 'true' : 'false'">{{ text }}</button>
+          {% endfor %}
+        </div>
+      </div>
+{% endmacro %}
+
+{# A palette of colour swatches (the hand palette from the server). #}
+{% macro swatches(key, setting) %}
+        <div class="tira-swatches">
+          <template x-for="c in colors" :key="c.hex">
+            <button type="button" class="swatch" :class="{ 'is-current': v.{{ key }} === c.hex }"
+                    :style="'background-color: #' + c.hex" @click="pickColor('{{ key }}', '{{ setting }}', c)"
+                    :aria-label="c.name" :aria-pressed="v.{{ key }} === c.hex ? 'true' : 'false'">
+              <span class="swatch-tick" :style="'color: ' + c.ink" x-show="v.{{ key }} === c.hex">{{ icons.check() }}</span>
+            </button>
+          </template>
+        </div>
+{% endmacro %}
+
+{% block body %}
+<main class="screen tira" x-data="adminTira()" data-palette="{{ palette|tojson|forceescape }}" x-init="init()">
+  <header class="topbar">
+    <a class="btn btn-round btn-ghost" href="/touch/admin" aria-label="Volver">{{ icons.back() }}</a>
+    <div class="grow"><h1 class="hello">Tira LED</h1></div>
+    <span class="admin-badge">{{ icons.lock() }} Modo adulto</span>
+  </header>
+
+  <div class="tira-main" x-show="ready" style="display:none">
+    <nav class="tira-tabs" aria-label="Secciones">
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'size' }" @click="setTab('size')" :aria-pressed="tab === 'size' ? 'true' : 'false'">Tamaño y posición</button>
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'align' }" @click="setTab('align')" :aria-pressed="tab === 'align' ? 'true' : 'false'">Alineado</button>
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'back' }" @click="setTab('back')" :aria-pressed="tab === 'back' ? 'true' : 'false'">Retroiluminación</button>
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'advanced' }" @click="setTab('advanced')" :aria-pressed="tab === 'advanced' ? 'true' : 'false'">Avanzado</button>
+    </nav>
+
+    {# ---------------------------------------------------------- Tamaño y posición #}
+    <section class="tira-body" x-show="tab === 'size'">
+      <h2 class="tira-title">Tamaño y posición</h2>
+{{ num('led_count', 'Cantidad de luces', 'Cuántas luces tiene la tira entera. Después de cambiarla, toca Aplicar.') }}
+      <div class="tira-apply" x-show="countDirty()" style="display:none">
+        <button type="button" class="btn btn-accent" @click="applyCount()">Aplicar</button>
+        <button type="button" class="btn btn-ghost" @click="undoCount()">Dejar como estaba</button>
+      </div>
+{{ num('leds_per_meter', 'Luces por metro', 'Lo pone en la caja de la tira (por ejemplo 144). Sirve para que cada luz caiga en su tecla.') }}
+{{ num('shift', 'Desplazamiento', 'Mueve todas las luces hacia un lado si la primera tecla no coincide con su luz.') }}
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">Sentido de la tira</h3>
+          <p class="tira-hint">Dale la vuelta si las notas graves se encienden a la derecha.</p>
+        </div>
+        <div class="tira-choices">
+          <button type="button" class="seg-btn" :class="{ 'is-on': v.reverse === 0 }" @click="setReverse(0)" :aria-pressed="v.reverse === 0 ? 'true' : 'false'">Normal</button>
+          <button type="button" class="seg-btn" :class="{ 'is-on': v.reverse === 1 }" @click="setReverse(1)" :aria-pressed="v.reverse === 1 ? 'true' : 'false'">Al revés</button>
+        </div>
+      </div>
+    </section>
+
+    {# ---------------------------------------------------------- Alineado con las teclas #}
+    <section class="tira-body" x-show="tab === 'align'" style="display:none">
+      <h2 class="tira-title">Alineado con las teclas</h2>
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">Alineado automático</h3>
+          <p class="tira-hint">Te pido que pulses unas teclas del piano y yo calculo dónde va cada luz.</p>
+        </div>
+        <button type="button" class="btn btn-accent tira-go" @click="openWizard()">Empezar</button>
+      </div>
+      <div class="tira-row tira-sub">
+        <div class="tira-text">
+          <h3 class="tira-label">Ajustes por tecla</h3>
+          <p class="tira-hint">«Desde la tecla N, las luces se mueven X puestos». Solo para afinar a mano; el alineado automático ya los pone.</p>
+        </div>
+        <button type="button" class="btn" @click="addOffset(false)">{{ icons.plus() }} Al principio</button>
+      </div>
+      <p class="tira-empty" x-show="v.offsets.length === 0">No hay ajustes por tecla.</p>
+      <template x-for="(o, i) in v.offsets" :key="i">
+        <div class="tira-row tira-offset">
+          <div class="tira-pair">
+            <span class="tira-mini">Desde la tecla</span>
+            <div class="tira-step">
+              <button type="button" class="tira-btn" @click="bumpOffset(i, 'key', -1)" aria-label="Tecla: menos">{{ icons.minus() }}</button>
+              <button type="button" class="tira-val" @click="typeOffset(i, 'key')" aria-label="Tecla: escribir el número"><span x-text="offsetKey(i)"></span></button>
+              <button type="button" class="tira-btn" @click="bumpOffset(i, 'key', 1)" aria-label="Tecla: más">{{ icons.plus() }}</button>
+            </div>
+          </div>
+          <div class="tira-pair">
+            <span class="tira-mini">Mueve</span>
+            <div class="tira-step">
+              <button type="button" class="tira-btn" @click="bumpOffset(i, 'move', -1)" aria-label="Mover: menos">{{ icons.minus() }}</button>
+              <button type="button" class="tira-val" @click="typeOffset(i, 'move')" aria-label="Mover: escribir el número"><span x-text="o[1]"></span></button>
+              <button type="button" class="tira-btn" @click="bumpOffset(i, 'move', 1)" aria-label="Mover: más">{{ icons.plus() }}</button>
+            </div>
+          </div>
+          <button type="button" class="tira-btn danger" @click="removeOffset(i)" aria-label="Quitar este ajuste">{{ icons.trash() }}</button>
+        </div>
+      </template>
+      <div class="tira-apply" x-show="v.offsets.length > 0" style="display:none">
+        <button type="button" class="btn" @click="addOffset(true)">{{ icons.plus() }} Al final</button>
+      </div>
+    </section>
+
+    {# ---------------------------------------------------------- Retroiluminación #}
+    <section class="tira-body" x-show="tab === 'back'" style="display:none">
+      <h2 class="tira-title">Retroiluminación</h2>
+{{ num('backlight', 'Luz de fondo', 'Un brillo suave con todas las teclas encendidas. 0 es apagada.', '%') }}
+      <div class="tira-row tira-col">
+        <div class="tira-text">
+          <h3 class="tira-label">Color de la luz de fondo</h3>
+        </div>
+{{ swatches('backlightColor', 'backlight_color') }}
+      </div>
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">Apagar al estar quieto</h3>
+          <p class="tira-hint">La luz de fondo se apaga cuando nadie toca el piano.</p>
+        </div>
+        <div class="tira-choices">
+          <button type="button" class="seg-btn" :class="{ 'is-on': v.idleOff }" @click="setIdleOff(true)" :aria-pressed="v.idleOff ? 'true' : 'false'">Sí</button>
+          <button type="button" class="seg-btn" :class="{ 'is-on': !v.idleOff }" @click="setIdleOff(false)" :aria-pressed="!v.idleOff ? 'true' : 'false'">No</button>
+        </div>
+      </div>
+{{ choice('Luces de los lados', 'Las luces junto a la tecla que pulsas. Pueden ir apagadas, del mismo color o de otro.', 'sidesMode', 'sides_color_mode', [('Off', 'Apagadas'), ('Main', 'Mismo color'), ('RGB', 'Otro color')]) }}
+      <div class="tira-row tira-col" x-show="v.sidesMode === 'RGB'" style="display:none">
+        <div class="tira-text">
+          <h3 class="tira-label">Color de las luces de los lados</h3>
+        </div>
+{{ swatches('sidesColor', 'sides_color') }}
+      </div>
+    </section>
+
+    {# ---------------------------------------------------------- Avanzado #}
+    <section class="tira-body" x-show="tab === 'advanced'" style="display:none">
+      <h2 class="tira-title">Avanzado</h2>
+{{ num('gamma', 'Corrección de color (gamma)', 'Corrige los colores para que los tonos suaves no se vean demasiado fuertes. 2,8 es lo habitual.', '', 0) }}
+      <div class="tira-apply">
+        <button type="button" class="btn" :class="{ 'btn-accent': v.gamma === 1 }" @click="setGamma(1)">Sin corregir (1)</button>
+        <button type="button" class="btn" :class="{ 'btn-accent': v.gamma === 2.8 }" @click="setGamma(2.8)">Recomendado (2,8)</button>
+      </div>
+{{ choice('Notas que se saltan', 'Ignora notas que no son para tocar: «Normal» ignora todas las demás; «Por dedos» ignora las que indican la mano.', 'skipped', 'skipped_notes', [('None', 'Ninguna'), ('Normal', 'Normal'), ('Finger-based', 'Por dedos')]) }}
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">Pin de datos</h3>
+          <p class="tira-hint">El pin de la Pi donde está conectado el cable de la tira. Cambiarlo reinicia el programa.</p>
+        </div>
+        <div class="tira-choices">
+          {% for pin in ['12', '13', '18', '19'] %}
+          <button type="button" class="seg-btn" :class="{ 'is-on': v.pin === '{{ pin }}' }" @click="setPin('{{ pin }}')" :aria-pressed="v.pin === '{{ pin }}' ? 'true' : 'false'">{{ pin }}</button>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">Consumo estimado</h3>
+          <p class="tira-hint" x-text="power || 'Calculando…'"></p>
+        </div>
+      </div>
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">Limpiar la tira</h3>
+          <p class="tira-hint">Apaga todas las luces ahora, por si alguna se ha quedado encendida.</p>
+        </div>
+        <button type="button" class="btn btn-danger tira-go" @click="cleanStrip()">Limpiar</button>
+      </div>
+    </section>
+  </div>
+
+  {# ---------------------------------------------------------- reinicio #}
+  <div class="tira-wizard" x-show="restarting" style="display:none" role="status">
+    <p class="tira-wiz-title">Reiniciando… tarda menos de un minuto</p>
+    <p class="tira-wiz-hint">La pantalla se actualiza sola cuando el programa vuelve.</p>
+  </div>
+
+  {# ---------------------------------------------------------- asistente de alineado #}
+  <div class="tira-wizard" x-show="wiz.open" style="display:none" role="dialog" aria-modal="true" aria-label="Alineado automático">
+    <div class="tira-wiz-body" x-show="wiz.stage === 'intro'">
+      <h2 class="tira-wiz-title">Alinear las luces con las teclas</h2>
+      <p class="tira-wiz-hint">Antes mira que la cantidad de luces y las luces por metro estén bien. Luego te iré pidiendo que pulses teclas del piano.</p>
+    </div>
+    <div class="tira-wiz-body" x-show="wiz.stage === 'run'">
+      <h2 class="tira-wiz-title" x-text="step().title"></h2>
+      <p class="tira-wiz-hint" x-text="step().hint"></p>
+      <p class="tira-wiz-progress" x-show="step().progress" x-text="step().progress"></p>
+      <ul class="tira-wiz-result" x-show="step().canSave">
+        <template x-for="line in resultText()" :key="line"><li x-text="line"></li></template>
+      </ul>
+    </div>
+    <div class="tira-wiz-actions">
+      <button type="button" class="btn btn-ghost" @click="cancelWizard()">Cancelar</button>
+      <button type="button" class="btn btn-accent" x-show="wiz.stage === 'intro'" :disabled="wiz.busy" @click="startWizard()">Empezar</button>
+      <button type="button" class="btn" x-show="wiz.stage === 'run' && step().canSkip" :disabled="wiz.busy" @click="wizAction('skip')">No hay tecla</button>
+      <button type="button" class="btn" x-show="wiz.stage === 'run'" :disabled="wiz.busy || !step().canUndo" @click="wizAction('undo')">Deshacer</button>
+      <button type="button" class="btn btn-accent" x-show="wiz.stage === 'run' && step().canSave" :disabled="wiz.busy" @click="wizAction('save')">Guardar</button>
+    </div>
+  </div>
+</main>
+{% endblock %}

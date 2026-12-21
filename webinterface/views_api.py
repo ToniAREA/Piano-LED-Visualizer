@@ -2106,6 +2106,7 @@ def get_settings():
     response["backlight_color"] = backlight_color
     response["disable_backlight_on_idle"] = disable_backlight_on_idle
     response["led_gamma"] = app_state.usersettings.get_setting_value("led_gamma")
+    response["led_pin"] = str(app_state.usersettings.get_setting_value("led_pin") or "18")
 
     response["sides_color_mode"] = app_state.usersettings.get_setting_value("adjacent_mode")
     response["sides_color"] = sides_color

@@ -1391,7 +1391,8 @@
   window.Touch = {
     api: api, adminCall: adminCall, adminGet: adminGet, ensureAdmin: ensureAdmin, requestPin: requestPin,
     requestText: requestText, confirmAsk: confirmAsk, toast: toast, errorText: errorText,
-    toggleNoteNames: toggleNoteNames, changePinFlow: changePinFlow, adminUpload: adminUpload
+    toggleNoteNames: toggleNoteNames, changePinFlow: changePinFlow, adminUpload: adminUpload,
+    adminPageInit: adminPageInit, lightColors: lightColors
   };
   window.pinPad = pinPad;
   window.onScreenKeyboard = onScreenKeyboard;

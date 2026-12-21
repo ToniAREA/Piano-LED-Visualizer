@@ -251,3 +251,37 @@ def test_hub_system_tile_can_show_new_version(env):
     _with_pin(client)
     html = _html(client, "/touch/admin")
     assert 'x-show="updateAvailable"' in html and "Versión nueva" in html
+
+
+def test_tira_page(env):
+    client, _ = env
+    _with_pin(client)
+    html = _html(client, "/touch/admin/tira")
+    assert re.search(r'<h1 class="hello">\s*Tira LED', html)
+    assert "Modo adulto" in html and 'data-theme="noche"' in html
+    assert 'href="/touch/admin"' in html
+    assert "touch/admin_tira.js" in html and 'x-data="adminTira()"' in html
+    for text in ("Tamaño y posición", "Alineado con las teclas", "Retroiluminación", "Avanzado",
+                 "Cantidad de luces", "Luces por metro", "Desplazamiento", "Sentido de la tira",
+                 "Corrección de color (gamma)", "Notas que se saltan", "Pin de datos", "Limpiar la tira",
+                 "Luces de los lados", "Apagar al estar quieto", "Consumo estimado",
+                 "Alineado automático", "No hay tecla", "Deshacer", "Guardar", "Cancelar"):
+        assert text in html, text
+    assert "Corrige los colores para que los tonos suaves no se vean demasiado fuertes" in html
+    assert not re.search(r"<select|type=\"(color|range)\"|innerHTML|outerHTML|insertAdjacentHTML|x-html", html)
+
+
+def test_tira_page_redirects_without_pin(env):
+    client, _ = env
+    r = client.get("/touch/admin/tira")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/touch/primer-pin")
+
+
+def test_get_settings_reports_the_led_pin(env):
+    client, st = env
+    _with_pin(client)
+    values = {"led_pin": "19"}
+    st.usersettings = type("U", (), {"get_setting_value": lambda self, k: values.get(k, "5")})()
+    assert client.get("/api/get_settings").get_json()["led_pin"] == "19"
+    values["led_pin"] = None
+    assert client.get("/api/get_settings").get_json()["led_pin"] == "18"

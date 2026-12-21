@@ -625,7 +625,9 @@ def _admin_placeholder(title):
 
 @webinterface.route("/touch/admin/tira")
 def touch_admin_strip_page():
-    return _admin_placeholder("Tira LED")
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    return render_template("touch/admin_tira.html", theme=PICKER_THEME, palette=_hand_palette())
 
 
 @webinterface.route("/touch/admin/midi")
