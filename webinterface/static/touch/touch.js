@@ -123,7 +123,8 @@
 
   /** Open the keyboard. opts.submit(text) resolves null to accept or an error message.
       opts.allowEmpty: OK with nothing typed resolves "" (cancel still resolves null).
-      opts.max: longest text accepted (default MAX_NAME). */
+      opts.max: longest text accepted (default MAX_NAME).
+      opts.symbols: adds a «123» layer with digits, punctuation and ü (off by default). */
   function requestText(opts) {
     return ask("keyboard-request", opts || {});
   }
@@ -339,6 +340,20 @@
 
   // ------------------------------------------------------- on-screen keyboard
   var ACCENTS = { a: "á", e: "é", i: "í", o: "ó", u: "ú" };
+  // Second layer («123»), only when requestText({symbols: true}): digits, punctuation and ü.
+  var SYMBOL_ROWS = [
+    ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+    ["-", ".", ",", ":", "(", ")", "!", "?", "'"],
+    ["/", "&", "+", "ü"]
+  ];
+  var SYMBOL_CHARS = "1234567890-.,:()!?'/&+";
+
+  /** True when a physical key may be typed: letters always, digits/punctuation only with symbols. */
+  function keyAllowed(ch, symbols) {
+    if (typeof ch !== "string" || ch.length !== 1) return false;
+    if (/[a-zñáéíóúü]/i.test(ch)) return true;
+    return !!symbols && SYMBOL_CHARS.indexOf(ch) >= 0;
+  }
 
   function onScreenKeyboard() {
     return {
@@ -353,6 +368,9 @@
       resolve: null,
       allowEmpty: false,
       max: MAX_NAME,
+      symbols: false,     // requestText({symbols: true}) adds the «123» layer
+      layer: "abc",       // abc | 123
+      symbolRows: SYMBOL_ROWS,
       rows: [
         ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
         ["a", "s", "d", "f", "g", "h", "j", "k", "l", "ñ"],
@@ -377,6 +395,8 @@
         this.submit = detail.submit || null;
         this.allowEmpty = !!detail.allowEmpty;
         this.max = detail.max > 0 ? detail.max : MAX_NAME;
+        this.symbols = !!detail.symbols;
+        this.layer = "abc";
         this.resolve = detail.resolve;
         this.msg = "";
         this.accent = false;
@@ -410,6 +430,7 @@
         this.autoShift();
       },
       toggleShift: function () { this.shift = !this.shift; },
+      toggleLayer: function () { if (this.symbols) this.layer = this.layer === "abc" ? "123" : "abc"; },
       cancel: function () { this.finish(null); },
       finish: function (result) {
         this.open = false;
@@ -435,7 +456,7 @@
         else if (e.key === "Escape") this.cancel();
         else if (e.key === "Backspace") this.back();
         else if (e.key === " ") this.space();
-        else if (e.key.length === 1 && /[a-zñáéíóúü]/i.test(e.key)) {
+        else if (keyAllowed(e.key, this.symbols)) {
           if (this.value.length >= this.max) { this.msg = tooLong(this.max); }
           else { this.value += e.key; this.msg = ""; this.autoShift(); }
         } else return;
@@ -983,7 +1004,7 @@
     "Sin clasificar": "Sin clasificar"
   };
   var UNCLASSIFIED = "Sin clasificar";
-  var SONG_TITLE_MAX = 80;           // on-screen keyboard limit (the server accepts up to 200)
+  var SONG_TITLE_MAX = 120;          // on-screen keyboard limit (the server accepts up to 200)
   var SONG_UPLOAD_MAX = 5 * 1024 * 1024;
   var SONG_EDIT_FIELDS = ["title", "genre", "level", "hands", "section", "lesson"];
 
@@ -1112,7 +1133,7 @@
       closeEdit: function () { if (!this.busy) this.edit = null; },
       editTitle: function () {
         var self = this;
-        requestText({ title: "Título", value: this.edit.title, max: SONG_TITLE_MAX }).then(function (text) {
+        requestText({ title: "Título", value: this.edit.title, max: SONG_TITLE_MAX, symbols: true }).then(function (text) {
           if (text && self.edit) self.edit.title = text;
         });
       },
@@ -1163,11 +1184,16 @@
           return adminCall("/touch/api/admin/songs/delete", { song: s.file });
         }).then(function (res) {
           if (!res) return;
-          if (res.ok || res.data.error === "not_found") {
+          if (res.ok) {
             var i = self.find(s.file);
             if (i >= 0) self.songs.splice(i, 1);
             self.refresh();
-            toast(res.ok ? "Canción borrada" : errorText("invalid_song"));
+            toast("Canción borrada");
+            return;
+          }
+          if (res.data.error === "not_found") {
+            toast("Esa canción ya no existe.");
+            self.load();
             return;
           }
           if (res.data.error !== "cancelled") toast(errorText(res.data.error));
@@ -1208,6 +1234,12 @@
       }
     };
   }
+
+  if (typeof module !== "undefined") {
+    module.exports = { adminUpload: adminUpload, onScreenKeyboard: onScreenKeyboard, keyAllowed: keyAllowed,
+      MAX_NAME: MAX_NAME };
+  }
+  if (typeof window === "undefined") return;  // loaded by the node tests
 
   window.Touch = {
     api: api, adminCall: adminCall, adminGet: adminGet, ensureAdmin: ensureAdmin, requestPin: requestPin,

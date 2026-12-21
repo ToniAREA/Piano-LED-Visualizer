@@ -13,18 +13,31 @@
       <p class="kbd-msg" x-show="msg" x-text="msg" role="status"></p>
       <div class="kbd-rows">
         {% for row in ["qwertyuiop", "asdfghjklñ"] %}
-        <div class="kbd-row">
+        <div class="kbd-row" x-show="layer === 'abc'">
           {% for k in row %}<button type="button" class="btn" @click="type('{{ k }}')" x-text="label('{{ k }}')">{{ k }}</button>{% endfor %}
         </div>
         {% endfor %}
-        <div class="kbd-row">
+        <div class="kbd-row" x-show="layer === 'abc'">
           <button type="button" class="btn wide" :class="{ on: shift }" @click="toggleShift()" aria-label="Mayúsculas">{{ icons.shift() }}</button>
           {% for k in "zxcvbnm" %}<button type="button" class="btn" @click="type('{{ k }}')" x-text="label('{{ k }}')">{{ k }}</button>{% endfor %}
           <button type="button" class="btn" :class="{ on: accent }" @click="type('´')" aria-label="Tilde">´</button>
           <button type="button" class="btn wide" @click="back()" aria-label="Borrar">{{ icons.backspace() }}</button>
         </div>
+        {# Digits and punctuation: only for callers that ask for symbols (song titles). #}
+        <div class="kbd-row" x-show="layer === '123'">
+          <template x-for="k in symbolRows[0]" :key="k"><button type="button" class="btn" @click="type(k)" x-text="k"></button></template>
+        </div>
+        <div class="kbd-row" x-show="layer === '123'">
+          <template x-for="k in symbolRows[1]" :key="k"><button type="button" class="btn" @click="type(k)" x-text="k"></button></template>
+        </div>
+        <div class="kbd-row" x-show="layer === '123'">
+          <template x-for="k in symbolRows[2]" :key="k"><button type="button" class="btn" @click="type(k)" x-text="label(k)"></button></template>
+          <button type="button" class="btn wide" @click="back()" aria-label="Borrar">{{ icons.backspace() }}</button>
+        </div>
         <div class="kbd-row">
           <button type="button" class="btn btn-ghost wide" @click="cancel()">Cancelar</button>
+          <button type="button" class="btn wide" x-show="symbols" @click="toggleLayer()"
+                  :aria-label="layer === 'abc' ? 'Números y signos' : 'Letras'" x-text="layer === 'abc' ? '123' : 'ABC'">123</button>
           <button type="button" class="btn space" @click="space()">espacio</button>
           <button type="button" class="btn btn-accent ok" :disabled="busy" @click="ok()">OK</button>
         </div>

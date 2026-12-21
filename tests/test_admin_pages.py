@@ -192,6 +192,9 @@ def test_songs_admin_page(env):
     assert "Subiendo…" in html
     assert "Se borrará “" in songs and "” y las puntuaciones de todos en esa canción. No se puede deshacer." in songs
     assert "FormData" in js
+    assert "symbols: true" in songs and "Esa canción ya no existe." in songs
+    # Only the title asks for the «123» layer; other keyboard callers keep letters only.
+    assert len(re.findall(r"requestText\(\{ title[^}]*symbols: true", js)) == 1
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|x-html", html)
 
 

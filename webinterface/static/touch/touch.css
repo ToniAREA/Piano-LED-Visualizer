@@ -1746,3 +1746,8 @@ body.sample-sheet { overflow-y: auto; }
   .kbd-row .btn { padding: 0 4px; }
   .kbd-row .btn.wide { font-size: 15px; }
 }
+
+/* Songs page on a phone: toasts go to the bottom so they never cover the edit sheet's header. */
+@media (max-width: 600px) {
+  body.songs-admin-page .toast { top: auto; bottom: 16px; max-width: calc(100vw - 24px); }
+}
