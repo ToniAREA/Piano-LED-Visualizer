@@ -52,11 +52,11 @@
     return "Aún no hay canciones. Pide a un adulto que suba alguna.";
   }
 
-  /** Course progress of a card: "done" (passed, ✓ and stars), "next" (the recommended
-      lesson, «Siguiente») or "" (anything else). Nothing is ever locked. */
+  /** Course progress of a card: "done" (passed = at least 2 stars; ✓ and stars), "next"
+      (the recommended lesson, «Siguiente») or "" (anything else). Nothing is ever locked. */
   function lessonState(s, nextLesson) {
     if (!s || s.section !== "curso") return "";
-    if (s.lesson_stars) return "done";
+    if (s.lesson_stars >= 2) return "done";
     return nextLesson && s.file === nextLesson ? "next" : "";
   }
 

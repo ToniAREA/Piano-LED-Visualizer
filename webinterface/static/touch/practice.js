@@ -69,9 +69,14 @@
     return "Del " + Math.round(start) + " % al " + Math.round(end) + " %";
   }
 
-  /** A course lesson counts as passed with >= 2 stars in mode 0 («Esperar mis notas»). */
-  function lessonPassed(isLesson, practice, nStars) {
-    return isLesson === true && practice === 0 && nStars >= 2;
+  /** A course lesson counts as passed when played in full and with all its hands: mode 0
+      («Esperar mis notas»), >= 2 stars, the whole song (start <= 0, end >= 100), and
+      hands «Ambas» (0) — or «Derecha» (1) for a one-handed lesson (catalog hands == 1).
+      run: {lesson, lessonHands, practice, hands, start, end, stars}. */
+  function lessonPassed(run) {
+    if (!run || run.lesson !== true || run.practice !== 0 || !(run.stars >= 2)) return false;
+    if (!(Number(run.start) <= 0 && Number(run.end) >= 100)) return false;
+    return run.hands === 0 || (run.lessonHands === 1 && run.hands === 1);
   }
 
   // The live view (practice_live.js, loaded first in the page; required under node).
@@ -390,7 +395,8 @@
         this.sumRecord = waited && this.score > 0 && this.score > best;
         this.phase = "summary";
         // Course progress (✓ in the catalog): silent on failure, the summary is unchanged.
-        if (lessonPassed(config.lesson, st.practice, this.sumStars)) {
+        if (lessonPassed({ lesson: config.lesson, lessonHands: config.lessonHands, practice: st.practice,
+          hands: st.hands, start: this.startPoint, end: this.endPoint, stars: this.sumStars })) {
           T.api("/touch/api/me/lesson", { song: config.song, stars: this.sumStars })
             .then(function () {}, function () {});
         }

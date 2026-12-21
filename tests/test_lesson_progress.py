@@ -15,7 +15,7 @@ SONG = "Para Elisa.mid"
 
 
 def _lesson(file, n):
-    return {"file": file, "title": f"Lección {n}", "section": "curso", "lesson": n, "level": 1}
+    return {"file": file, "title": f"Lección {n}", "section": "curso", "lesson": n, "level": 1, "hands": 1}
 
 
 @pytest.fixture
@@ -68,6 +68,23 @@ def test_keeps_max_stars(tmp_path):
     pm.mark_lesson(pid, L2, 2)
     pm.mark_lesson(pid, L2, 3)
     assert pm.get_lessons(pid) == {L1: 3, L2: 3}
+
+
+def test_song_name_kept_verbatim_and_first_pass_date_kept(tmp_path):
+    import sqlite3
+    from lib.profile_manager import ProfileManager
+    pm = ProfileManager(db_path=str(tmp_path / "p.db"))
+    pid = pm.create_profile("Dani")
+    with pytest.raises(ValueError):
+        pm.mark_lesson(pid, "", 2)
+    pm.mark_lesson(pid, " Lección 1.mid ", 2)
+    assert pm.get_lessons(pid) == {" Lección 1.mid ": 2}
+    with sqlite3.connect(pm.db_path) as conn:
+        conn.execute("UPDATE lesson_progress SET passed_at='2026-01-01 10:00:00'")
+    pm.mark_lesson(pid, " Lección 1.mid ", 3)
+    with sqlite3.connect(pm.db_path) as conn:
+        row = conn.execute("SELECT stars, passed_at FROM lesson_progress").fetchone()
+    assert row == (3, "2026-01-01 10:00:00")
 
 
 def test_forget_song_clears_progress(tmp_path):
@@ -159,6 +176,17 @@ def test_songs_lists_lesson_stars_and_next(env):
     assert nxt == L1 and songs[L1]["lesson_stars"] is None
 
 
+def test_one_star_is_stored_but_not_a_pass(env):
+    client, state = env
+    pid = _select(client, state, "Dani")
+    assert client.post("/touch/api/me/lesson", json={"song": L1, "stars": 1}).status_code == 200
+    songs, nxt = _songs(client)
+    assert songs[L1]["lesson_stars"] == 1 and nxt == L1
+    client.post("/touch/api/me/lesson", json={"song": L1, "stars": 2})
+    songs, nxt = _songs(client)
+    assert state.profile_manager.get_lessons(pid) == {L1: 2} and nxt == L2
+
+
 def test_next_none_when_all_passed(env):
     client, state = env
     _select(client, state, "Dani")
@@ -198,7 +226,7 @@ def test_practice_page_says_whether_song_is_a_lesson(env, tmp_path):
     assert client.post("/touch/api/admin/first_pin", json={"pin": "1234"}).status_code == 200
     _select(client, state, "Dani")
     html = client.get("/touch/practica?song=" + quote(L1, safe="")).get_data(as_text=True)
-    assert '"lesson": true' in html
+    assert '"lesson": true' in html and '"lessonHands": 1' in html
     html = client.get("/touch/practica?song=" + quote(SONG, safe="")).get_data(as_text=True)
     assert '"lesson": false' in html
 
@@ -208,6 +236,7 @@ def test_practice_summary_posts_lesson_only_when_passed():
     mode 0, >= 2 stars); the helper itself is unit-tested in tests/js/practice.test.mjs."""
     js = _read("practice.js")
     body = js[js.index("finished: function"):js.index("stop: function")]
-    assert "lessonPassed(config.lesson, st.practice, this.sumStars)" in body
-    assert body.index("lessonPassed(") < body.index('"/touch/api/me/lesson"')
-    assert "isLesson === true && practice === 0 && nStars >= 2" in js
+    call = body[body.index("lessonPassed("):body.index('"/touch/api/me/lesson"')]
+    for part in ("lesson: config.lesson", "lessonHands: config.lessonHands", "practice: st.practice",
+                 "hands: st.hands", "start: this.startPoint", "end: this.endPoint", "stars: this.sumStars"):
+        assert part in call, part

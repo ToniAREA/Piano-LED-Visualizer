@@ -570,7 +570,7 @@ h1, h2, h3, p { margin: 0; }
   white-space: nowrap;
 }
 .lesson-badge.done { padding: 0 8px; border: 2px solid var(--text-muted); color: var(--text); }
-.lesson-badge.done .tick { margin-right: 4px; color: #4cd07d; }
+.lesson-badge.done .tick { margin-right: 4px; color: var(--text); }
 .lesson-badge.done .on { color: var(--accent); }
 .lesson-badge.done .off { color: var(--text-muted); opacity: 0.35; }
 .lesson-badge.next { background: var(--accent); color: var(--on-accent); }

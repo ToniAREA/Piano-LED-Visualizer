@@ -280,8 +280,7 @@ class ProfileManager:
             conn.commit()
 
     def mark_lesson(self, profile_id: int, song_name: str, stars: int) -> None:
-        """Record a passed course lesson; keeps the best star count seen so far."""
-        song_name = (song_name or "").strip()
+        """Record a course lesson result; keeps the best star count and the first date."""
         if not song_name:
             raise ValueError("empty")
         stars = int(stars)
@@ -291,7 +290,7 @@ class ProfileManager:
                 "INSERT INTO lesson_progress(profile_id, song_name, stars, passed_at) "
                 "VALUES(?,?,?,datetime('now')) "
                 "ON CONFLICT(profile_id, song_name) DO UPDATE SET "
-                "stars=MAX(stars, excluded.stars), passed_at=excluded.passed_at",
+                "stars=MAX(stars, excluded.stars)",
                 (profile_id, song_name, stars),
             )
             conn.commit()

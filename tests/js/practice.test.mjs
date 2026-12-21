@@ -29,12 +29,27 @@ test("rangeText and durationText", () => {
   assert.equal(P.durationText(0), "");
 });
 
-test("lessonPassed: only a curso lesson, in mode 0 («Esperar mis notas»), with >= 2 stars", () => {
-  assert.equal(P.lessonPassed(true, 0, 2), true);
-  assert.equal(P.lessonPassed(true, 0, 3), true);
-  assert.equal(P.lessonPassed(true, 0, 1), false);
-  assert.equal(P.lessonPassed(true, 1, 3), false);
-  assert.equal(P.lessonPassed(true, 2, 3), false);
-  assert.equal(P.lessonPassed(false, 0, 3), false);
-  assert.equal(P.lessonPassed(undefined, 0, 3), false);
+test("lessonPassed: curso, mode 0, >= 2 stars, whole song, all its hands", () => {
+  const run = (o) => Object.assign({ lesson: true, lessonHands: 2, practice: 0, hands: 0, start: 0, end: 100,
+    stars: 2 }, o);
+  const ok = (o) => P.lessonPassed(run(o));
+  assert.equal(ok({}), true);
+  assert.equal(ok({ stars: 3 }), true);
+  assert.equal(ok({ stars: 1 }), false);
+  assert.equal(ok({ practice: 1, stars: 3 }), false);
+  assert.equal(ok({ practice: 2, stars: 3 }), false);
+  assert.equal(ok({ lesson: false }), false);
+  assert.equal(ok({ lesson: undefined }), false);
+  // Range: only the whole song.
+  assert.equal(ok({ start: 10 }), false);
+  assert.equal(ok({ end: 90 }), false);
+  assert.equal(ok({ start: 10, end: 90 }), false);
+  // Hands: «Ambas» always; «Derecha» only for a one-handed lesson; «Izquierda» never.
+  assert.equal(ok({ hands: 1 }), false);
+  assert.equal(ok({ hands: 2 }), false);
+  assert.equal(ok({ lessonHands: 1, hands: 0 }), true);
+  assert.equal(ok({ lessonHands: 1, hands: 1 }), true);
+  assert.equal(ok({ lessonHands: 1, hands: 2 }), false);
+  assert.equal(ok({ lessonHands: null, hands: 1 }), false);
+  assert.equal(P.lessonPassed(undefined), false);
 });

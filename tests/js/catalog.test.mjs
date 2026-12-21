@@ -55,4 +55,7 @@ test("lessonState: ✓ on passed lessons, «Siguiente» on next_lesson, nothing 
   assert.equal(C.lessonState(song({ file: "L3.mid", section: "curso", lesson_stars: null }), next), "");
   assert.equal(C.lessonState(song({ file: "L3.mid", section: "curso", lesson_stars: null }), null), "");
   assert.equal(C.lessonState(song({ file: "L2.mid", section: "repertorio" }), next), "");
+  // 1 star is stored but is not a pass: no ✓ (and it can still be «Siguiente»).
+  assert.equal(C.lessonState(song({ file: "L3.mid", section: "curso", lesson_stars: 1 }), next), "");
+  assert.equal(C.lessonState(song({ file: "L2.mid", section: "curso", lesson_stars: 1 }), next), "next");
 });
