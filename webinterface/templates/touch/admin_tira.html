@@ -187,6 +187,9 @@
           <p class="tira-hint" x-text="power || 'Calculando…'"></p>
         </div>
       </div>
+{{ num('ma_per_channel', 'Consumo de cada color', 'Lo que gasta cada color (rojo, verde o azul) de una luz encendida al máximo. En las tiras habituales son unos 20 mA.', 'mA', 0) }}
+{{ num('idle_ma', 'Consumo de una luz apagada', 'Lo poco que gasta cada luz aunque esté apagada. Suele ser 1 mA.', 'mA', 0) }}
+{{ num('supply_voltage', 'Voltios de la fuente', 'La tensión de tu fuente de alimentación. Casi todas las tiras usan 5 V.', 'V', 0) }}
       <div class="tira-row">
         <div class="tira-text">
           <h3 class="tira-label">Limpiar la tira</h3>

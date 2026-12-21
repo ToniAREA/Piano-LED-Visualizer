@@ -9,7 +9,11 @@
     leds_per_meter: { setting: "leds_per_meter", min: 1,    max: 255,  dec: 0, step: 1,   big: 10 },
     shift:          { setting: "shift",          min: -255, max: 255,  dec: 0, step: 1,   big: 10 },
     gamma:          { setting: "led_gamma",      min: 0.1,  max: 10,   dec: 1, step: 0.1, big: 1 },
-    backlight:      { setting: "backlight_brightness", min: 0, max: 100, dec: 0, step: 5, big: 20 }
+    backlight:      { setting: "backlight_brightness", min: 0, max: 100, dec: 0, step: 5, big: 20 },
+    // Power estimate (read from /api/get_led_power). The backend only checks «is a number»; these ranges are sensible limits.
+    ma_per_channel: { setting: "led_ma_per_channel", min: 1, max: 60, dec: 0, step: 1,   big: 0, power: true },
+    idle_ma:        { setting: "led_idle_ma",        min: 0, max: 10, dec: 1, step: 0.5, big: 0, power: true },
+    supply_voltage: { setting: "led_supply_voltage", min: 3, max: 24, dec: 1, step: 0.5, big: 0, power: true }
   };
   var OFFSET_KEY = { min: 0, max: 255 };      // «tecla nº» (nota MIDI − 20)
   var OFFSET_MOVE = { min: -255, max: 255 };  // cuántas luces se mueve
@@ -99,7 +103,11 @@
       sidesColor: hexOf(d.sides_color),
       skipped: skipped,
       pin: pin,
-      offsets: parseOffsets(d.note_offsets)
+      offsets: parseOffsets(d.note_offsets),
+      // Power-estimate steppers (their real values come from /api/get_led_power, see loadPower)
+      ma_per_channel: readPowerSettings(d).ma_per_channel,
+      idle_ma: readPowerSettings(d).idle_ma,
+      supply_voltage: readPowerSettings(d).supply_voltage
     };
   }
 
@@ -156,11 +164,25 @@
       (d.led_current_max_a !== undefined ? " (máximo posible " + formatNumber(d.led_current_max_a, 1) + " A)" : "");
   }
 
+  /** Power-estimate settings from /api/get_led_power → the three stepper values (defaults like the backend). */
+  function readPowerSettings(d) {
+    d = d || {};
+    function pick(key, raw, fallback) {
+      var f = FIELDS[key];
+      return clamp(round(toFloat(raw, fallback), f.dec), f.min, f.max);
+    }
+    return {
+      ma_per_channel: pick("ma_per_channel", d.led_ma_per_channel, 20),
+      idle_ma: pick("idle_ma", d.led_idle_ma, 1),
+      supply_voltage: pick("supply_voltage", d.led_supply_voltage, 5)
+    };
+  }
+
   var helpers = {
     FIELDS: FIELDS, OFFSET_KEY: OFFSET_KEY, OFFSET_MOVE: OFFSET_MOVE, PINS: PINS,
     clamp: clamp, stepValue: stepValue, formatNumber: formatNumber, parseNumberInput: parseNumberInput,
     hexOf: hexOf, parseOffsets: parseOffsets, keyOfNote: keyOfNote, noteOfKey: noteOfKey, offsetPair: offsetPair,
-    readSettings: readSettings, calibStep: calibStep, resultLines: resultLines, powerText: powerText
+    readSettings: readSettings, readPowerSettings: readPowerSettings, calibStep: calibStep, resultLines: resultLines, powerText: powerText
   };
   root.PLVTira = helpers;
   if (typeof module !== "undefined") module.exports = helpers;
@@ -181,6 +203,7 @@
       v: readSettings({}),
       saved: { led_count: 176 },
       power: null,
+      _powerRead: false,
       restarting: false,
       wiz: { open: false, stage: "intro", status: null, busy: false },
       _q: Promise.resolve(),
@@ -198,7 +221,10 @@
         var self = this;
         return T.api("/api/get_settings").then(function (res) {
           if (!res.ok) { T.toast(T.errorText(res.data.error)); return; }
+          var prev = self.v;
           self.v = readSettings(res.data);
+          // get_settings doesn't carry the power-estimate values: keep what loadPower read
+          self.v.ma_per_channel = prev.ma_per_channel; self.v.idle_ma = prev.idle_ma; self.v.supply_voltage = prev.supply_voltage;
           self.saved.led_count = self.v.led_count;
           self._sent = {};
         });
@@ -207,6 +233,12 @@
         var self = this;
         return T.api("/api/get_led_power").then(function (res) {
           self.power = res.ok ? powerText(res.data) : "No disponible";
+          // The three steppers take their values once; later polls only refresh the estimate (don't fight a tap).
+          if (res.ok && !self._powerRead && res.data.led_ma_per_channel !== undefined) {
+            var p = readPowerSettings(res.data);
+            self.v.ma_per_channel = p.ma_per_channel; self.v.idle_ma = p.idle_ma; self.v.supply_voltage = p.supply_voltage;
+            self._powerRead = true;
+          }
         });
       },
       setTab: function (name) {
@@ -240,7 +272,7 @@
         return this._q;
       },
       /** A change that failed: say so (send already toasted) and show the value the piano really has. */
-      failed: function () { return this.load(); },
+      failed: function () { this._powerRead = false; return Promise.all([this.load(), this.loadPower()]); },
 
       // ------------------------------------------------------------ numbers
       fmt: function (key) { return formatNumber(this.v[key], FIELDS[key].dec); },
@@ -270,7 +302,7 @@
           var value = self.v[key];
           if (self._sent[key] === value) return true;
           return self.setting(f.setting, value).then(function (ok) {
-            if (ok) self._sent[key] = value; else self.failed();
+            if (ok) { self._sent[key] = value; if (f.power) self.loadPower(); } else self.failed();
             return ok;
           });
         });

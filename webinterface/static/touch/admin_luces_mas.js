@@ -309,9 +309,9 @@
   function readMulticolor(colors, ranges) {
     var cs = parseList(colors), rs = parseList(ranges), out = [];
     for (var i = 0; i < cs.length; i++) {
-      var hex = rgbHex(cs[i]);
+      // A corrupt colour keeps its slot (index = position in the server list) so ± edits the zone shown
+      var hex = rgbHex(cs[i]) || "FFFFFF";
       var range = Array.isArray(rs[i]) ? rs[i] : [NOTE_RANGE.min, NOTE_RANGE.max];
-      if (!hex) continue;
       out.push({
         index: i, hex: hex,
         left: clamp(parseInt(range[0], 10) || NOTE_RANGE.min, NOTE_RANGE.min, NOTE_RANGE.max),

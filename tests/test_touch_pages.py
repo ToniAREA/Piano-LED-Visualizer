@@ -248,17 +248,22 @@ OLD_PAGES = ("/", "/home", "/ledsettings", "/ledanimations", "/songs", "/sequenc
              "/network", "/practice")
 
 
+def _assert_old_page_hidden(client, redirect_to, error):
+    r = client.get("/")
+    assert r.status_code == 302 and r.headers["Location"].endswith(redirect_to) and (
+        redirect_to != "/touch" or "primer" not in r.headers["Location"])
+    for path in OLD_PAGES[1:]:  # SPA fragments: 403 JSON so admin_pin.js asks for the PIN
+        r = client.get(path)
+        assert r.status_code == 403, path
+        assert r.get_json() == {"success": False, "error": error}, path
+
+
 def test_old_web_pages_are_hidden_without_adult_session(env):
     client, _ = env
-    for path in OLD_PAGES:
-        r = client.get(path)
-        assert r.status_code == 302 and r.headers["Location"].endswith("/touch/primer-pin"), path
+    _assert_old_page_hidden(client, "/touch/primer-pin", "pin_not_set")  # no PIN set yet
     _with_pin(client)
     client.post("/touch/api/admin/logout")  # setting the first PIN also opens an adult session
-    for path in OLD_PAGES:
-        r = client.get(path)
-        assert r.status_code == 302, path
-        assert r.headers["Location"].endswith("/touch") and "primer" not in r.headers["Location"], path
+    _assert_old_page_hidden(client, "/touch", "admin_required")  # PIN set, session lapsed
 
 
 def test_old_web_pages_open_for_an_adult(env):
@@ -268,4 +273,5 @@ def test_old_web_pages_open_for_an_adult(env):
     for path in OLD_PAGES:
         assert client.get(path).status_code == 200, path
     client.post("/touch/api/admin/logout")
-    assert client.get("/home").status_code == 302
+    assert client.get("/home").status_code == 403
+    assert client.get("/").status_code == 302

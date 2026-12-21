@@ -85,3 +85,15 @@ test("resultLines and powerText", () => {
     "0,35 A · 1,8 W (máximo posible 10,5 A)");
   assert.equal(T.powerText({}), "No disponible");
 });
+
+test("readPowerSettings: backend values, defaults and limits for the power-estimate steppers", () => {
+  assert.deepEqual(T.readPowerSettings({ led_ma_per_channel: 20, led_idle_ma: 1, led_supply_voltage: 5 }),
+    { ma_per_channel: 20, idle_ma: 1, supply_voltage: 5 });
+  assert.deepEqual(T.readPowerSettings({ led_ma_per_channel: "15.4", led_idle_ma: "0.5", led_supply_voltage: "12" }),
+    { ma_per_channel: 15, idle_ma: 0.5, supply_voltage: 12 });
+  assert.deepEqual(T.readPowerSettings({}), { ma_per_channel: 20, idle_ma: 1, supply_voltage: 5 });
+  assert.deepEqual(T.readPowerSettings({ led_ma_per_channel: 999, led_idle_ma: -3, led_supply_voltage: "x" }),
+    { ma_per_channel: 60, idle_ma: 0, supply_voltage: 5 });
+  assert.equal(T.FIELDS.idle_ma.setting, "led_idle_ma");
+  assert.equal(T.stepValue(1, 0.5, T.FIELDS.idle_ma.min, T.FIELDS.idle_ma.max, T.FIELDS.idle_ma.dec), 1.5);
+});

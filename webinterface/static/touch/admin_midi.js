@@ -148,7 +148,16 @@
 
       init: function () {
         var self = this;
-        T.adminPageInit(this, this.load);
+        // Logging left on by an earlier visit (e.g. the page closed after the session lapsed) slows the piano: switch it off.
+        T.adminPageInit(this, function () {
+          return self.load().then(function () {
+            if (self.s.logging) {
+              self.queue(function () { return self.setting("show_midi_events", "0"); }).then(function (ok) {
+                if (ok) self.s.logging = false;
+              });
+            }
+          });
+        });
         root.addEventListener("pagehide", function () { self.stopWatching(true); });
       },
 

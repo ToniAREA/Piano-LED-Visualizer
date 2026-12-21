@@ -426,3 +426,56 @@ def test_system_extra_script_has_no_inner_html_and_uses_the_real_endpoints():
         assert needle in js, needle
     # the status refresh only runs while the tab is showing
     assert "visibilityState" in js
+
+
+def test_hotspot_password_is_not_in_open_get_settings_and_its_read_needs_admin(env):
+    client, _ = env
+    _with_pin(client)
+    client.post("/touch/api/admin/logout")
+    assert "hotspot_password" not in client.get("/api/get_settings").get_json()
+    r = client.get("/api/get_hotspot_password")
+    assert r.status_code == 403 and r.get_json()["error"] == "admin_required"
+    assert client.post("/touch/api/admin/login", json={"pin": "1234"}).status_code == 200
+    assert "hotspot_password" not in client.get("/api/get_settings").get_json()
+    r = client.get("/api/get_hotspot_password")
+    assert r.status_code == 200 and r.get_json()["success"] is True
+    assert isinstance(r.get_json()["hotspot_password"], str)
+
+
+def test_hotspot_password_read_without_pin_set_is_refused(env):
+    client, _ = env
+    r = client.get("/api/get_hotspot_password")
+    assert r.status_code == 403 and r.get_json()["error"] == "pin_not_set"
+
+
+def test_change_hotspot_password_never_logs_the_password(monkeypatch):
+    import subprocess
+    import lib.platform as plat
+    from lib.platform import PlatformRasp
+    secret = "s3cr3t-pass-9"
+    lines = []
+
+    class FakeLogger:
+        def __getattr__(self, name):
+            return lambda msg, *a, **k: lines.append(str(msg))
+
+    monkeypatch.setattr(plat, "logger", FakeLogger())
+    monkeypatch.setattr(plat.time, "sleep", lambda s: None)
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: None)
+    assert PlatformRasp.change_hotspot_password(secret) is True
+
+    def boom(cmd, **kw):
+        raise subprocess.CalledProcessError(4, cmd)
+    monkeypatch.setattr(subprocess, "run", boom)
+    assert PlatformRasp.change_hotspot_password(secret) is False
+    assert lines and not any(secret in line for line in lines)
+
+
+def test_tira_advanced_has_the_power_estimate_steppers(env):
+    client, _ = env
+    _with_pin(client)
+    html = _html(client, "/touch/admin/tira")
+    for label in ("Consumo de cada color", "Consumo de una luz apagada", "Voltios de la fuente"):
+        assert label in html
+    for key in ("ma_per_channel", "idle_ma", "supply_voltage"):
+        assert f"bump('{key}'" in html

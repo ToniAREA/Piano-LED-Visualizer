@@ -48,13 +48,21 @@ def adult_only_page(view):
     """Old web pages are hidden: only an adult session sees them.
 
     No PIN yet -> first-PIN screen; PIN set but no adult session -> touch picker.
+    Only «/» redirects: the other pages are fragments that the old SPA loads with XHR
+    and injects into the page, so a lapsed session answers 403 JSON and admin_pin.js
+    shows its PIN modal instead of the touch picker being injected.
     """
     @wraps(view)
     def wrapper(*args, **kwargs):
         auth = getattr(app_state, "admin_auth", None)
         if auth is None or not auth.is_pin_set():
+            if request.path != "/":
+                error = "pin_not_set" if auth is not None else "admin_required"
+                return jsonify(success=False, error=error), 403
             return redirect(url_for("touch_first_pin_page"))
         if not auth.is_admin(session):
+            if request.path != "/":
+                return jsonify(success=False, error="admin_required"), 403
             return redirect(url_for("touch_home"))
         return view(*args, **kwargs)
     return wrapper

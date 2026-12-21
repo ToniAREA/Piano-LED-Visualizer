@@ -271,7 +271,7 @@
         T.confirmAsk({
           title: "¿Volver a los ajustes de fábrica?",
           text: "Se pierden todos los ajustes guardados: colores y modos de luces, tamaño y forma de la tira LED, " +
-            "puertos y opciones MIDI, tipo de pantalla LCD y la clave del punto de acceso. " +
+            "puertos y opciones MIDI, tipo de pantalla LCD y la clave guardada del punto de acceso (la clave real del punto de acceso no cambia). " +
             "Las canciones, los usuarios, el PIN de adulto y las redes Wi-Fi no se tocan. No se puede deshacer.",
           okLabel: "Volver a fábrica", danger: true
         }).then(function (yes) {

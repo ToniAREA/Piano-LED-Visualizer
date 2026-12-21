@@ -438,7 +438,8 @@
         this.autoShift();
       },
       space: function () {
-        if (this.busy || this.value.length === 0 || this.value.slice(-1) === " ") return;
+        // Plain mode (Wi-Fi keys, names): spaces are part of the text, so edge and double spaces are allowed
+        if (this.busy || (!this.plain && (this.value.length === 0 || this.value.slice(-1) === " "))) return;
         if (this.value.length >= this.max) { this.msg = tooLong(this.max); return; }
         this.value += " ";
         this.autoShift();
@@ -458,7 +459,7 @@
       },
       ok: function () {
         if (this.busy) return;
-        var text = this.value.trim();
+        var text = this.plain ? this.value : this.value.trim();
         if (!text && this.allowEmpty) { this.finish(""); return; }
         if (!text) { this.msg = errorText("empty"); return; }
         if (!this.submit) { this.finish(text); return; }

@@ -485,7 +485,7 @@ class PlatformRasp(PlatformBase):
 
     @staticmethod
     def change_hotspot_password(new_password):
-        logger.info(f"Changing Hotspot password to: {new_password}")
+        logger.info("Changing Hotspot password")
         try:
             # Modify the Hotspot connection with the new password
             subprocess.run([
@@ -504,7 +504,8 @@ class PlatformRasp(PlatformBase):
             logger.info("Hotspot restarted to apply new password.")
             return True
         except subprocess.CalledProcessError as e:
-            logger.warning(f"An error occurred while changing the Hotspot password: {e}")
+            # str(e) would include the argv, i.e. the password
+            logger.warning(f"An error occurred while changing the Hotspot password (nmcli exit code {e.returncode})")
             return False
         except Exception as e:
             logger.warning(f"An unexpected error occurred while changing hotspot password: {e}")

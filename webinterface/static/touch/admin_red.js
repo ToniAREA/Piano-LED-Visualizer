@@ -152,7 +152,8 @@
           }
           self.hostLoaded = true;
         });
-        T.api("/api/get_settings").then(function (res) {
+        // Guarded read: the password is never in the open get_settings
+        T.adminGet("/api/get_hotspot_password").then(function (res) {
           self.hotspotPw = res.ok && typeof res.data.hotspot_password === "string" ? res.data.hotspot_password : "";
         });
       },
