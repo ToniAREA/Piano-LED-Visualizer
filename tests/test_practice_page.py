@@ -188,3 +188,14 @@ def test_practice_page_copy(env):
     err = err[:err.index("</section>")]
     assert "Volver" not in err and "Canciones</a>" in err
     assert 'invalid_song: "Esa canción no se puede usar"' in _read("touch.js")
+
+
+def test_practice_page_creates_engine_cache_dir(env):
+    # Without Songs/cache/ the engine cannot load any song ("No se pudo cargar la canción").
+    client, state, songs = env
+    shutil.copy(SAMPLE, songs / "a.mid")
+    _pin(client)
+    _select(client, state)
+    assert not (songs / "cache").exists()
+    assert client.get(_url("a.mid")).status_code == 200
+    assert (songs / "cache").is_dir()

@@ -186,3 +186,11 @@ def test_scripts_run_as_files_and_modules(library, tmp_path):
                           cwd=root, env=env, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert (course_out / "course.json").exists()
+
+
+def test_build_creates_engine_cache_dir(library, tmp_path):
+    # The engine (lib/learnmidi.py) writes its parsed copy of each song to Songs/cache/
+    # and fails to load a song when that folder is missing.
+    out = tmp_path / "out"
+    build_songs.build(str(library), str(out))
+    assert (out / "cache").is_dir()

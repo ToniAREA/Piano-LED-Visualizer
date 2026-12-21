@@ -169,6 +169,9 @@ def build(library_dir: str, out_dir: str, overrides: dict | None = None) -> dict
         add(_library_entry(raw, _nfc(name)), os.path.join(library_dir, "accepted"))
 
     os.makedirs(out_dir, exist_ok=True)
+    # The engine (lib/learnmidi.py) saves its parsed copy of each song in Songs/cache/ and
+    # cannot load a song without that folder; rsync copies it (empty) to the Pi.
+    os.makedirs(os.path.join(out_dir, "cache"), exist_ok=True)
     manifest = _load_json(os.path.join(out_dir, MANIFEST), {})
     previous = [n for n in manifest.get("files", []) if _safe_name(n)] if isinstance(manifest, dict) else []
 

@@ -514,6 +514,12 @@ def touch_practice_page():
     if path is None or not os.path.isfile(path):
         flash("No encuentro esa canción", "toast")
         return redirect(url_for("touch_catalog_page"))
+    # The engine keeps its parsed copy of each song in Songs/cache/ and cannot load a song
+    # without that folder (a fresh or rebuilt Songs folder may not have it).
+    try:
+        os.makedirs(os.path.join(_songs_root(), "cache"), exist_ok=True)
+    except OSError:
+        pass  # the engine then reports the failure as before
     meta = next((s for s in load_catalog(_songs_root()) if s["file"] == song), None) or {}
     prefs = app_state.profile_manager.get_prefs(pid) or {}
     title = meta.get("title") or " ".join(os.path.splitext(os.path.basename(song))[0].replace("_", " ").split())
