@@ -1917,3 +1917,23 @@ body.sample-sheet { overflow-y: auto; }
 .luz-preset-actions { flex: none; display: flex; flex-wrap: wrap; gap: 6px; }
 .luz-preset-actions .btn { min-height: 56px; padding: 0 14px; font-size: 16px; }
 .luz-preset-list { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 2px; }
+
+/* ---------- admin: red (reuses the tira rows, tabs and buttons) ---------- */
+.red-tabs { grid-template-columns: 1fr 2fr; }
+.red-sub { flex: none; padding: 2px 6px 0; }
+.red-off { padding: 12px; font-size: 17px; border-radius: 18px; background: var(--surface); }
+.red-busy { flex: none; padding: 8px 12px; border-radius: 18px; background: var(--accent); color: var(--on-accent); font-size: 16px; font-weight: 800; }
+.red-addr { font-weight: 900; color: var(--text); overflow-wrap: anywhere; }
+.red-net {
+  flex: none; min-height: 56px; display: flex; align-items: center; gap: 10px; padding: 6px 14px;
+  border: 0; border-radius: 18px; background: var(--surface); color: var(--text); font: inherit; font-size: 18px; font-weight: 800; text-align: left;
+}
+.red-net:active { transform: translateY(2px); }
+.red-net:disabled { opacity: .5; }
+.red-net.is-on { background: var(--accent); color: var(--on-accent); }
+.red-net-name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
+.red-net-state { flex: none; font-size: 14px; }
+.red-bars { flex: none; display: inline-flex; align-items: flex-end; gap: 3px; height: 26px; }
+.red-bars i { display: block; width: 6px; border-radius: 2px; background: currentColor; opacity: .25; }
+.red-bars i.on { opacity: 1; }
+.red-pct { flex: none; width: 48px; text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; }

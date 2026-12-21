@@ -617,12 +617,6 @@ def touch_admin_system_page():
     return render_template("touch/admin_system.html", theme=PICKER_THEME)
 
 
-def _admin_placeholder(title):
-    if _needs_first_pin():
-        return redirect(url_for("touch_first_pin_page"))
-    return render_template("touch/admin_page.html", theme=PICKER_THEME, title=title)
-
-
 @webinterface.route("/touch/admin/tira")
 def touch_admin_strip_page():
     if _needs_first_pin():
@@ -639,7 +633,9 @@ def touch_admin_midi_page():
 
 @webinterface.route("/touch/admin/red")
 def touch_admin_network_page():
-    return _admin_placeholder("Red")
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    return render_template("touch/admin_red.html", theme=PICKER_THEME)
 
 
 @webinterface.route("/touch/admin/luces/mas")

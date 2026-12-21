@@ -1,0 +1,85 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Administración · Red{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='touch/admin_red.js') }}"></script>{% endblock %}
+
+{% block body %}
+<main class="screen tira red" x-data="adminRed()" x-init="init()">
+  <header class="topbar">
+    <a class="btn btn-round btn-ghost" href="/touch/admin" aria-label="Volver">{{ icons.back() }}</a>
+    <div class="grow"><h1 class="hello">Red</h1></div>
+    <span class="admin-badge">{{ icons.lock() }} Modo adulto</span>
+  </header>
+
+  <div class="tira-main" x-show="ready" style="display:none">
+    <nav class="tira-tabs red-tabs" aria-label="Secciones">
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'wifi' }" @click="setTab('wifi')" :aria-pressed="tab === 'wifi' ? 'true' : 'false'">Wi-Fi</button>
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'name' }" @click="setTab('name')" :aria-pressed="tab === 'name' ? 'true' : 'false'">Nombre y punto de acceso</button>
+    </nav>
+
+    {# ---------------------------------------------------------- Wi-Fi #}
+    <section class="tira-body" x-show="tab === 'wifi'">
+      <p class="tira-empty red-off" x-show="wifiOff">No disponible en este equipo. Esta pantalla solo funciona en la Raspberry Pi.</p>
+
+      <div class="tira-row" x-show="!wifiOff">
+        <div class="tira-text">
+          <h3 class="tira-label" x-text="scanned ? status() : 'Mirando la red…'"></h3>
+          <p class="tira-hint">Si cambias de red, esta pantalla sigue funcionando, pero el móvil y el Mac tendrán que volver a conectarse.</p>
+        </div>
+        <button type="button" class="btn tira-go" :disabled="!!(scanning || busy)" @click="scan()">{{ icons.restart() }} Buscar de nuevo</button>
+      </div>
+
+      <p class="red-busy" x-show="busy" x-text="busy" role="status"></p>
+
+      <div class="tira-row" x-show="!wifiOff && conn.state === 'wifi'">
+        <div class="tira-text">
+          <h3 class="tira-label">Desconectar y crear punto de acceso</h3>
+          <p class="tira-hint">La Pi deja esta red y crea su propio Wi-Fi.</p>
+        </div>
+        <button type="button" class="btn btn-danger tira-go" :disabled="!!busy" @click="disconnect()">Desconectar</button>
+      </div>
+
+      <p class="tira-empty" x-show="!wifiOff && scanning && nets.length === 0">Buscando redes…</p>
+      <p class="tira-empty" x-show="!wifiOff && scanned && !scanning && nets.length === 0">No veo ninguna red. Acerca la Pi al router y busca de nuevo.</p>
+      <h3 class="tira-label red-sub" x-show="!wifiOff && nets.length > 0">Redes que veo (toca una para conectar; si no tiene clave, déjala vacía)</h3>
+      <template x-for="n in nets" :key="n.name">
+        <button type="button" class="red-net" :class="{ 'is-on': isConnected(n) }" :disabled="!!busy" @click="pick(n)" :title="n.name">
+          <span class="red-net-name" x-text="n.name"></span>
+          <span class="red-net-state" x-show="isConnected(n)">Conectado</span>
+          <span class="red-bars" :aria-label="'Señal ' + n.pct + ' por ciento'" role="img">
+            <template x-for="i in [0, 1, 2, 3]" :key="i"><i :class="{ on: barOn(n, i) }" :style="'height:' + (6 + i * 5) + 'px'"></i></template>
+          </span>
+          <span class="red-pct" x-text="n.pct + '%'"></span>
+        </button>
+      </template>
+    </section>
+
+    {# ---------------------------------------------------------- Nombre y punto de acceso #}
+    <section class="tira-body" x-show="tab === 'name'" style="display:none">
+      <p class="red-busy" x-show="busy" x-text="busy" role="status"></p>
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">Nombre de la Pi en la red</h3>
+          <p class="tira-hint" x-show="!hostOff">Así entras desde el móvil o el Mac: <b class="red-addr" x-text="address()"></b></p>
+          <p class="tira-hint" x-show="hostOff && hostLoaded">No disponible en este equipo.</p>
+        </div>
+        <button type="button" class="btn tira-go" :disabled="!!(hostOff || busy)" @click="changeHost()">Cambiar</button>
+      </div>
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">Punto de acceso de la Pi</h3>
+          <p class="tira-hint">Cuando no hay otro Wi-Fi, la Pi crea el suyo: <b class="red-addr" x-text="hotspotName()"></b></p>
+        </div>
+      </div>
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">Clave del punto de acceso</h3>
+          <p class="tira-hint">Clave actual: <b class="red-addr" x-text="pwShown()"></b></p>
+        </div>
+        <button type="button" class="btn tira-go" @click="showPw = !showPw" x-text="showPw ? 'Ocultar' : 'Ver'"></button>
+        <button type="button" class="btn tira-go" :disabled="!!(wifiOff || busy)" @click="changeHotspotPassword()">Cambiar</button>
+      </div>
+    </section>
+  </div>
+</main>
+{% endblock %}

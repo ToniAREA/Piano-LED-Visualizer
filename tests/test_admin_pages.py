@@ -343,3 +343,58 @@ def test_get_settings_reports_every_light_speed(env):
     st.usersettings = type("U", (), {"get_setting_value": lambda self, k: values.get(k, "5")})()
     data = client.get("/api/get_settings").get_json()
     assert (data["fadingspeed"], data["velocity_speed"], data["pedal_speed"]) == ("1500", "3000", "4000")
+
+
+def test_red_page(env):
+    client, _ = env
+    _with_pin(client)
+    html = _html(client, "/touch/admin/red")
+    assert re.search(r'<h1 class="hello">\s*Red', html)
+    assert "Modo adulto" in html and 'data-theme="noche"' in html
+    assert 'href="/touch/admin"' in html
+    assert "touch/admin_red.js" in html and 'x-data="adminRed()"' in html
+    for text in ("Wi-Fi", "Nombre y punto de acceso", "Buscar de nuevo", "Desconectar y crear punto de acceso",
+                 "Redes que veo", "No disponible en este equipo", "Nombre de la Pi en la red",
+                 "Punto de acceso de la Pi", "Clave del punto de acceso", "tendrán que volver a conectarse"):
+        assert text in html, text
+    assert not re.search(r"<select|type=\"(color|range)\"|innerHTML|outerHTML|insertAdjacentHTML|x-html", html)
+
+
+def test_red_page_redirects_without_pin(env):
+    client, _ = env
+    r = client.get("/touch/admin/red")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/touch/primer-pin")
+
+
+def test_red_endpoints_on_this_equipment_answer_a_json_error_the_page_handles(env):
+    """On the dev Mac (PlatformNull) the old endpoints raise → HTTP 500 and the page shows «no disponible»."""
+    from lib.platform import PlatformNull
+    from webinterface import app_state
+    client, _ = env
+    _with_pin(client)
+    assert client.post("/touch/api/admin/login", json={"pin": "1234"}).status_code == 200
+    old = app_state.platform
+    app_state.platform = PlatformNull()
+    client.application.config["PROPAGATE_EXCEPTIONS"] = False
+    try:
+        assert client.get("/api/get_wifi_list").status_code == 500
+        assert client.get("/api/get_local_address").status_code == 500
+        r = client.get("/api/change_setting?setting_name=hotspot_password&value=12345678")
+        assert r.status_code == 200 and r.get_json()["success"] is False
+    finally:
+        app_state.platform = old
+        client.application.config["PROPAGATE_EXCEPTIONS"] = None
+
+
+def test_change_local_address_keeps_names_ending_in_local_letters(monkeypatch):
+    """rstrip('.local') used to eat trailing l, o, c, a, '.' from the name («piano» → «pian»)."""
+    import subprocess
+    from lib.platform import PlatformRasp
+    calls = []
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    monkeypatch.setattr("builtins.open", lambda *a, **k: (_ for _ in ()).throw(IOError("no /etc/hosts here")))
+    assert PlatformRasp.change_local_address("piano") is False
+    assert calls[0] == ["sudo", "hostnamectl", "set-hostname", "piano"]
+    calls.clear()
+    PlatformRasp.change_local_address("casa.local")
+    assert calls[0][-1] == "casa"
