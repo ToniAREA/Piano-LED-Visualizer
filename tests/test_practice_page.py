@@ -199,3 +199,11 @@ def test_practice_page_creates_engine_cache_dir(env):
     assert not (songs / "cache").exists()
     assert client.get(_url("a.mid")).status_code == 200
     assert (songs / "cache").is_dir()
+
+
+def test_practice_seg_style_not_overridden():
+    # The lights page once reused the ".seg" class with a two-column rule, which broke the
+    # practice hand/mode selectors and pushed EMPEZAR off the 800x480 screen.
+    css = _read("touch.css")
+    assert len(re.findall(r"^\.seg\s*\{", css, re.M)) == 1
+    assert "repeat(3, minmax(0, 1fr))" in css.split(".seg {", 1)[1].split("}", 1)[0]

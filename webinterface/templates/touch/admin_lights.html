@@ -26,7 +26,7 @@
       </section>
       <section class="lights-card">
         <h2 class="lights-title">Al pulsar teclas</h2>
-        <div class="seg">
+        <div class="mode-pair">
           <button type="button" class="seg-btn" :class="{ 'is-on': lightMode === 'Normal' }" @click="setMode('Normal')">Normal</button>
           <button type="button" class="seg-btn" :class="{ 'is-on': lightMode === 'Fading' }" @click="setMode('Fading')">Se desvanece</button>
         </div>
