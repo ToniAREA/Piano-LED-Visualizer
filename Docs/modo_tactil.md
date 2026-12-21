@@ -26,6 +26,77 @@ http://<ip-de-la-pi>/touch
 - **Ajustes → Usuarios** (con PIN): crear, renombrar y borrar usuarios, cambiar el PIN y
   «Salir de administración». La sesión de adulto caduca tras 10 minutos sin usarla.
 
+## Administración
+
+Zona de adultos de la pantalla: usuarios, colores de las manos, luces, canciones y
+reinicio o apagado de la Pi. Los niños no pueden entrar sin el PIN.
+
+### Cómo entrar y salir
+
+1. En «¿Quién va a tocar?», toca el ⚙ (Ajustes).
+2. Escribe el PIN.
+3. Aparece el menú «Administración» con seis botones grandes: **Usuarios**, **Colores de manos**,
+   **Luces**, **Canciones**, **Sistema** y **Web completa**. Abajo hay «Cambiar PIN» y
+   «Salir de administración».
+
+La sesión de adulto caduca tras **10 minutos sin usarla**. Si caduca con una página abierta, la
+siguiente acción vuelve a pedir el PIN. Para cerrarla antes, toca **Salir de administración**.
+
+### Colores de manos
+
+Cada usuario tiene su color para la mano izquierda y otro para la derecha. Toca el círculo
+de «Izquierda» o «Derecha» de ese usuario y elige un color de la paleta.
+
+- El color es **por usuario** y vale para **todas sus canciones**, también las que se añadan
+  después.
+- Los niños **no pueden cambiarlo**: es a propósito, para que la pantalla y las luces no se
+  desconfiguren. Solo se cambia aquí, con el PIN.
+- Si eliges el mismo color para las dos manos, la pantalla lo avisa.
+- El cambio se aplica **la próxima vez que se abre una canción**.
+
+### Luces
+
+- **Brillo**: un solo control para las teclas y las animaciones, de 10 % a 100 % (− y + de 10 en 10).
+- **Color de las teclas**: el color con el que se encienden las teclas al tocarlas. Al elegirlo se
+  **para cualquier animación** que esté en marcha. «Arcoíris» es el último círculo.
+- **Al pulsar teclas**: **Normal** o **Se desvanece** (la luz de la tecla se apaga poco a poco).
+- **Animaciones**: Arcoíris, Respirar, Fuegos artificiales, Aurora y Chimenea. «Parar animación»
+  la detiene.
+- **Apagar luces**: para las animaciones y apaga la tira. Si tienes configurada la luz de fondo,
+  esa **sigue encendida**.
+
+### Canciones
+
+Lista de todas las canciones, con «Buscar…» (teclado de la pantalla) y filtro por género.
+
+- **Editar**: cambia el **título** (el teclado tiene una tecla «123» con números y signos), el
+  **género**, el **nivel**, las **manos** (una o dos), **Curso** o **Repertorio** y, si es del
+  curso, el número de **lección**. Se guarda con «Guardar».
+- **Borrar**: quita la canción **y también las puntuaciones de todos los usuarios** en esa
+  canción. **No se puede deshacer.** Una canción que se está tocando en ese momento no se puede borrar.
+- **Subir canción**: solo archivos **`.mid`**, de **5 MB como máximo**.
+  - Desde la pantalla: «Subir canción» y elige el archivo.
+  - **Desde el móvil** (lo más cómodo): con el móvil en la **misma Wi-Fi** que la Pi, abre
+    `http://pianoledvisualizer.local/touch/admin/canciones`, escribe el PIN y toca
+    «Subir canción»: se abre el selector de archivos del móvil.
+- Las canciones nuevas salen como **«Sin clasificar»** hasta que las edites.
+
+### Sistema
+
+- **Reiniciar el programa**: para cuando algo parezca atascado (luces o pantalla que no
+  responden). Tarda unos 30 segundos.
+- **Reiniciar la Pi**: si lo anterior no lo arregla. Tarda **1–2 minutos**.
+- **Apagar la Pi**: antes de desenchufar el piano de la corriente. Espera a que la luz verde
+  de la Pi **deje de parpadear** y entonces ya puedes desenchufarla. Para volver a encenderla hay
+  que desenchufarla y enchufarla otra vez.
+
+Cada botón pide confirmación. Si algo falla, un mensaje lo dice en pantalla.
+
+### Web completa
+
+«Web completa» abre la interfaz web original, con todos los ajustes avanzados. Para los
+cambios de adulto también pide el PIN.
+
 ## Catálogo de canciones (`Songs/catalog.json`)
 
 El catálogo lista **todos** los `.mid` de `Songs/` (salvo los que llevan `_#` en el nombre).
