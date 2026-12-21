@@ -1,0 +1,32 @@
+# Piano LED Visualizer — kiosk: full-screen Chromium on http://localhost/touch
+# under the cage Wayland compositor, on tty1 of the official 7" touch screen.
+# Installed (with --user/--dir substituted) by scripts/kiosk/install_kiosk.sh.
+# start_kiosk.sh waits until the visualizer answers /touch before launching.
+[Unit]
+Description=Piano LED Visualizer kiosk (cage + Chromium)
+After=visualizer.service systemd-user-sessions.service getty@tty1.service plymouth-quit-wait.service dbus.socket systemd-logind.service
+Wants=visualizer.service dbus.socket systemd-logind.service
+Conflicts=getty@tty1.service
+ConditionPathExists=/dev/tty1
+
+[Service]
+Type=simple
+User=plv
+ExecStart=/home/Piano-LED-Visualizer/scripts/kiosk/start_kiosk.sh
+Restart=always
+RestartSec=3
+# Give the kiosk user a real logind session on tty1 so cage can take the seat.
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland
+
+[Install]
+WantedBy=graphical.target
