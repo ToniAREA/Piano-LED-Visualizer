@@ -10,34 +10,35 @@
   var pinOverlayOpen = false;  // true while the PIN pad overlay is on screen
 
   var ERRORS = {
-    empty: "Escribe un nombre.",
-    too_long: "Como mucho " + MAX_NAME + " letras.",
-    duplicate: "Ya hay alguien con ese nombre.",
-    wrong_pin: "PIN incorrecto. Prueba otra vez.",
-    invalid_pin: "El PIN tiene que tener de 4 a 8 números.",
-    pin_already_set: "Ya hay un PIN creado.",
-    not_found: "Ese usuario ya no existe.",
-    no_profile: "Primero elige quién va a tocar.",
-    invalid_theme: "Ese tema no existe.",
-    invalid_avatar: "Ese avatar no existe.",
-    admin_required: "Hace falta el PIN de administrador.",
-    cancelled: "Hace falta el PIN de administrador.",
-    invalid_song: "Esa canción no se puede usar.",
-    invalid_color: "Ese color no se puede usar.",
-    exists: "Ya hay una canción con ese nombre.",
-    not_midi: "El archivo no es un MIDI válido.",
-    too_large: "El archivo es demasiado grande (máx. 5 MB).",
-    song_in_use: "Esa canción está sonando; párala primero.",
-    invalid_field: "Algún dato no es válido.",
-    catalog_error: "No se pudo guardar el catálogo.",
-    network: "No hay conexión con el piano. Prueba otra vez."
+    empty: "Escribe un nombre",
+    too_long: "Como mucho " + MAX_NAME + " letras",
+    duplicate: "Ya hay alguien con ese nombre",
+    wrong_pin: "PIN incorrecto. Prueba otra vez",
+    invalid_pin: "El PIN tiene que tener de 4 a 8 números",
+    pin_already_set: "Ya hay un PIN creado",
+    not_found: "Ese usuario ya no existe",
+    no_profile: "Primero elige quién va a tocar",
+    invalid_theme: "Ese tema no existe",
+    invalid_avatar: "Ese avatar no existe",
+    admin_required: "Hace falta el PIN de administrador",
+    cancelled: "Hace falta el PIN de administrador",
+    invalid_song: "Esa canción no se puede usar",
+    invalid_color: "Ese color no se puede usar",
+    exists: "Ya hay una canción con ese nombre",
+    not_midi: "El archivo no es un MIDI válido",
+    too_large: "El archivo es demasiado grande (máx. 5 MB)",
+    song_in_use: "Esa canción está sonando; párala primero",
+    invalid_field: "Algún dato no es válido",
+    catalog_error: "No se pudo guardar el catálogo",
+    bad_name: "Cambia el nombre del archivo: no puede llevar & # % + ' \"",
+    network: "No hay conexión con el piano. Prueba otra vez"
   };
 
   function errorText(code) {
-    return ERRORS[code] || "Algo ha fallado. Prueba otra vez.";
+    return ERRORS[code] || "Algo ha fallado. Prueba otra vez";
   }
 
-  function tooLong(max) { return "Como mucho " + max + " letras."; }
+  function tooLong(max) { return "Como mucho " + max + " letras"; }
 
   // ---------------------------------------------------------------- API client
   function api(path, body) {
@@ -271,7 +272,7 @@
       },
       ok: function () {
         if (this.disabled) return;
-        if (this.digits.length < PIN_MIN) { this.fail("Mínimo " + PIN_MIN + " números."); return; }
+        if (this.digits.length < PIN_MIN) { this.fail("Mínimo " + PIN_MIN + " números"); return; }
         var pin = this.digits;
         var self = this;
         if (this.step === "login") {
@@ -293,7 +294,7 @@
           if (pin !== this.first) {
             this.step = this.step === "repeat" ? "create" : "new";
             this.first = "";
-            this.fail("No coinciden. Empieza otra vez.");
+            this.fail("No coinciden. Empieza otra vez");
             return;
           }
           this.busy = true;
@@ -304,14 +305,14 @@
         var self = this;
         api("/touch/api/admin/first_pin", { pin: pin }).then(function (res) {
           if (res.data && res.data.error === "pin_already_set") {
-            toastNextPage("Ya hay un PIN de administrador.");
+            toastNextPage("Ya hay un PIN de administrador");
             window.location.href = "/touch";
             return;
           }
           if (res.ok) {
             self.msg = "¡PIN creado!";
             self.msgOk = true;
-            toastNextPage("¡Listo! Ahora crea los usuarios con «+ Nuevo».");
+            toastNextPage("¡Listo! Ahora crea los usuarios con «+ Nuevo»");
             setTimeout(function () { window.location.href = "/touch"; }, 700);
             return;
           }
@@ -327,7 +328,7 @@
           if (res.ok) { self.close(true); return; }
           if (res.data.error === "admin_required") {
             self.close(false);
-            toast("La sesión de administración ha caducado. Prueba otra vez.");
+            toast("La sesión de administración ha caducado. Prueba otra vez");
             return;
           }
           if (self.handle(res)) { self.step = "current"; return; }
@@ -551,7 +552,7 @@
           });
         }).then(function (name) {
           if (!name) return;
-          toastNextPage("¡Hola, " + name + "! Toca tu tarjeta para empezar.");
+          toastNextPage("¡Hola, " + name + "! Toca tu tarjeta para empezar");
           window.location.reload();
         });
       },
@@ -615,7 +616,7 @@
         createUserDialog().then(function (name) {
           if (!name) return;
           self.load();
-          toast("Usuario «" + name + "» creado.");
+          toast("Usuario «" + name + "» creado");
         });
       },
       rename: function (p) {
@@ -632,7 +633,7 @@
         }).then(function (name) {
           if (!name || name === p.name) return;
           self.load();
-          toast("Ahora se llama «" + name + "».");
+          toast("Ahora se llama «" + name + "»");
         });
       },
       remove: function (p) {
@@ -647,7 +648,7 @@
           return adminCall("/touch/api/admin/profiles/" + p.id + "/delete");
         }).then(function (res) {
           if (!res) return;
-          if (res.ok) toast("Usuario borrado.");
+          if (res.ok) toast("Usuario borrado");
           else if (res.data.error !== "cancelled") toast(errorText(res.data.error));
           self.load();
         });
@@ -661,17 +662,21 @@
       if (!ok) return false;
       return requestPin({ mode: "change" });
     }).then(function (changed) {
-      if (changed) toast("PIN cambiado.");
+      if (changed) toast("PIN cambiado");
       return changed;
     });
   }
 
-  function adminLogout() {
+  /** The one way out of the admin area (hub back, «Salir», return after a restart): end the
+      admin session on the server, then go to the picker. text: toast shown there (null: none). */
+  function leaveAdmin(text) {
     return api("/touch/api/admin/logout", {}).then(function () {
-      toastNextPage("Has salido de administración.");
+      if (text) toastNextPage(text);
       window.location.href = "/touch";
     });
   }
+
+  function adminLogout() { return leaveAdmin("Has salido de administración"); }
 
   /** Shared start of every admin page: ask for the PIN or leave to the picker. */
   function adminPageInit(component, then) {
@@ -805,6 +810,7 @@
       send: function (path) {
         return adminGet(path).then(function (res) {
           if (res.ok && res.data.success !== false) return true;
+          if (!res.ok && res.data.error === "cancelled") return false;  // PIN cancelled: silent
           toast(errorText(res.ok ? "" : res.data.error));
           return false;
         });
@@ -865,14 +871,14 @@
   var SYSTEM_ACTIONS = {
     restart_visualizer: {
       title: "¿Reiniciar el programa?",
-      text: "Las luces y esta pantalla se apagan un momento y vuelven solas.",
-      ok: "Reiniciar", wait: "Reiniciando… espera un minuto",
+      text: "Las luces y esta pantalla se apagan un momento y vuelven solas. Tarda menos de un minuto.",
+      ok: "Reiniciar", wait: "Reiniciando… tarda menos de un minuto",
       fail: "No se ha podido reiniciar el programa.", giveUpMs: 25000, deadlineMs: 180000
     },
     restart_rpi: {
       title: "¿Reiniciar la Pi?",
       text: "Se apaga todo y vuelve a arrancar. Tarda un par de minutos.",
-      ok: "Reiniciar", wait: "Reiniciando… espera un minuto",
+      ok: "Reiniciar", wait: "Reiniciando… tarda un par de minutos",
       fail: "No se ha podido reiniciar la Pi.", giveUpMs: 90000, deadlineMs: 300000
     },
     turnoff_rpi: {
@@ -945,7 +951,7 @@
           self._poll = null;
           if (failText) { self.waiting = null; toast(failText); }
         };
-        var back = function () { finish(null); window.location.href = "/touch"; };
+        var back = function () { finish(null); leaveAdmin(null); };
 
         var url = "/api/change_setting?setting_name=" + encodeURIComponent(setting) + "&value=0";
         adminRequest(function () {
@@ -963,7 +969,8 @@
               watch.sentOk = Date.now();  // but keep the give-up timer in case the server is still up
               return;
             }
-            finish(res.data.error === "cancelled" ? errorText("cancelled") : action.fail);
+            if (res.data.error === "cancelled") { finish(null); self.waiting = null; return; }  // silent
+            finish(action.fail);
           });
 
         this._poll = setInterval(function () {
@@ -1031,6 +1038,8 @@
     s._lesson = s.section === "curso" ? (s.lesson ? "Curso · Lección " + s.lesson : "Curso") : "";
     return s;
   }
+
+  var SONG_GONE = "Esa canción ya no existe";
 
   function adminSongs(config) {
     // Non-reactive (like catalog.js): written on every scroll event, so kept out of Alpine's data.
@@ -1166,8 +1175,8 @@
             return;
           }
           if (res.data.error === "cancelled") return;
+          if (res.data.error === "not_found") { toast(SONG_GONE); self.edit = null; self.load(); return; }
           toast(errorText(res.data.error));
-          if (res.data.error === "not_found") { self.edit = null; self.load(); }
         });
       },
 
@@ -1176,7 +1185,7 @@
         var self = this;
         confirmAsk({
           title: "¿Borrar la canción?",
-          text: "Se borrará “" + s.title + "” y las puntuaciones de todos en esa canción. No se puede deshacer.",
+          text: "Se borrará “" + s.title + "” y las puntuaciones y favoritas de todos en esa canción. No se puede deshacer.",
           okLabel: "Borrar",
           danger: true
         }).then(function (yes) {
@@ -1192,7 +1201,7 @@
             return;
           }
           if (res.data.error === "not_found") {
-            toast("Esa canción ya no existe.");
+            toast(SONG_GONE);
             self.load();
             return;
           }

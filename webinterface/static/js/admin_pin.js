@@ -263,4 +263,31 @@
     }
     document.addEventListener('DOMContentLoaded', patchJquery);
     window.addEventListener('load', patchJquery);
+
+    // ---- way back to the touch UI ------------------------------------------------
+    // «Web completa» in the touch admin hub opens this interface with the admin session
+    // still on. This fixed button ends that session and goes back to the touch picker,
+    // so the kiosk is never left on the full web with adult rights. Bottom-right: the left
+    // corner holds the old UI's sidebar buttons; here it only covers the footer's GitHub link.
+    var TOUCH_URL = '/touch';
+    var LOGOUT_URL = '/touch/api/admin/logout';
+
+    function addTouchButton() {
+        if (document.getElementById('plv-back-to-touch')) return;
+        var btn = h('button', 'position:fixed;right:8px;bottom:8px;z-index:2147483000;min-width:64px;' +
+            'min-height:64px;padding:0 18px;border-radius:14px;border:1px solid #475569;background:#1e293b;' +
+            'color:#f1f5f9;font:600 17px system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.45);' +
+            'cursor:pointer;touch-action:manipulation', '\u2190 Modo t\u00e1ctil');
+        btn.id = 'plv-back-to-touch';
+        btn.type = 'button';
+        btn.setAttribute('aria-label', 'Volver al modo táctil (cierra la sesión de administración)');
+        btn.addEventListener('click', function () {
+            btn.disabled = true;
+            var go = function () { window.location.href = TOUCH_URL; };
+            postJson(LOGOUT_URL, {}).then(go, go);
+        });
+        (document.body || document.documentElement).appendChild(btn);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addTouchButton);
+    else addTouchButton();
 })();

@@ -17,6 +17,7 @@ import shutil
 from subprocess import call
 import subprocess
 import datetime
+import io
 import os
 import math
 from zipfile import ZipFile
@@ -1305,12 +1306,17 @@ def change_setting():
             if not os.path.lexists(old_path):
                 return jsonify(success=False, error="not_found"), 404
             os.rename(old_path, new_path)
+            renames = [(old_path, new_path)]
             try:
                 os.rename(os.path.join(songs_root, "cache", value + ".p"),
                           os.path.join(songs_root, "cache", second_value + ".p"))
             except OSError:
                 logger.info("No cache file for " + value)
 
+        # Catalog entry, scores, settings and favourites follow the song to its new name.
+        from webinterface.views_touch import after_song_renamed
+        for src, dst in renames:
+            after_song_renamed(songs_root, os.path.basename(src), os.path.basename(dst))
         return jsonify(success=True, reload_songs=True)
 
     if setting_name == "remove_song":
@@ -1319,7 +1325,10 @@ def change_setting():
             safe_song_path(songs_root, value, _MIDI_EXTS)
         except SongAdminError:
             return _invalid_song()
-        # Remove the entries themselves: a symlink inside the folder goes, its target stays.
+        # The same clean-up as the touch delete (catalog entry, every profile's rows, the
+        # engine's loaded song), refused while the engine is busy with one of the files.
+        from webinterface.views_touch import after_song_removed, song_engine_busy, song_is_current
+        from lib.song_admin import remove_entry
         if _is_main_group(value):
             try:
                 _, group = _main_group(songs_root, value)
@@ -1327,6 +1336,15 @@ def change_setting():
                 return _invalid_song()
             if not group:
                 return jsonify(success=False, error="not_found"), 404
+        else:
+            if not os.path.lexists(os.path.join(songs_root, value)):
+                return jsonify(success=False, error="not_found"), 404
+            group = [value]
+        current = [f for f in group if song_is_current(songs_root, safe_song_path(songs_root, f))]
+        if current and song_engine_busy():
+            return jsonify(success=False, error="song_in_use"), 409
+        # Remove the entries themselves: a symlink inside the folder goes, its target stays.
+        if _is_main_group(value):
             for fname in group:
                 os.remove(os.path.join(songs_root, fname))
         else:
@@ -1346,10 +1364,13 @@ def change_setting():
             except OSError:
                 logger.info("No cache file for " + value)
 
+        for fname in group:
+            remove_entry(songs_root, fname)
+            after_song_removed(fname, fname in current)
         return jsonify(success=True, reload_songs=True)
 
     if setting_name == "download_song":
-        songs_root = os.path.realpath("Songs")
+        songs_root = _songs_root()
         if not isinstance(value, str) or not value or not os.path.realpath(
                 os.path.join(songs_root, value)).startswith(songs_root + os.sep):
             return jsonify(success=False, error="invalid_song"), 400
@@ -1360,24 +1381,19 @@ def change_setting():
                 return jsonify(success=False, error="invalid_song"), 400
             if not group:
                 return jsonify(success=False, error="not_found"), 404
-            zipObj = ZipFile("Songs/" + value.replace(".mid", "") + ".zip", 'w')
-            songs_count = 0
-            for fname in group:
-                songs_count += 1
-                zipObj.write("Songs/" + fname)
-            zipObj.close()
-            if songs_count == 1:
-                os.remove("Songs/" + value.replace(".mid", "") + ".zip")
-                return send_file(safe_join("../Songs/" + value), mimetype='application/x-csv',
-                                 download_name=value,
-                                 as_attachment=True)
-            else:
-                return send_file(safe_join("../Songs/" + value.replace(".mid", "")) + ".zip",
-                                 mimetype='application/x-csv',
+            if len(group) > 1:
+                # Built in memory: an open route must not write into the songs folder.
+                buffer = io.BytesIO()
+                with ZipFile(buffer, 'w') as zipObj:
+                    for fname in group:
+                        zipObj.write(os.path.join(songs_root, fname), "Songs/" + fname)
+                buffer.seek(0)
+                return send_file(buffer, mimetype='application/x-csv',
                                  download_name=value.replace(".mid", "") + ".zip", as_attachment=True)
-        else:
-            return send_file(safe_join("../Songs/" + value), mimetype='application/x-csv', download_name=value,
-                             as_attachment=True)
+        path = os.path.join(songs_root, value)
+        if not os.path.isfile(path):
+            return jsonify(success=False, error="not_found"), 404
+        return send_file(path, mimetype='application/x-csv', download_name=value, as_attachment=True)
 
     if setting_name == "download_sheet_music":
         songs_root = _songs_root()

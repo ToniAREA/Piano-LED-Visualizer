@@ -107,7 +107,7 @@ def test_colors_and_system_texts():
     text = "\n".join(sources)
     assert "/touch/api/admin/hand_colors" in sources[0]
     for phrase in ("Colores guardados", "Las dos manos tendrán el mismo color",
-                   "Reiniciando… espera un minuto",
+                   "Reiniciando… tarda menos de un minuto", "Reiniciando… tarda un par de minutos",
                    "Apagando… cuando se apague la luz verde de la Pi, ya puedes desenchufarla"):
         assert phrase in text, phrase
 
@@ -116,13 +116,14 @@ def test_error_texts_for_phase3_codes():
     with open(os.path.join(ROOT, "webinterface", "static", "touch", "touch.js"), encoding="utf-8") as f:
         js = f.read()
     expected = {
-        "invalid_song": "Esa canción no se puede usar.",
-        "exists": "Ya hay una canción con ese nombre.",
-        "not_midi": "El archivo no es un MIDI válido.",
-        "too_large": "El archivo es demasiado grande (máx. 5 MB).",
-        "song_in_use": "Esa canción está sonando; párala primero.",
-        "invalid_field": "Algún dato no es válido.",
-        "catalog_error": "No se pudo guardar el catálogo.",
+        "invalid_song": "Esa canción no se puede usar",
+        "exists": "Ya hay una canción con ese nombre",
+        "not_midi": "El archivo no es un MIDI válido",
+        "too_large": "El archivo es demasiado grande (máx. 5 MB)",
+        "song_in_use": "Esa canción está sonando; párala primero",
+        "invalid_field": "Algún dato no es válido",
+        "catalog_error": "No se pudo guardar el catálogo",
+        "bad_name": "Cambia el nombre del archivo: no puede llevar & # % + ' \\\"",
     }
     for code, text in expected.items():
         assert f'{code}: "{text}"' in js, code
@@ -190,9 +191,9 @@ def test_songs_admin_page(env):
                  "/touch/api/admin/songs/update"):
         assert path in songs, path
     assert "Subiendo…" in html
-    assert "Se borrará “" in songs and "” y las puntuaciones de todos en esa canción. No se puede deshacer." in songs
+    assert "Se borrará “" in songs and "” y las puntuaciones y favoritas de todos en esa canción. No se puede deshacer." in songs
     assert "FormData" in js
-    assert "symbols: true" in songs and "Esa canción ya no existe." in songs
+    assert "symbols: true" in songs and 'SONG_GONE = "Esa canción ya no existe"' in js and "toast(SONG_GONE)" in songs
     # Only the title asks for the «123» layer; other keyboard callers keep letters only.
     assert len(re.findall(r"requestText\(\{ title[^}]*symbols: true", js)) == 1
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|x-html", html)

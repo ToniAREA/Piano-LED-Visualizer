@@ -305,8 +305,13 @@ class ProfileManager:
                 "ON CONFLICT(profile_id) DO UPDATE SET lh_color=excluded.lh_color, rh_color=excluded.rh_color",
                 (profile_id, lh, rh)
             )
-            cur.execute("UPDATE learning_settings SET lh_color=?, rh_color=? WHERE profile_id=?",
-                        (lh, rh, profile_id))
+            # prev_* too: the old UI's LED toggle restores prev_* when a hand is switched on,
+            # so it must hold the adult's colour. A hand that is off keeps colour 8 (no light).
+            cur.execute(
+                "UPDATE learning_settings SET prev_lh_color=?, prev_rh_color=?, "
+                "lh_color=CASE WHEN lh_active=1 THEN ? ELSE 8 END, "
+                "rh_color=CASE WHEN rh_active=1 THEN ? ELSE 8 END WHERE profile_id=?",
+                (lh, rh, lh, rh, profile_id))
             conn.commit()
 
     # --------------- Highscore and Learning segment operations ---------------
@@ -323,8 +328,8 @@ class ProfileManager:
                     (profile_id, song)
                 )
                 cur.execute(
-                    "INSERT OR IGNORE INTO learning_settings(profile_id, song_name, loop, tempo, hands, mute_hands, wrong_notes, future_notes, mistakes, start, end, lh_color, rh_color, prev_lh_color, prev_rh_color, lh_active, rh_active) VALUES(?,?,1,100,0,0,1,0,0,0,100,?,?,0,0,1,1)",
-                    (profile_id, song, hc["lh"], hc["rh"])
+                    "INSERT OR IGNORE INTO learning_settings(profile_id, song_name, loop, tempo, hands, mute_hands, wrong_notes, future_notes, mistakes, start, end, lh_color, rh_color, prev_lh_color, prev_rh_color, lh_active, rh_active) VALUES(?,?,1,100,0,0,1,0,0,0,100,?,?,?,?,1,1)",
+                    (profile_id, song, hc["lh"], hc["rh"], hc["lh"], hc["rh"])
                 )
             conn.commit()
 
@@ -386,8 +391,8 @@ class ProfileManager:
             hc = self._hand_colors(cur, profile_id)
             # Make sure row exists, we enter defaults first
             cur.execute(
-                "INSERT OR IGNORE INTO learning_settings(profile_id, song_name, loop, tempo, hands, mute_hands, wrong_notes, future_notes, mistakes, start, end, lh_color, rh_color, prev_lh_color, prev_rh_color, lh_active, rh_active) VALUES(?,?,1,100,0,0,1,0,0,0,100,?,?,0,0,1,1)",
-                (profile_id, song_name, hc["lh"], hc["rh"])
+                "INSERT OR IGNORE INTO learning_settings(profile_id, song_name, loop, tempo, hands, mute_hands, wrong_notes, future_notes, mistakes, start, end, lh_color, rh_color, prev_lh_color, prev_rh_color, lh_active, rh_active) VALUES(?,?,1,100,0,0,1,0,0,0,100,?,?,?,?,1,1)",
+                (profile_id, song_name, hc["lh"], hc["rh"], hc["lh"], hc["rh"])
             )
             # Update
             cur.execute(
@@ -404,6 +409,22 @@ class ProfileManager:
             cur = conn.cursor()
             for table in ("highscores", "learning_settings", "favorites"):
                 cur.execute(f"DELETE FROM {table} WHERE song_name=?", (song_name,))
+            conn.commit()
+
+    def rename_song(self, old_name: str, new_name: str) -> None:
+        """Move every profile's rows for a song to its new name; rows already under the
+        new name (left over from an earlier song) are replaced."""
+        with self._lock, self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
+            tables = {r[0] for r in cur.fetchall()}
+            for table in ("highscores", "learning_settings", "favorites", "lesson_progress"):
+                if table not in tables:  # lesson_progress arrives with a later phase
+                    continue
+                cur.execute(f"PRAGMA table_info({table})")
+                if "song_name" in {r[1] for r in cur.fetchall()}:
+                    cur.execute(f"UPDATE OR REPLACE {table} SET song_name=? WHERE song_name=?",
+                                (new_name, old_name))
             conn.commit()
 
     def delete_profile(self, profile_id: int):

@@ -23,8 +23,9 @@ http://<ip-de-la-pi>/touch
   cabecera abre «Mi perfil».
 - **Mi perfil** (sin PIN): 6 temas (Noche, Océano, Bosque, Atardecer, Caramelo y Clásico)
   y 20 avatares. Cada usuario cambia solo los suyos.
-- **Ajustes → Usuarios** (con PIN): crear, renombrar y borrar usuarios, cambiar el PIN y
-  «Salir de administración». La sesión de adulto caduca tras 10 minutos sin usarla.
+- **⚙ Ajustes** (con PIN): abre el menú «Administración» (usuarios, colores de manos, luces,
+  canciones, sistema y web completa), con «Cambiar PIN» y «Salir de administración». Ver
+  [Administración](#administración).
 
 ## Administración
 
@@ -40,7 +41,9 @@ reinicio o apagado de la Pi. Los niños no pueden entrar sin el PIN.
    «Salir de administración».
 
 La sesión de adulto caduca tras **10 minutos sin usarla**. Si caduca con una página abierta, la
-siguiente acción vuelve a pedir el PIN. Para cerrarla antes, toca **Salir de administración**.
+siguiente acción vuelve a pedir el PIN. Para cerrarla antes, toca **Salir de administración** (o la
+flecha ← del menú). Al reiniciar el programa o la Pi la sesión también se cierra: ⚙ vuelve a pedir
+el PIN.
 
 ### Colores de manos
 
@@ -72,20 +75,23 @@ Lista de todas las canciones, con «Buscar…» (teclado de la pantalla) y filtr
 - **Editar**: cambia el **título** (el teclado tiene una tecla «123» con números y signos), el
   **género**, el **nivel**, las **manos** (una o dos), **Curso** o **Repertorio** y, si es del
   curso, el número de **lección**. Se guarda con «Guardar».
-- **Borrar**: quita la canción **y también las puntuaciones de todos los usuarios** en esa
-  canción. **No se puede deshacer.** Una canción que se está tocando en ese momento no se puede borrar.
-- **Subir canción**: solo archivos **`.mid`**, de **5 MB como máximo**.
+- **Borrar**: quita la canción **y también las puntuaciones y favoritas de todos los usuarios**
+  en esa canción. **No se puede deshacer.** Una canción que se está tocando en ese momento no se puede borrar.
+- **Subir canción**: solo archivos **`.mid`**, de **5 MB como máximo**. El nombre del archivo no
+  puede llevar `& # % + ' "`: si los lleva, cambia el nombre antes de subirlo.
   - Desde la pantalla: «Subir canción» y elige el archivo.
   - **Desde el móvil** (lo más cómodo): con el móvil en la **misma Wi-Fi** que la Pi, abre
-    `http://pianoledvisualizer.local/touch/admin/canciones`, escribe el PIN y toca
-    «Subir canción»: se abre el selector de archivos del móvil.
+    `http://pianoledvisualizer.local/touch/admin/canciones` o
+    `http://<ip-de-la-pi>/touch/admin/canciones`, escribe el PIN y toca «Subir canción»: se
+    abre el selector de archivos del móvil. En algunos móviles Android la dirección `.local` no
+    funciona: usa entonces la de la IP.
 - Las canciones nuevas salen como **«Sin clasificar»** hasta que las edites.
 
 ### Sistema
 
 - **Reiniciar el programa**: para cuando algo parezca atascado (luces o pantalla que no
-  responden). Tarda unos 30 segundos.
-- **Reiniciar la Pi**: si lo anterior no lo arregla. Tarda **1–2 minutos**.
+  responden). Tarda **menos de un minuto**.
+- **Reiniciar la Pi**: si lo anterior no lo arregla. Tarda **un par de minutos**.
 - **Apagar la Pi**: antes de desenchufar el piano de la corriente. Espera a que la luz verde
   de la Pi **deje de parpadear** y entonces ya puedes desenchufarla. Para volver a encenderla hay
   que desenchufarla y enchufarla otra vez.
@@ -94,8 +100,11 @@ Cada botón pide confirmación. Si algo falla, un mensaje lo dice en pantalla.
 
 ### Web completa
 
-«Web completa» abre la interfaz web original, con todos los ajustes avanzados. Para los
-cambios de adulto también pide el PIN.
+«Web completa» abre la interfaz web original, con todos los ajustes avanzados. La sesión de
+adulto sigue abierta allí (si caduca, los cambios de adulto vuelven a pedir el PIN).
+
+Para volver, toca el botón **«← Modo táctil»** de la esquina inferior derecha: cierra la sesión
+de adulto y vuelve a «¿Quién va a tocar?».
 
 ## Catálogo de canciones (`Songs/catalog.json`)
 

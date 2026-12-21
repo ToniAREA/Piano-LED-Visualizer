@@ -4,6 +4,7 @@ import os
 import tempfile
 import threading
 import time
+import uuid
 from typing import Callable, Optional
 
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -13,6 +14,9 @@ MAX_FAILURES = 5
 LOCKOUT_SECONDS = 60
 PIN_MIN_LEN = 4
 PIN_MAX_LEN = 8
+# Changes on every start of the program. An admin session carries the id of the server
+# that granted it, so a restart (or a reboot) always asks for the PIN again.
+SERVER_ID = uuid.uuid4().hex[:12]
 
 
 def _valid_pin_format(pin) -> bool:
@@ -45,7 +49,9 @@ def load_or_create_secret_key(path: str) -> bytes:
 
 
 class AdminAuth:
-    def __init__(self, data_dir: str, clock: Callable[[], float] = time.time):
+    def __init__(self, data_dir: str, clock: Callable[[], float] = time.time,
+                 server_id: Optional[str] = None):
+        self.server_id = server_id or SERVER_ID
         self._dir = str(data_dir)
         self._path = os.path.join(self._dir, "admin.json")
         self._clock = clock
@@ -125,6 +131,7 @@ class AdminAuth:
     # --- session -------------------------------------------------------
     def grant_session(self, session) -> None:
         session["admin_until"] = self._clock() + SESSION_SECONDS
+        session["admin_server"] = self.server_id
 
     def login(self, session, pin: str) -> bool:
         if not self.check_pin(pin):
@@ -133,6 +140,8 @@ class AdminAuth:
         return True
 
     def is_admin(self, session) -> bool:
+        if session.get("admin_server") != self.server_id:
+            return False  # granted by an earlier run of the program
         until = session.get("admin_until")
         if not isinstance(until, (int, float)) or isinstance(until, bool):
             return False
@@ -144,3 +153,4 @@ class AdminAuth:
 
     def logout(self, session) -> None:
         session.pop("admin_until", None)
+        session.pop("admin_server", None)

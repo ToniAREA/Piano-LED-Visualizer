@@ -4,13 +4,13 @@ import os
 import sqlite3
 import threading
 import time
-import uuid
 
 from flask import current_app, flash, jsonify, redirect, render_template, request, session, url_for
 
+from lib.admin_auth import SERVER_ID
 from lib.log_setup import logger
-from lib.song_admin import (MAX_UPLOAD_BYTES, SongAdminError, delete_song, safe_song_path, save_upload,
-                            songs_root, update_entry)
+from lib.song_admin import (MAX_UPLOAD_BYTES, SongAdminError, delete_song, rename_entry, safe_song_path,
+                            save_upload, songs_root, update_entry)
 from lib.song_catalog import GENRES, load_catalog
 from webinterface import webinterface, app_state
 
@@ -20,7 +20,7 @@ _STATUS = {
     "wrong_pin": 401, "pin_already_set": 403, "pin_not_set": 403,
     "invalid_song": 400, "invalid_color": 400, "not_found": 404, "locked": 429,
     "exists": 409, "not_midi": 400, "too_large": 400, "invalid_field": 400,
-    "song_in_use": 409, "catalog_error": 500,
+    "song_in_use": 409, "catalog_error": 500, "bad_name": 400,
 }
 
 
@@ -127,8 +127,8 @@ def touch_me_favorites_set():
 
 # --- admin status / login (unguarded) ---------------------------------------
 # Changes on every start, so the system page can tell a restarted server from one
-# that never went away (a restart command that failed).
-_SERVER_ID = uuid.uuid4().hex[:12]
+# that never went away (a restart command that failed). Admin sessions are bound to it.
+_SERVER_ID = SERVER_ID
 
 
 @webinterface.route("/touch/api/admin/status", methods=["GET"])
@@ -311,21 +311,61 @@ def touch_admin_song_delete():
         path = safe_song_path(root, name, (".mid",))
     except SongAdminError as e:
         return _error(e.code)
-    learning = getattr(app_state, "learning", None)
-    current = getattr(learning, "current_song_name", None)
-    # Compared by real path: "x.mid" and a link to it inside the folder are the same song.
-    if isinstance(current, str) and current and "\0" not in current \
-            and os.path.realpath(os.path.join(root, current)) == path and _engine_threads(learning)[1]:
+    was_current = song_is_current(root, path)
+    if was_current and song_engine_busy():
         return _error("song_in_use")
     try:
         delete_song(root, name)
     except SongAdminError as e:
         return _error(e.code)
+    after_song_removed(name, was_current)
+    return jsonify({"success": True})
+
+
+# --- song clean-up shared with the old UI's remove_song / change_song_name --------------
+def song_is_current(root, path):
+    """True when the engine's current song is `path` (compared by real path: "x.mid" and a
+    link to it inside the folder are the same song)."""
+    current = getattr(getattr(app_state, "learning", None), "current_song_name", None)
+    return bool(isinstance(current, str) and current and "\0" not in current
+                and os.path.realpath(os.path.join(root, current)) == path)
+
+
+def song_engine_busy():
+    """True while any engine thread (loading or playing) is alive."""
+    return _engine_threads(getattr(app_state, "learning", None))[1]
+
+
+def after_song_removed(name, was_current):
+    """Forget a deleted song: every profile's rows, the engine's loaded-song cache and,
+    when it was the engine's (idle) current song, the engine's reference to it, so the
+    practice screen finds no song instead of the deleted one."""
     app_state.profile_manager.forget_song(name)
+    learning = getattr(app_state, "learning", None)
     loaded = getattr(learning, "is_loaded_midi", None)
     if isinstance(loaded, dict):
         loaded.pop(name, None)  # its cache file is gone: a re-upload must be parsed again
-    return jsonify({"success": True})
+    if was_current and learning is not None:
+        if isinstance(loaded, dict):
+            loaded.pop(getattr(learning, "current_song_name", None), None)
+        learning.current_song_name = None
+        if isinstance(getattr(learning, "song_tracks", None), list):
+            learning.song_tracks = []
+        notes = getattr(learning, "notes_time", None)
+        if isinstance(notes, list):
+            notes.clear()
+
+
+def after_song_renamed(root, old, new):
+    """Carry a renamed song's catalog entry and every profile's rows over to the new name."""
+    rename_entry(root, old, new)
+    app_state.profile_manager.rename_song(old, new)
+    learning = getattr(app_state, "learning", None)
+    loaded = getattr(learning, "is_loaded_midi", None)
+    if isinstance(loaded, dict):
+        loaded.pop(old, None)
+    if learning is not None and getattr(learning, "current_song_name", None) == old:
+        learning.current_song_name = new
 
 
 @webinterface.route("/touch/api/admin/songs", methods=["GET"])

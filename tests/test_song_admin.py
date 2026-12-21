@@ -433,7 +433,7 @@ def test_upload_rejects_url_unsafe_names(env, name):
     _, st = env
     with pytest.raises(SongAdminError) as e:
         save_upload(str(st.songs), name, MIDI)
-    assert e.value.code == "invalid_song"
+    assert e.value.code == "bad_name"
     assert sorted(os.listdir(st.songs)) == ["cache"]
 
 
@@ -545,9 +545,13 @@ def test_old_main_group_missing_source_404(env):
 def test_download_song_branch_decision(env, monkeypatch, tmp_path):
     from webinterface import views_api
     client, st = env
-    monkeypatch.chdir(tmp_path)  # download_song uses the CWD-relative Songs/
+    monkeypatch.chdir(tmp_path)
     sent = []
-    monkeypatch.setattr(views_api, "send_file", lambda path, **kw: sent.append((path, kw["download_name"])) or "ok")
+
+    def fake_send_file(path, **kw):
+        sent.append((path.getvalue() if hasattr(path, "getvalue") else path, kw["download_name"]))
+        return "ok"
+    monkeypatch.setattr(views_api, "send_file", fake_send_file)
     _song(st, "a_main_theme.mid"); _song(st, "a_main_x.mid")
     assert _setting(client, "download_song", "a_main_theme.mid").status_code == 200
     assert sent[-1][1] == "a_main_theme.mid"
@@ -555,8 +559,10 @@ def test_download_song_branch_decision(env, monkeypatch, tmp_path):
     _song(st, "rec_main.mid"); _song(st, "rec_#1.mid")
     assert _setting(client, "download_song", "rec_main.mid").status_code == 200
     assert sent[-1][1] == "rec_main.zip"
+    import io
     import zipfile
-    with zipfile.ZipFile(st.songs / "rec_main.zip") as z:
+    assert not [n for n in os.listdir(st.songs) if n.endswith(".zip")]  # built in memory
+    with zipfile.ZipFile(io.BytesIO(sent[-1][0])) as z:
         assert sorted(z.namelist()) == ["Songs/rec_#1.mid", "Songs/rec_main.mid"]
     r = _setting(client, "download_song", "nada_main.mid")
     assert r.status_code == 404 and r.get_json()["error"] == "not_found"

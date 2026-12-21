@@ -92,8 +92,9 @@ def save_upload(songs_dir: str, name: str, data: bytes) -> str:
     if not isinstance(name, str):
         raise SongAdminError("invalid_song")
     name = unicodedata.normalize("NFC", name)
-    if "_#" in name or any(c in _UPLOAD_FORBIDDEN or ord(c) < 32 for c in name) \
-            or len(name.encode("utf-8", "surrogatepass")) > _MAX_NAME_BYTES:
+    if "_#" in name or any(c in _UPLOAD_FORBIDDEN or ord(c) < 32 for c in name):
+        raise SongAdminError("bad_name")  # a name the adult can fix by renaming the file
+    if len(name.encode("utf-8", "surrogatepass")) > _MAX_NAME_BYTES:
         raise SongAdminError("invalid_song")
     path = safe_song_path(songs_dir, name)
     if not name.lower().endswith(".mid"):
@@ -193,6 +194,37 @@ def _remove_entry(root, name):
             except (OSError, SongAdminError) as exc:
                 # The song file is already gone; load_catalog drops the stale entry.
                 logger.warning("song_admin: cannot update catalog.json for %s: %s", name, exc)
+
+
+def remove_entry(songs_dir: str, name: str) -> None:
+    """Drop the catalog entry of a song (best effort, like delete_song)."""
+    _remove_entry(os.path.realpath(songs_dir), name)
+
+
+def rename_entry(songs_dir: str, old: str, new: str) -> None:
+    """Move the catalog entry of a renamed song to its new name, keeping its fields.
+    A stale entry already under the new name is replaced. Best effort: an unreadable
+    or unwritable catalog is logged and left as it is."""
+    root = os.path.realpath(songs_dir)
+    with _lock:
+        if not os.path.lexists(os.path.join(root, CATALOG_FILE)):
+            return
+        try:
+            data = _read_raw(root)
+        except SongAdminError:
+            logger.warning("song_admin: catalog.json unreadable; entry for %s not renamed", old)
+            return
+        if not any(isinstance(e, dict) and e.get("file") == old for e in data["songs"]):
+            return
+        songs = [e for e in data["songs"] if not (isinstance(e, dict) and e.get("file") == new)]
+        for e in songs:
+            if isinstance(e, dict) and e.get("file") == old:
+                e["file"] = new
+        data["songs"] = songs
+        try:
+            _write_raw(root, data)
+        except (OSError, SongAdminError) as exc:
+            logger.warning("song_admin: cannot update catalog.json for %s: %s", old, exc)
 
 
 def _optional_text(v):
