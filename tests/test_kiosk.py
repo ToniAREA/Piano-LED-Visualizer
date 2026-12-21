@@ -136,7 +136,7 @@ echo "$*" >> "{tmp_path}/curl-args"
     assert res.returncode == 0, res.stderr
     assert counter.read_text().strip() == "3"  # failed twice, answered the third time
     args = (tmp_path / "curl-args").read_text().splitlines()[0].split()
-    assert args == ["-fsS", "-o", "/dev/null", "http://localhost/touch"]
+    assert args == ["-fsS", "--max-time", "3", "-o", "/dev/null", "http://localhost/touch"]
     assert "cage -- chromium " in res.stdout
 
 
@@ -151,6 +151,32 @@ def test_start_kiosk_launches_anyway_after_max(bindir, tmp_path):
     assert res.returncode == 0, res.stderr
     assert "cage -- chromium " in res.stdout
     assert elapsed < 8
+
+
+def test_start_kiosk_hung_curl_cannot_extend_the_wait(bindir, tmp_path):
+    """A curl that hangs (ignoring --max-time) must not stall the kiosk past PLV_WAIT_MAX."""
+    _stub(bindir, "chromium", "exit 0\n")
+    _stub(bindir, "curl", "sleep 30\n")
+    t0 = time.monotonic()
+    res = _run([START, "--dry-run"], _env(bindir, PLV_WAIT_MAX=2, HOME=tmp_path), timeout=20)
+    elapsed = time.monotonic() - t0
+    assert res.returncode == 0, res.stderr
+    assert "cage -- chromium " in res.stdout
+    assert elapsed < 6, elapsed
+
+
+def test_start_kiosk_flags_are_safe(bindir, tmp_path):
+    res = _run([START, "--dry-run"], _env(bindir, PLV_WAIT_MAX=0, HOME=tmp_path, PLV_BROWSER="chromium"))
+    assert res.returncode == 0, res.stderr
+    assert "--hide-crash-restore-bubble" in res.stdout.split()
+    assert "--no-sandbox" not in res.stdout
+    assert "--remote-debugging" not in res.stdout
+
+
+def test_unit_never_runs_as_root():
+    svc = _unit()["Service"]
+    assert svc.get("User") not in (None, "", "root", "0")
+    assert "--no-sandbox" not in UNIT.read_text()
 
 
 # ---------------------------------------------------------------- install_kiosk.sh
@@ -265,6 +291,66 @@ def test_install_dry_run_writes_nothing(pi):
     # nothing that changes state was executed; read-only queries are allowed
     for call in pi.calls():
         assert any(q in call for q in ("is-enabled", "get-default")), call
+
+
+def test_install_prefers_boot_firmware(pi):
+    legacy = pi.root / "boot" / "cmdline.txt"
+    legacy.write_text("console=tty1 rootwait\n")
+    res = _install(pi)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "consoleblank=0" in pi.cmdline()
+    assert legacy.read_text() == "console=tty1 rootwait\n"
+
+
+def test_install_writes_cmdline_safely_with_backup(pi):
+    original = pi.cmdline()
+    assert _install(pi).returncode == 0
+    fw = pi.root / "boot" / "firmware"
+    assert (fw / "cmdline.txt.plv-bak").read_text() == original
+    assert not list(fw.glob("*.plv-new"))
+    assert not list(pi.unit.parent.glob("*.plv-new"))
+    assert _install(pi).returncode == 0  # the backup is one-time: keeps the original
+    assert (fw / "cmdline.txt.plv-bak").read_text() == original
+
+
+def test_install_replaces_and_restores_other_consoleblank(pi):
+    path = pi.root / "boot" / "firmware" / "cmdline.txt"
+    path.write_text("console=tty1 consoleblank=600 rootwait\n")
+    assert _install(pi).returncode == 0
+    assert path.read_text() == "console=tty1 consoleblank=0 rootwait\n"
+    assert "consoleblank_previous=600" in pi.statefile.read_text()
+    assert _install(pi).returncode == 0
+    assert path.read_text() == "console=tty1 consoleblank=0 rootwait\n"
+    assert _install(pi, "--uninstall").returncode == 0
+    assert path.read_text() == "console=tty1 consoleblank=600 rootwait\n"
+
+
+def test_install_records_lightdm_disabled_on_later_run(pi):
+    """lightdm off at first install (state 0), re-enabled by hand, then a
+    second install disables it: the state must now say 1."""
+    (pi.state / "enabled-lightdm.service").unlink()
+    assert _install(pi).returncode == 0
+    assert "lightdm_disabled=0" in pi.statefile.read_text()
+    (pi.state / "enabled-lightdm.service").touch()
+    assert _install(pi).returncode == 0
+    text = pi.statefile.read_text()
+    assert "lightdm_disabled=1" in text and "lightdm_disabled=0" not in text
+    assert _install(pi, "--uninstall").returncode == 0
+    assert (pi.state / "enabled-lightdm.service").exists()
+
+
+def test_install_refuses_root_user(pi):
+    for user in ("root",):
+        res = _install(pi, "--user", user)
+        assert res.returncode != 0
+        assert not pi.unit.exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="the check is about non-root callers")
+def test_install_requires_root_on_real_system(bindir):
+    res = _run([INSTALL], _env(bindir))
+    assert res.returncode == 1
+    assert "sudo" in res.stderr
 
 
 def test_install_cmdline_fallback(pi):

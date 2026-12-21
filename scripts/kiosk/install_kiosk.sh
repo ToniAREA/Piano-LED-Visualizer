@@ -82,6 +82,26 @@ if [ "$DRY_RUN" -eq 0 ] && [ -z "$R" ] && [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
+# El kiosco nunca corre como root (Chromium como root exige --no-sandbox).
+if [ "$KIOSK_USER" = "root" ]; then
+  echo "El kiosco no puede ejecutarse como root; usa --user con un usuario normal (por defecto plv)." >&2
+  exit 2
+fi
+if [ -z "$R" ]; then
+  if command -v getent >/dev/null 2>&1; then
+    if ! user_entry="$(getent passwd "$KIOSK_USER")"; then
+      echo "No existe el usuario '$KIOSK_USER' en esta Raspberry Pi." >&2
+      exit 2
+    fi
+    if [ "$(echo "$user_entry" | cut -d: -f3)" = "0" ]; then
+      echo "El usuario '$KIOSK_USER' tiene UID 0 (root); el kiosco necesita un usuario normal." >&2
+      exit 2
+    fi
+  else
+    echo "Aviso: sin getent no puedo comprobar que exista el usuario '$KIOSK_USER'." >&2
+  fi
+fi
+
 # Ejecuta (o, en --dry-run, sólo muestra) un comando que cambia el sistema.
 run() {
   echo "+ $*"
@@ -118,6 +138,25 @@ state_set() {
   printf '%s=%s\n' "$1" "$2" >> "$STATE_FILE"
 }
 
+# Cambia key=value aunque ya estuviera (sólo para anotar lightdm_disabled=1).
+state_force() {
+  [ "$DRY_RUN" -eq 0 ] || return 0
+  if [ -f "$STATE_FILE" ] && grep -qE "^$1=" "$STATE_FILE"; then
+    atomic_write "$STATE_FILE" "$(grep -vE "^$1=" "$STATE_FILE"; printf '%s=%s' "$1" "$2")"
+  else
+    state_set "$1" "$2"
+  fi
+}
+
+# Escribe un fichero de forma segura (cmdline.txt está en FAT): primero a un
+# fichero nuevo en la misma carpeta, sync, y después mv por encima del original.
+atomic_write() {
+  local file="$1" content="$2"
+  printf '%s\n' "$content" > "$file.plv-new"
+  sync
+  mv -f "$file.plv-new" "$file"
+}
+
 find_cmdline() {
   if [ -f "$R/boot/firmware/cmdline.txt" ]; then
     echo "$R/boot/firmware/cmdline.txt"
@@ -129,6 +168,7 @@ find_cmdline() {
 # Valor de consoleblank= en la línea de arranque ("" si no aparece).
 consoleblank_value() {
   local word
+  # shellcheck disable=SC2086  # se separan las palabras a propósito
   for word in $1; do
     case "$word" in consoleblank=*) echo "${word#consoleblank=}"; return 0 ;; esac
   done
@@ -137,6 +177,7 @@ consoleblank_value() {
 # Sustituye (o quita, si $3 está vacío) el primer consoleblank= de la línea.
 replace_consoleblank() {
   local line="$1" new="$2" out="" word done_=0
+  # shellcheck disable=SC2086  # se separan las palabras a propósito
   for word in $line; do
     if [ "$done_" -eq 0 ]; then
       case "$word" in
@@ -154,7 +195,11 @@ replace_consoleblank() {
 write_cmdline() {
   local file="$1" line="$2"
   if [ "$DRY_RUN" -eq 0 ]; then
-    printf '%s\n' "$line" > "$file"
+    # copia de seguridad única, la primera vez que se toca
+    if [ ! -e "$file.plv-bak" ]; then
+      cp -p "$file" "$file.plv-bak"
+    fi
+    atomic_write "$file" "$line"
   fi
 }
 
@@ -180,7 +225,7 @@ do_install() {
     echo "+ escribir $UNIT_DST"
     if [ "$DRY_RUN" -eq 0 ]; then
       mkdir -p "$(dirname "$UNIT_DST")"
-      printf '%s\n' "$unit" > "$UNIT_DST"
+      atomic_write "$UNIT_DST" "$unit"
       chmod 644 "$UNIT_DST"
     fi
   fi
@@ -197,7 +242,7 @@ do_install() {
   if ! have_systemctl; then
     echo "+ ${SYSTEMCTL[*]} disable lightdm.service   # sólo si está activado"
   elif [ "$(sc_query is-enabled lightdm.service)" = "enabled" ]; then
-    state_set lightdm_disabled 1
+    state_force lightdm_disabled 1
     run "${SYSTEMCTL[@]}" disable lightdm.service
   else
     state_set lightdm_disabled 0

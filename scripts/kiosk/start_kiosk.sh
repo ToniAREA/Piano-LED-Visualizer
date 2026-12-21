@@ -60,15 +60,37 @@ if [ -z "$BROWSER" ]; then
 fi
 
 # --- 1. Esperar al visualizador (arranque en frío) --------------------------
-waited=0
-while [ "$waited" -lt "$WAIT_MAX" ]; do
-  if curl -fsS -o /dev/null "$URL" 2>/dev/null; then
+# Plazo real: ni un curl colgado puede alargar la espera más allá de WAIT_MAX.
+deadline=$((SECONDS + WAIT_MAX))
+
+# Una consulta a la interfaz, cortada a los 3 s (o al plazo) aunque curl no
+# respete su propio --max-time.
+probe() {
+  curl -fsS --max-time 3 -o /dev/null "$URL" >/dev/null 2>&1 &
+  local pid=$! limit=$((SECONDS + 4))
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$SECONDS" -ge "$limit" ] || [ "$SECONDS" -ge "$deadline" ]; then
+      kill "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      return 1
+    fi
+    sleep 0.2
+  done
+  wait "$pid"
+}
+
+up=0
+while [ "$SECONDS" -lt "$deadline" ]; do
+  if probe; then
+    up=1
+    break
+  fi
+  if [ $((SECONDS + 2)) -ge "$deadline" ]; then
     break
   fi
   sleep 2
-  waited=$((waited + 2))
 done
-if [ "$WAIT_MAX" -gt 0 ] && [ "$waited" -ge "$WAIT_MAX" ]; then
+if [ "$WAIT_MAX" -gt 0 ] && [ "$up" -eq 0 ]; then
   echo "El visualizador no respondió en ${WAIT_MAX}s; se abre el navegador igualmente." >&2
 fi
 
@@ -112,8 +134,7 @@ mark_clean_exit() {
   tmp="$prefs.plv-tmp"
   sed -e 's/"exited_cleanly":false/"exited_cleanly":true/' \
       -e 's/"exit_type":"Crashed"/"exit_type":"Normal"/' "$prefs" > "$tmp"
-  cat "$tmp" > "$prefs"
-  rm -f "$tmp"
+  mv -f "$tmp" "$prefs"
 }
 
 FLAGS=(
@@ -121,6 +142,7 @@ FLAGS=(
   --noerrdialogs
   --disable-infobars
   --disable-session-crashed-bubble
+  --hide-crash-restore-bubble
   --disable-features=TranslateUI
   --overscroll-history-navigation=0
   --check-for-update-interval=31536000
