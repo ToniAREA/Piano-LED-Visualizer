@@ -1,4 +1,55 @@
-# <a href="url"><img src="https://raw.githubusercontent.com/onlaj/Piano-LED-Visualizer/master/Docs/logo.svg" align="left" height="40" width="40" ></a> Piano LED Visualizer
+# Piano LED · modo táctil para aprender piano
+
+Esta versión es un **fork de [Piano LED Visualizer](https://github.com/onlaj/Piano-LED-Visualizer)**,
+de [onlaj](https://github.com/onlaj), con licencia MIT. Todo el mérito del visualizador, las luces y
+el motor de aprendizaje es del proyecto original. Su licencia y su copyright se mantienen en
+[LICENSE](LICENSE).
+
+Aquí se le añade un **modo táctil en español** para la pantalla oficial de 7" de la Raspberry Pi
+(800×480). Está pensado para que una familia empiece a tocar el piano desde cero, adultos y niños,
+cada uno con su propio progreso.
+
+<p align="center">
+  <img src="Docs/capturas/02-quien-toca.png" width="400" alt="¿Quién va a tocar?">
+  <img src="Docs/capturas/10-partitura-en-vivo.png" width="400" alt="Partitura en vivo">
+</p>
+
+## Qué añade este fork
+
+- **¿Quién va a tocar?**: un perfil por persona, cada uno con su avatar (20) y su tema de color (6).
+- **PIN de adulto**: crear o borrar usuarios y cambiar ajustes pide el PIN. Los niños no pueden
+  saltárselo, tampoco desde la web original.
+- **Catálogo compartido**: favoritas, filtros por género, nivel y manos, y búsqueda. Las favoritas
+  y los resultados son de cada usuario.
+- **Curso de 24 lecciones** en 6 bloques, de «Do, Re, Mi» hasta piezas sencillas. Marca con ✓ cada
+  lección superada y señala la siguiente.
+- **Práctica con partitura en vivo**: clave de sol y de fa que avanzan mientras tocas, al estilo de
+  un videojuego. Tiene tres modos (esperar mis notas, seguir el ritmo y escuchar), velocidad,
+  tramos y bucle, y al terminar da estrellas y puntos.
+- **Administración táctil**: colores de cada mano, luces, canciones (subir, editar y borrar) y
+  reiniciar o apagar la Pi.
+- **Kiosco**: al encender, la Pi abre directamente el modo táctil a pantalla completa.
+- **Despliegue desde el Mac**: un comando envía el código y las canciones por SSH sin tocar los
+  usuarios ni los ajustes de la Pi.
+
+| Canciones | Práctica | Administración |
+|---|---|---|
+| ![Curso](Docs/capturas/04-curso.png) | ![Práctica](Docs/capturas/08-practica-leccion.png) | ![Administración](Docs/capturas/13-admin.png) |
+
+## Documentación
+
+- **[Guía ilustrada](Docs/guia-ilustrada.md)**: todas las pantallas, con capturas, y cómo se usan.
+- **[Modo táctil](Docs/modo_tactil.md)**: cada opción en detalle, el curso y el catálogo de canciones.
+- **[Instalar en la Raspberry Pi](Docs/despliegue.md)**: desde la tarjeta SD hasta el kiosco, paso a paso.
+
+Los archivos MIDI de la biblioteca no se suben al repositorio: se preparan en el ordenador con
+`scripts/build_songs.py` y se copian a la Pi con `scripts/deploy/deploy.sh`.
+
+---
+
+*Lo que sigue es el README del proyecto original, en inglés. Solo se han bajado un nivel sus títulos principales.*
+
+## <a href="url"><img src="https://raw.githubusercontent.com/onlaj/Piano-LED-Visualizer/master/Docs/logo.svg" align="left" height="40" width="40" ></a> Piano LED Visualizer
 ### <a style="color:inherit;margin-left:10px;" href="https://discord.gg/kQyABw8GCD"><img src="https://raw.githubusercontent.com/onlaj/Piano-LED-Visualizer/master/Docs/discord-logo.svg" align="left" height="25" width="25">Join Discord</a>
 
 ## [![contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](https://github.com/onlaj)
@@ -6,7 +57,7 @@
 [![Everything Is AWESOME](https://i.imgur.com/AEGVXs2.png)](https://www.youtube.com/watch?v=t6PyMeW4dmw "Piano LED Visualizer")
 
 The Piano LED Visualizer is a project that enables you to connect an LED strip to your Raspberry Pi and enhance your piano playing with captivating visual effects. This repository provides detailed instructions on how to set up the LED strip, connect it to a digital piano, and synchronize the lighting with your playing. Additionally, it offers integration with external software such as Synthesia for an enhanced learning experience.
-# Features
+## Features
 
 - Visual Effects: Acts as a sound visualizer, making your piano playing look cool with lights that react to your music.
 
@@ -30,7 +81,7 @@ The Piano LED Visualizer is a project that enables you to connect an LED strip t
 
 ## [Detailed feature showcase with images](https://github.com/onlaj/Piano-LED-Visualizer/blob/master/Docs/features.md)
 
-# What you need:
+## What you need:
 
   - Piano with MIDI or USB output
   - MIDI to USB interface (if your piano doesn't have USB output) [Amazon US](https://amzn.to/2nhsYBl) | [Amazon FR](https://amzn.to/3Ul5wAi) | [Aliexpress](https://s.click.aliexpress.com/e/_DBobxwH) (cheap midi interfaces might not work as intended, I recommend hardware from more known brands. I personally use iConnectivity mio 
@@ -271,5 +322,3 @@ sudo git clone https://github.com/onlaj/Piano-LED-Visualizer
 ![Image](https://i.imgur.com/ZnYBxTp.jpg)
 ![Image](https://i.imgur.com/FVWnBv1.jpg?2)
 ![Image](https://i.imgur.com/e97ilNU.jpg?1)
-
-**Modo táctil (esta versión):** guía de uso en [Docs/modo_tactil.md](Docs/modo_tactil.md) e instalación y despliegue en la Raspberry Pi en [Docs/despliegue.md](Docs/despliegue.md).

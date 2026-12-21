@@ -244,7 +244,7 @@ opciones y después se toca.
     activan cuando ya has tocado un rato (empieza, párala y vuelve aquí).
   - **Toda la canción** quita el tramo.
   - **Bucle** repite el tramo sin parar.
-- **Más opciones → Ayudas**:
+- **Ayudas**:
   - **Notas falladas**: si pulsas una tecla equivocada, se enciende en rojo.
   - **Notas siguientes**: las luces enseñan también las notas que vienen.
   - **Nombres de notas**: Do, Re, Mi… escritos dentro de cada nota de la partitura.
