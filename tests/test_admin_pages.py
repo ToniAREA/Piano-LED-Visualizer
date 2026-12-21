@@ -398,3 +398,31 @@ def test_change_local_address_keeps_names_ending_in_local_letters(monkeypatch):
     calls.clear()
     PlatformRasp.change_local_address("casa.local")
     assert calls[0][-1] == "casa"
+
+
+def test_system_page_tabs_and_extras(env):
+    client, _ = env
+    _with_pin(client)
+    html = _html(client, "/touch/admin/sistema")
+    assert "touch/admin_system.js" in html and 'x-data="adminSystemFull()"' in html
+    for text in ("Acciones", "Estado", "Registros", "Ajustes", "Actualizar", "últimas líneas",
+                 "Zona horaria", "Pantallita de la Pi", "Tipo de pantallita",
+                 "Volver a los ajustes de fábrica", "Web antigua (grabar, metrónomo, secuencias)",
+                 "Buscar actualización", "Reiniciar el programa", "Reiniciar la Pi", "Apagar la Pi",
+                 "No disponible en este equipo", "Se actualiza solo"):
+        assert text in html, text
+    for call in ("setTab('estado')", "setTab('registros')", "setTab('ajustes')", "factoryReset()", "openOldWeb()",
+                 "updateTap()", "run('restart_rpi')"):
+        assert call in html, call
+    assert not re.search(r"<select|type=\"(color|range)\"|innerHTML|outerHTML|insertAdjacentHTML|x-html", html)
+
+
+def test_system_extra_script_has_no_inner_html_and_uses_the_real_endpoints():
+    with open(os.path.join(ROOT, "webinterface", "static", "touch", "admin_system.js"), encoding="utf-8") as f:
+        js = f.read()
+    assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|x-html", js)
+    for needle in ("/api/get_homepage_data", "/api/get_logs?last_logs=", "/api/get_timezones",
+                   '"timezone"', '"screen_on"', '"display_type"', '"reset_to_default"', '"/home"'):
+        assert needle in js, needle
+    # the status refresh only runs while the tab is showing
+    assert "visibilityState" in js

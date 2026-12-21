@@ -11,7 +11,7 @@
         <span class="kbd-count" x-text="value.length + '/' + max"></span>
       </div>
       <p class="kbd-msg" x-show="msg" x-text="msg" role="status"></p>
-      <div class="kbd-rows">
+      <div class="kbd-rows" :class="{ 'is-symbols': layer === '123' }">
         {% for row in ["qwertyuiop", "asdfghjklñ"] %}
         <div class="kbd-row" x-show="layer === 'abc'">
           {% for k in row %}<button type="button" class="btn" @click="type('{{ k }}')" x-text="label('{{ k }}')">{{ k }}</button>{% endfor %}
@@ -24,14 +24,13 @@
           <button type="button" class="btn wide" @click="back()" aria-label="Borrar">{{ icons.backspace() }}</button>
         </div>
         {# Digits and punctuation: only for callers that ask for symbols (song titles). #}
+        {% for i in [0, 1, 2] %}
         <div class="kbd-row" x-show="layer === '123'">
-          <template x-for="k in symbolRows[0]" :key="k"><button type="button" class="btn" @click="type(k)" x-text="k"></button></template>
+          <template x-for="k in symbolRows[{{ i }}]" :key="k"><button type="button" class="btn" @click="type(k)" x-text="k"></button></template>
         </div>
+        {% endfor %}
         <div class="kbd-row" x-show="layer === '123'">
-          <template x-for="k in symbolRows[1]" :key="k"><button type="button" class="btn" @click="type(k)" x-text="k"></button></template>
-        </div>
-        <div class="kbd-row" x-show="layer === '123'">
-          <template x-for="k in symbolRows[2]" :key="k"><button type="button" class="btn" @click="type(k)" x-text="label(k)"></button></template>
+          <template x-for="k in symbolRows[3]" :key="k"><button type="button" class="btn" @click="type(k)" x-text="label(k)"></button></template>
           <button type="button" class="btn wide" @click="back()" aria-label="Borrar">{{ icons.backspace() }}</button>
         </div>
         <div class="kbd-row">

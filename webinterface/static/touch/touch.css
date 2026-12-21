@@ -1937,3 +1937,36 @@ body.sample-sheet { overflow-y: auto; }
 .red-bars i { display: block; width: 6px; border-radius: 2px; background: currentColor; opacity: .25; }
 .red-bars i.on { opacity: 1; }
 .red-pct { flex: none; width: 48px; text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; }
+
+/* Symbols layer: four rows + the bottom row, so the keys are a little lower (56 px) to fit 800×480. */
+.kbd-rows.is-symbols .kbd-row .btn { min-height: 56px; }
+
+/* ---------- admin: sistema (tabs reuse the tira ones) ---------- */
+.sys-tabs { grid-template-columns: repeat(4, 1fr); }
+.sys-body .system-list { flex: none; justify-content: flex-start; gap: 8px; }
+.sys-body .system-action { min-height: 66px; padding: 5px 16px 5px 10px; gap: 14px; border-radius: 22px; }
+.sys-body .system-icon { width: 50px; height: 50px; border-radius: 16px; }
+.sys-body .system-icon svg { width: 32px; height: 32px; }
+.sys-body .system-label { font-size: 21px; }
+.sys-body .system-hint { font-size: 14px; line-height: 1.15; }
+.sys-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex: none; }
+.sys-card { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 18px; background: var(--surface); min-height: 86px; }
+.sys-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.sys-card-label { font-size: 14px; font-weight: 900; color: var(--text-muted); }
+.sys-card-big { font-size: 28px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.sys-card-sub { font-size: 14px; font-weight: 700; color: var(--text-muted); }
+.sys-bar { height: 8px; border-radius: 4px; background: var(--bg); overflow: hidden; }
+.sys-bar i { display: block; height: 100%; background: var(--accent); }
+.sys-logbar { flex: none; display: flex; gap: 6px; align-items: center; }
+.sys-logbar .seg-btn { min-height: 56px; min-width: 64px; font-size: 17px; }
+.sys-logbar .tira-go { margin-left: auto; }
+.sys-log {
+  flex: 1; min-height: 0; margin: 0; padding: 8px 10px; overflow: auto;
+  border-radius: 14px; background: var(--bg); color: var(--text);
+  font: 13px/1.3 ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: inset 0 0 0 2px var(--surface-2);
+}
+.sys-tz { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.sys-tz-item { display: flex; align-items: center; min-height: 56px; padding: 6px 14px; border: 0; border-radius: 16px; background: var(--surface); color: var(--text); font: inherit; font-size: 18px; font-weight: 800; text-align: left; cursor: pointer; }
+.sys-tz-item.is-on { background: var(--accent); color: var(--on-accent); }
+.sys-tz-item:active { transform: translateY(2px); }

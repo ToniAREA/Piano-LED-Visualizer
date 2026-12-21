@@ -1,45 +1,154 @@
 {% extends "touch/base.html" %}
 {% import "touch/_icons.html" as icons %}
 {% block title %}Administración · Sistema{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='touch/admin_system.js') }}"></script>{% endblock %}
 {% block body %}
-<main class="screen" x-data="adminSystem()" x-init="init()">
+<main class="screen tira" x-data="adminSystemFull()" x-init="init()">
   <header class="topbar">
     <a class="btn btn-round btn-ghost" href="/touch/admin" aria-label="Volver">{{ icons.back() }}</a>
     <div class="grow"><h1 class="hello">Sistema</h1></div>
     <span class="admin-badge">{{ icons.lock() }} Modo adulto</span>
   </header>
 
-  <section class="system-list" x-show="ready" style="display:none">
-    <button type="button" class="system-action system-update" :class="{ 'is-new': updateNew() }"
-            :disabled="!!waiting || checking" @click="updateTap()">
-      <span class="system-icon">{{ icons.download() }}</span>
-      <span class="system-text">
-        <span class="system-label" x-text="updateNew() ? 'Instalar la versión nueva' : 'Buscar actualización'">Buscar actualización</span>
-        <span class="system-hint" x-text="updateHint()"></span>
-      </span>
-    </button>
-    <button type="button" class="system-action" :disabled="!!waiting" @click="run('restart_visualizer')">
-      <span class="system-icon">{{ icons.restart() }}</span>
-      <span class="system-text">
-        <span class="system-label">Reiniciar el programa</span>
-        <span class="system-hint">Si las luces o la pantalla dejan de responder. Tarda menos de un minuto.</span>
-      </span>
-    </button>
-    <button type="button" class="system-action" :disabled="!!waiting" @click="run('restart_rpi')">
-      <span class="system-icon">{{ icons.restart() }}</span>
-      <span class="system-text">
-        <span class="system-label">Reiniciar la Pi</span>
-        <span class="system-hint">Si reiniciar el programa no lo arregla. Tarda un par de minutos.</span>
-      </span>
-    </button>
-    <button type="button" class="system-action is-danger" :disabled="!!waiting" @click="run('turnoff_rpi')">
-      <span class="system-icon">{{ icons.power() }}</span>
-      <span class="system-text">
-        <span class="system-label">Apagar la Pi</span>
-        <span class="system-hint">Antes de desenchufar el piano de la corriente.</span>
-      </span>
-    </button>
-  </section>
+  <div class="tira-main" x-show="ready" style="display:none">
+    <nav class="tira-tabs sys-tabs" aria-label="Secciones">
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'acciones' }" @click="setTab('acciones')" :aria-pressed="tab === 'acciones' ? 'true' : 'false'">Acciones</button>
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'estado' }" @click="setTab('estado')" :aria-pressed="tab === 'estado' ? 'true' : 'false'">Estado</button>
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'registros' }" @click="setTab('registros')" :aria-pressed="tab === 'registros' ? 'true' : 'false'">Registros</button>
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'ajustes' }" @click="setTab('ajustes')" :aria-pressed="tab === 'ajustes' ? 'true' : 'false'">Ajustes</button>
+    </nav>
+
+    {# ---------------------------------------------------------- Acciones (as before) #}
+    <section class="tira-body sys-body" x-show="tab === 'acciones'">
+    <div class="system-list">
+      <button type="button" class="system-action system-update" :class="{ 'is-new': updateNew() }"
+              :disabled="!!waiting || checking" @click="updateTap()">
+        <span class="system-icon">{{ icons.download() }}</span>
+        <span class="system-text">
+          <span class="system-label" x-text="updateNew() ? 'Instalar la versión nueva' : 'Buscar actualización'">Buscar actualización</span>
+          <span class="system-hint" x-text="updateHint()"></span>
+        </span>
+      </button>
+      <button type="button" class="system-action" :disabled="!!waiting" @click="run('restart_visualizer')">
+        <span class="system-icon">{{ icons.restart() }}</span>
+        <span class="system-text">
+          <span class="system-label">Reiniciar el programa</span>
+          <span class="system-hint">Si las luces o la pantalla dejan de responder. Tarda menos de un minuto.</span>
+        </span>
+      </button>
+      <button type="button" class="system-action" :disabled="!!waiting" @click="run('restart_rpi')">
+        <span class="system-icon">{{ icons.restart() }}</span>
+        <span class="system-text">
+          <span class="system-label">Reiniciar la Pi</span>
+          <span class="system-hint">Si reiniciar el programa no lo arregla. Tarda un par de minutos.</span>
+        </span>
+      </button>
+      <button type="button" class="system-action is-danger" :disabled="!!waiting" @click="run('turnoff_rpi')">
+        <span class="system-icon">{{ icons.power() }}</span>
+        <span class="system-text">
+          <span class="system-label">Apagar la Pi</span>
+          <span class="system-hint">Antes de desenchufar el piano de la corriente.</span>
+        </span>
+      </button>
+    </div>
+    </section>
+
+    {# ---------------------------------------------------------- Estado #}
+    <section class="tira-body" x-show="tab === 'estado'" style="display:none">
+      <p class="tira-empty red-off" x-show="statusOff">No disponible en este equipo. Esta pantalla solo funciona en la Raspberry Pi.</p>
+      <p class="tira-empty" x-show="!statusOff && !statusLoaded">Mirando cómo va la Pi…</p>
+      <div class="sys-grid" x-show="!statusOff && cards.length > 0">
+        <template x-for="c in cards" :key="c.key">
+          <div class="sys-card">
+            <span class="sys-card-label" x-text="c.label"></span>
+            <span class="sys-card-big" x-text="c.big"></span>
+            <span class="sys-bar" x-show="c.pct >= 0"><i :style="'width:' + c.pct + '%'"></i></span>
+            <span class="sys-card-sub" x-text="c.sub"></span>
+          </div>
+        </template>
+      </div>
+      <p class="tira-hint" x-show="!statusOff && cards.length > 0">Se actualiza solo cada pocos segundos mientras miras esta pestaña.</p>
+    </section>
+
+    {# ---------------------------------------------------------- Registros #}
+    <section class="tira-body" x-show="tab === 'registros'" style="display:none">
+      <div class="sys-logbar">
+        <template x-for="n in logChoices" :key="n">
+          <button type="button" class="seg-btn" :class="{ 'is-on': logLines === n }" @click="setLines(n)" :aria-pressed="logLines === n ? 'true' : 'false'" x-text="n"></button>
+        </template>
+        <span class="tira-hint">últimas líneas</span>
+        <button type="button" class="btn tira-go" :disabled="logBusy" @click="loadLogs()">{{ icons.restart() }} Actualizar</button>
+      </div>
+      <p class="tira-empty red-off" x-show="logOff">No disponible en este equipo.</p>
+      <pre class="sys-log" x-ref="log" x-show="!logOff" x-text="logShown()" tabindex="0"></pre>
+    </section>
+
+    {# ---------------------------------------------------------- Ajustes #}
+    <section class="tira-body" x-show="tab === 'ajustes'" style="display:none">
+      <div class="sys-tz" x-show="tzOpen" style="display:none">
+        <div class="tira-row">
+          <div class="tira-text">
+            <h3 class="tira-label">Zona horaria</h3>
+            <p class="tira-hint" x-text="tzQuery ? 'Buscando: ' + tzQuery : 'Toca una zona o busca por ciudad.'"></p>
+          </div>
+          <button type="button" class="btn tira-go" @click="searchTz()">Buscar</button>
+          <button type="button" class="btn btn-ghost tira-go" @click="tzOpen = false">Cerrar</button>
+        </div>
+        <p class="tira-empty" x-show="tzShown().total === 0">No hay ninguna zona con ese nombre.</p>
+        <template x-for="z in tzShown().items" :key="z">
+          <button type="button" class="sys-tz-item" :class="{ 'is-on': z === timezone }" @click="pickTz(z)" x-text="tzLabel(z)"></button>
+        </template>
+        <p class="tira-hint" x-show="tzMore() > 0" x-text="'Hay ' + tzMore() + ' más. Pulsa Buscar para acortar la lista.'"></p>
+      </div>
+
+      <template x-if="!tzOpen">
+        <div class="sys-tz">
+          <div class="tira-row">
+            <div class="tira-text">
+              <h3 class="tira-label">Zona horaria: <span x-text="timezone ? tzLabel(timezone) : '—'"></span></h3>
+              <p class="tira-hint">Para que la hora y la fecha de la Pi sean las de tu casa.</p>
+            </div>
+            <button type="button" class="btn tira-go" @click="openTz()">Cambiar</button>
+          </div>
+          <div class="tira-row">
+            <div class="tira-text">
+              <h3 class="tira-label">Pantallita de la Pi</h3>
+              <p class="tira-hint">Encenderla o apagarla. Las luces y esta pantalla siguen igual.</p>
+            </div>
+            <div class="tira-choices">
+              <button type="button" class="seg-btn" :class="{ 'is-on': screenOn }" @click="setScreen(true)" :aria-pressed="screenOn ? 'true' : 'false'">Encendida</button>
+              <button type="button" class="seg-btn" :class="{ 'is-on': !screenOn }" @click="setScreen(false)" :aria-pressed="!screenOn ? 'true' : 'false'">Apagada</button>
+            </div>
+          </div>
+          <div class="tira-row">
+            <div class="tira-text">
+              <h3 class="tira-label">Tipo de pantallita</h3>
+              <p class="tira-hint">La medida que lleva puesta. Si no coincide, se ve mal. Reinicia el programa.</p>
+            </div>
+            <div class="tira-choices">
+              <template x-for="t in lcdTypes" :key="t.id">
+                <button type="button" class="seg-btn" :class="{ 'is-on': lcd === t.id }" @click="setLcd(t.id)" :aria-pressed="lcd === t.id ? 'true' : 'false'" x-text="t.label"></button>
+              </template>
+            </div>
+          </div>
+          <div class="tira-row">
+            <div class="tira-text">
+              <h3 class="tira-label">Volver a los ajustes de fábrica</h3>
+              <p class="tira-hint">Borra los ajustes guardados (luces, tira, MIDI…). Las canciones y los usuarios no se tocan.</p>
+            </div>
+            <button type="button" class="btn btn-danger tira-go" @click="factoryReset()">Restaurar</button>
+          </div>
+          <div class="tira-row">
+            <div class="tira-text">
+              <h3 class="tira-label">Web antigua (grabar, metrónomo, secuencias)</h3>
+              <p class="tira-hint">Esas tres herramientas solo existen en la web antigua. Para volver, usa el botón «Modo táctil».</p>
+            </div>
+            <button type="button" class="btn tira-go" @click="openOldWeb()">Abrir</button>
+          </div>
+        </div>
+      </template>
+    </section>
+  </div>
 
   <div class="system-wait" x-show="waiting" style="display:none" role="status" aria-live="polite">
     <span class="system-wait-icon" :class="{ spin: waiting !== 'turnoff_rpi' }">

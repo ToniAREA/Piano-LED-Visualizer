@@ -99,6 +99,22 @@
     return adminRequest(function () { return api(path); });
   }
 
+  /** GET a guarded endpoint that answers plain text (the logs): data.text is the body; JSON errors still arrive as data. */
+  function adminText(path) {
+    return adminRequest(function () {
+      return fetch(path, { credentials: "same-origin" }).then(function (r) {
+        var json = /json/i.test(r.headers.get("content-type") || "");
+        return r.text().then(function (t) {
+          var data = {};
+          if (json) { try { data = JSON.parse(t) || {}; } catch (e) { data = {}; } } else { data = { text: t }; }
+          return { ok: r.ok, status: r.status, data: data };
+        });
+      }, function () {
+        return { ok: false, status: 0, data: { error: "network" } };
+      });
+    });
+  }
+
   /** Resolve true when this browser is (or becomes, after the PIN) an admin session. */
   function ensureAdmin() {
     return api("/touch/api/admin/status").then(function (res) {
@@ -342,12 +358,14 @@
   // ------------------------------------------------------- on-screen keyboard
   var ACCENTS = { a: "á", e: "é", i: "í", o: "ó", u: "ú" };
   // Second layer («123»), only when requestText({symbols: true}): digits, punctuation and ü.
+  // Four rows of at most 10 keys (each ≥ 48 px wide) so Wi-Fi passwords can be typed.
   var SYMBOL_ROWS = [
     ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
-    ["-", ".", ",", ":", "(", ")", "!", "?", "'"],
-    ["/", "&", "+", "ü"]
+    ["@", "#", "$", "%", "&", "*", "+", "=", "/", "\\"],
+    ["-", "_", "(", ")", "[", "]", ":", ";", "\"", "'"],
+    [".", ",", "!", "?", "ñ", "ü"]
   ];
-  var SYMBOL_CHARS = "1234567890-.,:()!?'/&+";
+  var SYMBOL_CHARS = "1234567890@#$%&*+=/\\-_()[]:;\"'.,!?";
 
   /** True when a physical key may be typed: letters always, digits/punctuation only with symbols. */
   function keyAllowed(ch, symbols) {
@@ -1383,7 +1401,7 @@
   }
 
   if (typeof module !== "undefined") {
-    module.exports = { adminUpload: adminUpload, onScreenKeyboard: onScreenKeyboard, keyAllowed: keyAllowed,
+    module.exports = { adminUpload: adminUpload, SYMBOL_ROWS: SYMBOL_ROWS, onScreenKeyboard: onScreenKeyboard, keyAllowed: keyAllowed,
       MAX_NAME: MAX_NAME, updateHint: updateHint, updateWaitText: updateWaitText, adminSystem: adminSystem };
   }
   if (typeof window === "undefined") return;  // loaded by the node tests
@@ -1392,7 +1410,7 @@
     api: api, adminCall: adminCall, adminGet: adminGet, ensureAdmin: ensureAdmin, requestPin: requestPin,
     requestText: requestText, confirmAsk: confirmAsk, toast: toast, errorText: errorText,
     toggleNoteNames: toggleNoteNames, changePinFlow: changePinFlow, adminUpload: adminUpload,
-    adminPageInit: adminPageInit, lightColors: lightColors
+    adminPageInit: adminPageInit, lightColors: lightColors, adminText: adminText
   };
   window.pinPad = pinPad;
   window.onScreenKeyboard = onScreenKeyboard;

@@ -76,7 +76,7 @@ test("keyboard: digits and punctuation only with symbols; letters, ñ and ü alw
     assert.equal(T.keyAllowed(ch, false), false, ch);
     assert.equal(T.keyAllowed(ch, true), true, ch);
   }
-  for (const ch of ["<", "\"", "Enter", ""]) assert.equal(T.keyAllowed(ch, true), false, ch);
+  for (const ch of ["<", ">", "Enter", ""]) assert.equal(T.keyAllowed(ch, true), false, ch);
 });
 
 test("keyboard: typing digits, brackets and ü on the symbols layer", () => {
@@ -118,4 +118,26 @@ test("adminSystem: a tap installs only when a new version is known", () => {
   sys.waiting = "update";
   sys.updateTap();  // ignored while the full-screen message is up
   assert.deepEqual(called, ["check", "install"]);
+});
+
+test("keyboard: every Wi-Fi password character can be typed on the symbols layer", () => {
+  const wanted = "_@#$%&*+=!?/\\\"':;,.-()[]0123456789ñ";
+  const onLayer = new Set(T.SYMBOL_ROWS.flat());
+  const k = T.onScreenKeyboard();
+  k.start({ resolve() {}, symbols: true, max: 120, value: "x" });
+  for (const ch of wanted) {
+    assert.ok(onLayer.has(ch), "missing key " + ch);
+    assert.equal(T.keyAllowed(ch, true), true, "physical " + ch);
+    const before = k.value;
+    k.type(ch);
+    assert.equal(k.value.slice(before.length).toLowerCase(), ch, ch);
+  }
+});
+
+test("keyboard: symbol rows are unique, at most 10 keys (48 px+ each in 776 px) and 4 rows", () => {
+  assert.equal(T.SYMBOL_ROWS.length, 4);
+  const all = T.SYMBOL_ROWS.flat();
+  assert.equal(new Set(all).size, all.length);
+  for (const row of T.SYMBOL_ROWS) assert.ok(row.length <= 10);
+  assert.ok((776 - 9 * 6) / 10 >= 48);
 });
