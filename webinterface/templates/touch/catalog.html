@@ -61,7 +61,11 @@
         <div class="song-card">
           <a class="song-open" :href="practiceUrl(s)">
             <span class="song-title" x-text="s.title"></span>
-            <span class="song-sub" x-text="subtitle(s)"></span>
+            <span class="song-sub-row">
+              <span class="lesson-badge done" x-show="lessonState(s) === 'done'" :aria-label="lessonLabel(s)"><span class="tick">✓</span><span class="on" x-text="lessonStarsOn(s)"></span><span class="off" x-text="lessonStarsOff(s)"></span></span>
+              <span class="lesson-badge next" x-show="lessonState(s) === 'next'">Siguiente</span>
+              <span class="song-sub" x-text="subtitle(s)"></span>
+            </span>
             <span class="song-meta">
               <span class="stars" x-show="s.level" :aria-label="'Nivel ' + s.level"><span class="on" x-text="starsOn(s.level)"></span><span class="off" x-text="starsOff(s.level)"></span></span>
               <span class="hands-icon" x-show="s.hands" :class="{ two: s.hands === 2 }" :aria-label="handsLabel(s.hands)">{{ icons.hand() }}{{ icons.hand() }}</span>

@@ -28,3 +28,13 @@ test("rangeText and durationText", () => {
   assert.equal(P.durationText(155), "2:35");
   assert.equal(P.durationText(0), "");
 });
+
+test("lessonPassed: only a curso lesson, in mode 0 («Esperar mis notas»), with >= 2 stars", () => {
+  assert.equal(P.lessonPassed(true, 0, 2), true);
+  assert.equal(P.lessonPassed(true, 0, 3), true);
+  assert.equal(P.lessonPassed(true, 0, 1), false);
+  assert.equal(P.lessonPassed(true, 1, 3), false);
+  assert.equal(P.lessonPassed(true, 2, 3), false);
+  assert.equal(P.lessonPassed(false, 0, 3), false);
+  assert.equal(P.lessonPassed(undefined, 0, 3), false);
+});

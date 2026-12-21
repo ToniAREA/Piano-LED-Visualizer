@@ -12,6 +12,8 @@ class ProfileManager:
         highscores(id INTEGER PK, profile_id INTEGER, song_name TEXT, high_score INTEGER, UNIQUE(profile_id, song_name))
         profile_prefs(profile_id INTEGER PK, theme TEXT, avatar TEXT, note_names INTEGER)
         favorites(profile_id INTEGER, song_name TEXT, UNIQUE(profile_id, song_name))
+        lesson_progress(profile_id INTEGER, song_name TEXT, stars INTEGER, passed_at TEXT,
+                        UNIQUE(profile_id, song_name))
     """
 
     THEMES = ('noche', 'oceano', 'bosque', 'atardecer', 'caramelo', 'clasico')
@@ -116,6 +118,17 @@ class ProfileManager:
                     song_name TEXT NOT NULL,
                     UNIQUE(profile_id, song_name),
                     FOREIGN KEY(profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS lesson_progress (
+                    profile_id INTEGER REFERENCES profiles(id) ON DELETE CASCADE,
+                    song_name TEXT NOT NULL,
+                    stars INTEGER NOT NULL,
+                    passed_at TEXT NOT NULL,
+                    UNIQUE(profile_id, song_name)
                 )
                 """
             )
@@ -266,6 +279,30 @@ class ProfileManager:
                 )
             conn.commit()
 
+    def mark_lesson(self, profile_id: int, song_name: str, stars: int) -> None:
+        """Record a passed course lesson; keeps the best star count seen so far."""
+        song_name = (song_name or "").strip()
+        if not song_name:
+            raise ValueError("empty")
+        stars = int(stars)
+        with self._lock, self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "INSERT INTO lesson_progress(profile_id, song_name, stars, passed_at) "
+                "VALUES(?,?,?,datetime('now')) "
+                "ON CONFLICT(profile_id, song_name) DO UPDATE SET "
+                "stars=MAX(stars, excluded.stars), passed_at=excluded.passed_at",
+                (profile_id, song_name, stars),
+            )
+            conn.commit()
+
+    def get_lessons(self, profile_id: int) -> Dict[str, int]:
+        """Song name -> best stars for every lesson this profile has passed."""
+        with self._lock, self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT song_name, stars FROM lesson_progress WHERE profile_id=?", (profile_id,))
+            return {r[0]: int(r[1]) for r in cur.fetchall()}
+
     def get_profiles(self) -> List[Dict]:
         with self._lock, self._connect() as conn:
             cur = conn.cursor()
@@ -404,10 +441,11 @@ class ProfileManager:
         return changed
 
     def forget_song(self, song_name: str) -> None:
-        """Delete every profile's rows for a song (scores, learning settings, favorites)."""
+        """Delete every profile's rows for a song (scores, learning settings, favorites,
+        lesson progress)."""
         with self._lock, self._connect() as conn:
             cur = conn.cursor()
-            for table in ("highscores", "learning_settings", "favorites"):
+            for table in ("highscores", "learning_settings", "favorites", "lesson_progress"):
                 cur.execute(f"DELETE FROM {table} WHERE song_name=?", (song_name,))
             conn.commit()
 

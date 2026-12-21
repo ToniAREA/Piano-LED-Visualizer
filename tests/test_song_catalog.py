@@ -169,7 +169,7 @@ def test_songs_route_marks_favorites_and_best(env):
     assert songs["Für Elise.mid"]["favorite"] is True and songs["Für Elise.mid"]["best"] == 820
     assert songs["b.mid"]["favorite"] is False and songs["b.mid"]["best"] == 15
     assert songs["c.mid"]["favorite"] is False and songs["c.mid"]["best"] is None
-    assert set(songs["b.mid"]) == FIELDS | {"favorite", "best"}
+    assert set(songs["b.mid"]) == FIELDS | {"favorite", "best", "lesson_stars"}
 
 
 def test_songs_route_is_open_without_admin(env):

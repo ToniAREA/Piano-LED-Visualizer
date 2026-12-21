@@ -47,3 +47,12 @@ test("empty message without filters depends on the tab", () => {
   assert.equal(C.emptyMessage(view({ tab: "fav" }), 10), "Aún no tienes favoritas. Toca ♡ en una canción.");
   assert.equal(C.emptyMessage(view({}), 0), "Aún no hay canciones. Pide a un adulto que suba alguna.");
 });
+
+test("lessonState: ✓ on passed lessons, «Siguiente» on next_lesson, nothing else", () => {
+  const next = "L2.mid";
+  assert.equal(C.lessonState(song({ file: "L1.mid", section: "curso", lesson_stars: 2 }), next), "done");
+  assert.equal(C.lessonState(song({ file: "L2.mid", section: "curso", lesson_stars: null }), next), "next");
+  assert.equal(C.lessonState(song({ file: "L3.mid", section: "curso", lesson_stars: null }), next), "");
+  assert.equal(C.lessonState(song({ file: "L3.mid", section: "curso", lesson_stars: null }), null), "");
+  assert.equal(C.lessonState(song({ file: "L2.mid", section: "repertorio" }), next), "");
+});

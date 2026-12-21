@@ -69,6 +69,11 @@
     return "Del " + Math.round(start) + " % al " + Math.round(end) + " %";
   }
 
+  /** A course lesson counts as passed with >= 2 stars in mode 0 («Esperar mis notas»). */
+  function lessonPassed(isLesson, practice, nStars) {
+    return isLesson === true && practice === 0 && nStars >= 2;
+  }
+
   // The live view (practice_live.js, loaded first in the page; required under node).
   var Live = typeof window !== "undefined" && window.PLVPracticeLive
     ? window.PLVPracticeLive : require("./practice_live.js");
@@ -384,6 +389,11 @@
         this.sumScore = this.score;
         this.sumRecord = waited && this.score > 0 && this.score > best;
         this.phase = "summary";
+        // Course progress (✓ in the catalog): silent on failure, the summary is unchanged.
+        if (lessonPassed(config.lesson, st.practice, this.sumStars)) {
+          T.api("/touch/api/me/lesson", { song: config.song, stars: this.sumStars })
+            .then(function () {}, function () {});
+        }
         // The engine leaves is_started_midi set at the natural end: clear it, or the next
         // start (and Marcar / Toda la canción, via restart_learning) would misbehave.
         this.setting("stop_learning_song");
@@ -452,7 +462,7 @@
 
   var exported = Object.assign({ practicePage: practicePage, settingUrl: settingUrl,
     clampTempo: clampTempo, stepTempo: stepTempo, durationText: durationText,
-    rangeText: rangeText, countText: countText }, Live);
+    rangeText: rangeText, countText: countText, lessonPassed: lessonPassed }, Live);
   if (typeof window !== "undefined") {
     window.practicePage = practicePage;
     window.PLVPractice = exported;

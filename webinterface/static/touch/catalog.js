@@ -52,6 +52,14 @@
     return "Aún no hay canciones. Pide a un adulto que suba alguna.";
   }
 
+  /** Course progress of a card: "done" (passed, ✓ and stars), "next" (the recommended
+      lesson, «Siguiente») or "" (anything else). Nothing is ever locked. */
+  function lessonState(s, nextLesson) {
+    if (!s || s.section !== "curso") return "";
+    if (s.lesson_stars) return "done";
+    return nextLesson && s.file === nextLesson ? "next" : "";
+  }
+
   function catalogPage(config) {
     var storeKey = "touchCatalog:" + config.profileId;
     var T = window.Touch;
@@ -64,6 +72,7 @@
       songs: [],
       visible: [],          // filterSongs(songs, view), refreshed by refresh()
       hasCourse: false,
+      nextLesson: null,     // file of the recommended course lesson, from /touch/api/songs
       presentGenres: [],
       genres: config.genres,
       tab: "all",           // fav | all | course
@@ -94,6 +103,7 @@
           });
           self.presentGenres = self.genres.filter(function (g) { return present[g]; });
           self.hasCourse = songs.some(function (s) { return s.section === "curso"; });
+          self.nextLesson = res.data.next_lesson || null;
           self.songs = songs;
           self.restore();
           self.refresh();
@@ -170,6 +180,13 @@
         // Thousands with a dot, also for 4 digits ("1.450"), easier to read for a child.
         return s.best ? String(s.best).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " puntos" : "— sin jugar";
       },
+      lessonState: function (s) { return lessonState(s, this.nextLesson); },
+      lessonStarsOn: function (s) { return repeat(STAR, s.lesson_stars || 0); },
+      lessonStarsOff: function (s) { return repeat(STAR, 3 - (s.lesson_stars || 0)); },
+      lessonLabel: function (s) {
+        var n = s.lesson_stars || 0;
+        return "Lección superada con " + n + (n === 1 ? " estrella" : " estrellas");
+      },
       starsOn: function (n) { return repeat(STAR, n || 0); },
       starsOff: function (n) { return repeat(STAR, 5 - (n || 0)); },
       handsLabel: function (n) { return n === 1 ? "Una mano" : n === 2 ? "Dos manos" : ""; },
@@ -221,7 +238,8 @@
     };
   }
 
-  var api = { catalogPage: catalogPage, filterSongs: filterSongs, emptyMessage: emptyMessage, fold: fold };
+  var api = { catalogPage: catalogPage, filterSongs: filterSongs, emptyMessage: emptyMessage, fold: fold,
+    lessonState: lessonState };
   if (typeof window !== "undefined") window.catalogPage = catalogPage;
   if (typeof module !== "undefined") module.exports = api;
 })();

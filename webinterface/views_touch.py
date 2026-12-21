@@ -125,6 +125,29 @@ def touch_me_favorites_set():
     return jsonify({"success": True, "favorites": app_state.profile_manager.get_favorites(pid)})
 
 
+@webinterface.route("/touch/api/me/lesson", methods=["POST"])
+def touch_me_lesson():
+    """Mark a course lesson as passed (>= 2 stars in mode 0) for the current profile only."""
+    data = _json_body()
+    stars = (data or {}).get("stars")
+    if data is None or not isinstance(data.get("song"), str) or not _is_id(stars) or not 1 <= stars <= 3:
+        return _error("bad_request")
+    pid = _current_profile_id()
+    if pid is None:
+        body, _ = _error("no_profile")
+        return body, 409
+    song = data["song"]
+    if not any(s["file"] == song and s["section"] == "curso" for s in load_catalog(_songs_root())):
+        return _error("invalid_song")
+    try:
+        app_state.profile_manager.mark_lesson(pid, song, stars)
+    except ValueError:
+        return _error("invalid_song")
+    except sqlite3.IntegrityError:
+        return _error("not_found")
+    return jsonify({"success": True})
+
+
 # --- admin status / login (unguarded) ---------------------------------------
 # Changes on every start, so the system page can tell a restarted server from one
 # that never went away (a restart command that failed). Admin sessions are bound to it.
@@ -494,7 +517,7 @@ def touch_practice_page():
     meta = next((s for s in load_catalog(_songs_root()) if s["file"] == song), None) or {}
     prefs = app_state.profile_manager.get_prefs(pid) or {}
     title = meta.get("title") or " ".join(os.path.splitext(os.path.basename(song))[0].replace("_", " ").split())
-    cfg = {"song": song, "noteNames": prefs.get("note_names", True),
+    cfg = {"song": song, "noteNames": prefs.get("note_names", True), "lesson": meta.get("section") == "curso",
            "notesUrl": url_for("touch_song_notes"), "stateUrl": url_for("touch_practice_state")}
     return render_template("touch/practice.html", theme=me["theme"] or PICKER_THEME, me=me,
                            title=title, composer=meta.get("composer"), level=meta.get("level"), cfg=cfg)
@@ -622,17 +645,23 @@ def touch_bench_page():
 
 @webinterface.route("/touch/api/songs", methods=["GET"])
 def touch_songs():
-    """The catalog for the current profile, with its favorites and best scores."""
+    """The catalog for the current profile, with its favorites, best scores and course
+    progress (lesson_stars per song, next_lesson = lowest-numbered curso lesson not passed)."""
     pid = _current_profile_id()
     if pid is None:
         return _error("no_profile")
     pm = app_state.profile_manager
     favorites = set(pm.get_favorites(pid))
     best = pm.get_highscores(pid)
+    lessons = pm.get_lessons(pid)
     songs = [dict(song, favorite=song["file"] in favorites,
-                  best=best.get(song["file"]) or None)  # 0 is the "never played" row
+                  best=best.get(song["file"]) or None,  # 0 is the "never played" row
+                  lesson_stars=lessons.get(song["file"]))
              for song in load_catalog(_songs_root())]
-    return jsonify({"success": True, "songs": songs})
+    pending = [s for s in songs if s["section"] == "curso" and s["lesson_stars"] is None]
+    pending.sort(key=lambda s: (s["lesson"] is None, s["lesson"] or 0, s["file"]))
+    return jsonify({"success": True, "songs": songs,
+                    "next_lesson": pending[0]["file"] if pending else None})
 
 
 _NONMETA_CACHE = {}  # single entry: "prefix" -> (song_tracks, len, prefix counts)
