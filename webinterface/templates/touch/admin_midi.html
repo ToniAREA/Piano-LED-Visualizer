@@ -1,0 +1,119 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Administración · MIDI{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='touch/admin_midi.js') }}"></script>{% endblock %}
+
+{# One column of ports: role is "piano" or "computer". #}
+{% macro portlist(role, title, hint) %}
+        <div class="midi-col">
+          <h3 class="tira-label">{{ title }}</h3>
+          <p class="tira-hint">{{ hint }}</p>
+          <div class="midi-list">
+            <template x-for="n in s.ports" :key="n">
+              <button type="button" class="midi-port" :class="{ 'is-on': is{{ role|capitalize }}(n) }" :title="n"
+                      @click="pickPort('{{ role }}', n)" :aria-pressed="is{{ role|capitalize }}(n) ? 'true' : 'false'">
+                <span class="midi-port-name" x-text="portName(n)"></span>
+                <span class="midi-tick" x-show="is{{ role|capitalize }}(n)">{{ icons.check() }}</span>
+              </button>
+            </template>
+            {{ caller() if caller else '' }}
+          </div>
+        </div>
+{% endmacro %}
+
+{# A switch row with a one-line explanation. #}
+{% macro switch(key, setting, label, hint) %}
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">{{ label }}</h3>
+          <p class="tira-hint">{{ hint }}</p>
+        </div>
+        <button type="button" class="btn toggle midi-switch" role="switch" :aria-checked="s.{{ key }} ? 'true' : 'false'"
+                aria-label="{{ label }}" @click="toggle('{{ key }}', '{{ setting }}')">
+          <span x-text="s.{{ key }} ? 'Sí' : 'No'"></span><span class="switch" :class="{ on: s.{{ key }} }" aria-hidden="true"></span>
+        </button>
+      </div>
+{% endmacro %}
+
+{% block body %}
+<main class="screen tira midi" x-data="adminMidi()" x-init="init()">
+  <header class="topbar">
+    <a class="btn btn-round btn-ghost" href="/touch/admin" aria-label="Volver">{{ icons.back() }}</a>
+    <div class="grow"><h1 class="hello">MIDI</h1></div>
+    <span class="admin-badge">{{ icons.lock() }} Modo adulto</span>
+  </header>
+
+  <div class="tira-main" x-show="ready" style="display:none">
+    <nav class="tira-tabs midi-tabs" aria-label="Secciones">
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'ports' }" @click="setTab('ports')" :aria-pressed="tab === 'ports' ? 'true' : 'false'">Puertos</button>
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'mode' }" @click="setTab('mode')" :aria-pressed="tab === 'mode' ? 'true' : 'false'">Modo y opciones</button>
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'monitor' }" @click="setTab('monitor')" :aria-pressed="tab === 'monitor' ? 'true' : 'false'">Monitor</button>
+    </nav>
+
+    {# ---------------------------------------------------------- Puertos #}
+    <section class="tira-body midi-ports" x-show="tab === 'ports'">
+      <div class="midi-bar">
+        <p class="midi-hint" :class="{ 'is-warn': hint() }" x-text="hint() || 'Toca el piano y el ordenador de la lista.'"></p>
+        <button type="button" class="btn tira-go" :disabled="loading" @click="load()">{{ icons.restart() }} Buscar de nuevo</button>
+      </div>
+      <div class="midi-cols">
+{% call portlist('piano', 'Piano', 'El teclado con cable USB. Enciende las luces.') %}
+            <p class="tira-empty" x-show="loaded && s.ports.length === 0">No hay ningún aparato MIDI conectado.</p>
+{% endcall %}
+{% call portlist('computer', 'Ordenador', 'Para Synthesia y similares: por red (RTP-MIDI), USB o Bluetooth.') %}
+            <p class="tira-empty" x-show="loaded && s.ports.length === 0">No hay ningún aparato MIDI conectado.</p>
+{% endcall %}
+      </div>
+    </section>
+
+    {# ---------------------------------------------------------- Modo y opciones #}
+    <section class="tira-body" x-show="tab === 'mode'" style="display:none">
+      <div class="tira-row tira-col">
+        <div class="tira-text">
+          <h3 class="tira-label">Modo</h3>
+          <p class="tira-hint" x-text="modeHint()"></p>
+        </div>
+        <div class="midi-modes">
+          <template x-for="m in ['light_show', 'learning']" :key="m">
+            <button type="button" class="seg-btn" :class="{ 'is-on': s.mode === m }" @click="pickMode(m)"
+                    :aria-pressed="s.mode === m ? 'true' : 'false'" x-text="modeName(m)"></button>
+          </template>
+          <button type="button" class="btn" @click="switchMode()">{{ icons.repeat() }} Cambiar al otro modo</button>
+        </div>
+      </div>
+{{ switch('forward', 'forward_piano_to_computer', 'Mandar el piano al ordenador', 'Lo que tocas también suena en el ordenador (en modo Aprender siempre pasa).') }}
+{{ switch('suppress', 'suppress_computer_control', 'Bloquear volumen y sonidos del ordenador', 'En modo Aprender, el ordenador no cambia el volumen ni el sonido del piano. Las notas sí pasan.') }}
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">Reiniciar conexión por red (RTP-MIDI)</h3>
+          <p class="tira-hint">Úsalo si el ordenador ya no ve el piano por Wi-Fi.</p>
+        </div>
+        <button type="button" class="btn btn-danger tira-go" @click="restartRtp()">Reiniciar</button>
+      </div>
+    </section>
+
+    {# ---------------------------------------------------------- Monitor #}
+    <section class="tira-body midi-monitor" x-show="tab === 'monitor'" style="display:none">
+      <div class="midi-bar">
+        <button type="button" class="btn tira-go" :class="{ 'btn-accent': !watching() }" x-show="!watching()" @click="startWatching()">Empezar a mirar</button>
+        <button type="button" class="btn tira-go btn-danger" x-show="watching()" @click="stopWatching(false)">Dejar de mirar</button>
+        <button type="button" class="btn tira-go" x-show="watching()" @click="togglePause()" x-text="paused ? 'Seguir' : 'Pausar'"></button>
+        <button type="button" class="btn tira-go" @click="clearEvents()">Borrar</button>
+        <div class="midi-filter" role="group" aria-label="Qué aparato">
+          <button type="button" class="seg-btn" :class="{ 'is-on': filter === 'all' }" @click="filter = 'all'" :aria-pressed="filter === 'all' ? 'true' : 'false'">Todos</button>
+          <button type="button" class="seg-btn" :class="{ 'is-on': filter === 'piano' }" @click="filter = 'piano'" :aria-pressed="filter === 'piano' ? 'true' : 'false'">Piano</button>
+          <button type="button" class="seg-btn" :class="{ 'is-on': filter === 'computer' }" @click="filter = 'computer'" :aria-pressed="filter === 'computer' ? 'true' : 'false'">Ordenador</button>
+        </div>
+      </div>
+      <p class="tira-hint" x-show="!watching()">Aquí ves lo que llega por MIDI, por si algo no suena o no se enciende. Mirar frena un poco el piano: déjalo apagado si no lo necesitas.</p>
+      <p class="tira-hint" x-show="watching() && socketState !== 'on'">Conectando con el piano…</p>
+      <ul class="midi-events" x-show="watching()">
+        <li class="tira-empty" x-show="shown().length === 0">Todavía no ha llegado nada. Toca una tecla.</li>
+        <template x-for="e in shown()" :key="e.id">
+          <li class="midi-event"><span class="midi-time" x-text="e.time"></span><span class="midi-src" :class="'src-' + e.source" x-text="e.sourceText"></span><span x-text="e.text"></span></li>
+        </template>
+      </ul>
+    </section>
+  </div>
+</main>
+{% endblock %}

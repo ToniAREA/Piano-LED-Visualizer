@@ -632,7 +632,9 @@ def touch_admin_strip_page():
 
 @webinterface.route("/touch/admin/midi")
 def touch_admin_midi_page():
-    return _admin_placeholder("MIDI")
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    return render_template("touch/admin_midi.html", theme=PICKER_THEME)
 
 
 @webinterface.route("/touch/admin/red")

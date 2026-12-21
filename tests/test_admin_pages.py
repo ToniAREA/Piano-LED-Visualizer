@@ -285,3 +285,25 @@ def test_get_settings_reports_the_led_pin(env):
     assert client.get("/api/get_settings").get_json()["led_pin"] == "19"
     values["led_pin"] = None
     assert client.get("/api/get_settings").get_json()["led_pin"] == "18"
+
+
+def test_midi_page(env):
+    client, _ = env
+    _with_pin(client)
+    html = _html(client, "/touch/admin/midi")
+    assert re.search(r'<h1 class="hello">\s*MIDI', html)
+    assert "Modo adulto" in html and 'data-theme="noche"' in html
+    assert 'href="/touch/admin"' in html
+    assert "touch/admin_midi.js" in html and 'x-data="adminMidi()"' in html
+    for text in ("Puertos", "Modo y opciones", "Monitor", "Buscar de nuevo", "Piano", "Ordenador",
+                 "Cambiar al otro modo", "Mandar el piano al ordenador", "Bloquear volumen y sonidos del ordenador",
+                 "Reiniciar conexión por red (RTP-MIDI)", "Empezar a mirar", "Pausar", "Borrar",
+                 "Todos"):
+        assert text in html, text
+    assert not re.search(r"<select|type=\"(color|range)\"|innerHTML|outerHTML|insertAdjacentHTML|x-html", html)
+
+
+def test_midi_page_redirects_without_pin(env):
+    client, _ = env
+    r = client.get("/touch/admin/midi")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/touch/primer-pin")
