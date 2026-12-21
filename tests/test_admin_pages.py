@@ -228,3 +228,18 @@ def test_admin_song_list_route(env, tmp_path):
         assert data["songs"][0]["genre"] == "Sin clasificar"
     finally:
         webinterface.config.pop("PLV_SONGS_DIR", None)
+
+
+def test_system_page_has_update_row(env):
+    client, _ = env
+    _with_pin(client)
+    html = _html(client, "/touch/admin/sistema")
+    assert "Buscar actualización" in html
+    assert 'updateTap()' in html
+
+
+def test_hub_system_tile_can_show_new_version(env):
+    client, _ = env
+    _with_pin(client)
+    html = _html(client, "/touch/admin")
+    assert 'x-show="updateAvailable"' in html and "Versión nueva" in html

@@ -89,6 +89,15 @@ Lista de todas las canciones, con «Buscar…» (teclado de la pantalla) y filtr
 
 ### Sistema
 
+- **Buscar actualización / Instalar la versión nueva**: las actualizaciones vienen siempre de
+  **tu GitHub** (`ToniAREA/Piano-LED-Visualizer`, rama `master`), nunca del proyecto original.
+  La Pi mira sola si hay algo nuevo al arrancar y una vez al día; si lo hay, la tarjeta
+  **Sistema** del menú de Administración muestra «Versión nueva» y este botón cambia a
+  «Instalar la versión nueva». Al instalar, la Pi descarga los cambios, instala lo que
+  necesiten y **reinicia el programa sola**; la pantalla vuelve a «¿Quién va a tocar?».
+  **Nunca se instala sola** (para no reiniciar en mitad de una práctica). No se tocan las
+  canciones, los usuarios y su progreso, el PIN, los ajustes, los presets ni las secuencias de
+  luces. Las canciones nuevas siguen llegando con `deploy.sh` desde el Mac.
 - **Reiniciar el programa**: para cuando algo parezca atascado (luces o pantalla que no
   responden). Tarda **menos de un minuto**.
 - **Reiniciar la Pi**: si lo anterior no lo arregla. Tarda **un par de minutos**.

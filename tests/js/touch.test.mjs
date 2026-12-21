@@ -86,3 +86,36 @@ test("keyboard: typing digits, brackets and ü on the symbols layer", () => {
   for (const ch of ["(", "3", ")"]) k.type(ch);
   assert.equal(k.value, "Für E(3)");
 });
+
+test("updateHint: one plain line per check state", () => {
+  assert.equal(T.updateHint(false, {}, false), "Solo funciona en la Raspberry Pi.");
+  assert.equal(T.updateHint(true, {}, true), "Buscando una versión nueva…");
+  assert.match(T.updateHint(true, { state: "available", commits: 1 }, false), /^Hay 1 cambio nuevo\./);
+  assert.match(T.updateHint(true, { state: "available", commits: 3 }, false), /^Hay 3 cambios nuevos\./);
+  assert.equal(T.updateHint(true, { state: "up_to_date", version: "abc1234" }, false),
+    "Está al día (versión abc1234).");
+  assert.match(T.updateHint(true, { state: "error" }, false), /Internet/);
+  assert.match(T.updateHint(true, { state: "no_git" }, false), /deploy\.sh/);
+  assert.match(T.updateHint(true, { state: "unknown" }, false), /GitHub/);
+});
+
+test("updateWaitText follows the install steps", () => {
+  assert.match(T.updateWaitText("updating"), /Descargando/);
+  assert.match(T.updateWaitText("installing"), /Instalando/);
+  assert.match(T.updateWaitText("finished"), /Reiniciando/);
+  assert.match(T.updateWaitText("checking"), /Preparando/);
+});
+
+test("adminSystem: a tap installs only when a new version is known", () => {
+  const sys = T.adminSystem();
+  const called = [];
+  sys.checkUpdate = () => called.push("check");
+  sys.installUpdate = () => called.push("install");
+  sys.update = { supported: true, check: { state: "up_to_date" } };
+  sys.updateTap();
+  sys.update = { supported: true, check: { state: "available", commits: 2 } };
+  sys.updateTap();
+  sys.waiting = "update";
+  sys.updateTap();  // ignored while the full-screen message is up
+  assert.deepEqual(called, ["check", "install"]);
+});

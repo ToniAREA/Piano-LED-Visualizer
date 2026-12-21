@@ -54,10 +54,9 @@ También se pueden fijar con las variables PLV_HOST, PLV_DIR y PLV_SONGS.
 Notas:
   - En la Pi, "git status" mostrará archivos cambiados: es normal, el código
     llega copiado desde el Mac y no con "git pull".
-  - No uses el botón de actualizar de la web del visualizador: intenta
-    "git reset --hard" y "git pull" del proyecto original. Con la carpeta a
-    nombre del usuario de la Pi, git lo rechaza y el botón falla; si llegara a
-    funcionar, quitaría lo que envía este script (ejecuta deploy.sh otra vez).
+  - La Pi también puede actualizarse sola desde GitHub (Administración ->
+    Sistema): deja el código igual que la rama master del fork. Lo que envíes
+    con este script sin haberlo subido a master se pierde en esa actualización.
   - Con una llave SSH (ssh-copy-id) no hace falta escribir la contraseña de la
     Pi en cada paso.
 EOF

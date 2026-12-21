@@ -10,6 +10,17 @@ import socket
 import threading
 from collections import defaultdict
 
+# Updates always come from this fork (never from upstream onlaj), whatever the Pi clone's
+# "origin" says.
+UPDATE_REPO_URL = "https://github.com/ToniAREA/Piano-LED-Visualizer.git"
+UPDATE_BRANCH = "master"
+# Tracked in git but holding the user's state on the Pi: kept as they are across updates.
+UPDATE_KEEP_FILES = ("config/sequences.xml",)
+GIT_TIMEOUT_S = 180
+UPDATE_CHECK_FIRST_DELAY_S = 90
+UPDATE_CHECK_INTERVAL_S = 24 * 3600
+UPDATE_RESTART_DELAY_S = 3
+
 
 class Hotspot:
     def __init__(self, hotspot):
@@ -197,6 +208,9 @@ class PlatformRasp(PlatformBase):
     # Progress of the running (or last) update, polled by the web interface.
     update_lock = threading.Lock()
     update_status = {"state": "idle"}
+    # Result of the last "is there a new version?" check (no files touched).
+    update_check = {"state": "unknown"}
+    _checker_started = False
 
     @staticmethod
     def _set_update_status(state, **details):
@@ -204,8 +218,25 @@ class PlatformRasp(PlatformBase):
         logger.info(f"Update status: {state} {details or ''}")
 
     @staticmethod
-    def _git(*args):
-        result = subprocess.run(["sudo", "git", *args], capture_output=True, text=True, check=False)
+    def _git(*args, timeout=GIT_TIMEOUT_S):
+        """Run git in the project folder as the folder's owner.
+
+        As the owner, git does not refuse the folder ("dubious ownership") and the files it
+        writes keep that owner, so deploy.sh (rsync as that user) can still update them."""
+        root = PlatformRasp._project_root()
+        cmd = ["git", "-C", root, *args]
+        try:
+            owner = os.stat(root).st_uid
+            if os.geteuid() != owner:
+                cmd = ["sudo", "-u", f"#{owner}", *cmd]
+        except (OSError, AttributeError):
+            cmd = ["sudo", *cmd]
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            result = subprocess.CompletedProcess(cmd, 124, "", f"git {args[0]}: no responde (timeout)")
+        except OSError as e:
+            result = subprocess.CompletedProcess(cmd, 127, "", str(e))
         if result.returncode != 0:
             logger.error(f"git {' '.join(args)} failed (exit {result.returncode}): {result.stderr or result.stdout}")
         return result
@@ -216,25 +247,83 @@ class PlatformRasp(PlatformBase):
         return lines[-1] if lines else ""
 
     @staticmethod
-    def start_update():
-        """Start the update in the background. Returns False if one is already running."""
+    def _fetch_fork():
+        """Fetch the fork's branch into FETCH_HEAD. Returns (state, details): state is
+        "available", "up_to_date", "no_git" or "error"."""
+        if not os.path.isdir(os.path.join(PlatformRasp._project_root(), ".git")):
+            return "no_git", {}
+        fetch = PlatformRasp._git("fetch", "--quiet", UPDATE_REPO_URL, UPDATE_BRANCH)
+        if fetch.returncode != 0:
+            return "error", {"detail": PlatformRasp._git_error(fetch)}
+        current = PlatformRasp._git("rev-parse", "HEAD").stdout.strip()
+        latest = PlatformRasp._git("rev-parse", "FETCH_HEAD").stdout.strip()
+        try:
+            commits = int(PlatformRasp._git("rev-list", "--count", "HEAD..FETCH_HEAD").stdout.strip() or 0)
+        except ValueError:
+            commits = 0
+        details = {"version": current[:7], "latest": latest[:7], "commits": commits}
+        if not latest or latest == current or commits == 0:
+            return "up_to_date", details
+        return "available", details
+
+    @staticmethod
+    def check_for_update():
+        """Look for a new version of the fork without touching any file.
+        Returns (and stores in update_check) a dict with "state"."""
+        if not PlatformRasp.update_lock.acquire(blocking=False):
+            return {**PlatformRasp.update_check, "state": "busy"}
+        try:
+            state, details = PlatformRasp._fetch_fork()
+        except Exception as e:
+            logger.exception("Update check failed")
+            state, details = "error", {"detail": str(e)}
+        finally:
+            PlatformRasp.update_lock.release()
+        PlatformRasp.update_check = {"state": state, **details, "checked_at": int(time.time())}
+        logger.info(f"Update check: {PlatformRasp.update_check}")
+        return PlatformRasp.update_check
+
+    @staticmethod
+    def start_update_checker(first_delay=UPDATE_CHECK_FIRST_DELAY_S, interval=UPDATE_CHECK_INTERVAL_S):
+        """Check for a new version shortly after start and then once a day (only one checker)."""
+        if PlatformRasp._checker_started:
+            return False
+        PlatformRasp._checker_started = True
+
+        def loop():
+            time.sleep(first_delay)
+            while True:
+                try:
+                    PlatformRasp.check_for_update()
+                except Exception:
+                    logger.exception("Update checker failed")
+                time.sleep(interval)
+
+        threading.Thread(target=loop, daemon=True, name="update-checker").start()
+        return True
+
+    @staticmethod
+    def start_update(restart=False):
+        """Start the update in the background. Returns False if one is already running.
+        With restart, the visualizer service restarts itself once the update has finished."""
         if not PlatformRasp.update_lock.acquire(blocking=False):
             return False
         PlatformRasp._set_update_status("checking")
-        threading.Thread(target=PlatformRasp._run_update, daemon=True).start()
+        threading.Thread(target=PlatformRasp._run_update, args=(restart,), daemon=True).start()
         return True
 
     @staticmethod
     def update_visualizer():
         """Update and wait for it. Returns the final state: up_to_date, finished,
-        requirements_failed, error, or busy if an update is already running."""
+        requirements_failed, error, no_git, or busy if an update is already running."""
         if not PlatformRasp.update_lock.acquire(blocking=False):
             return "busy"
         PlatformRasp._set_update_status("checking")
         return PlatformRasp._run_update()
 
     @staticmethod
-    def _run_update():
+    def _run_update(restart=False):
+        """Run the update; the caller holds update_lock, which is released here."""
         try:
             PlatformRasp._update_steps()
         except Exception as e:
@@ -242,48 +331,67 @@ class PlatformRasp(PlatformBase):
             PlatformRasp._set_update_status("error", detail=str(e))
         finally:
             PlatformRasp.update_lock.release()
-        return PlatformRasp.update_status["state"]
+        state = PlatformRasp.update_status["state"]
+        if restart and state == "finished":
+            # A short delay lets the screen read "finished" before the server goes away.
+            timer = threading.Timer(UPDATE_RESTART_DELAY_S, PlatformRasp.restart_visualizer)
+            timer.daemon = True
+            timer.start()
+        return state
+
+    @staticmethod
+    def _read_user_files(project_root):
+        saved = {}
+        for rel in UPDATE_KEEP_FILES:
+            path = os.path.join(project_root, rel)
+            try:
+                with open(path, "rb") as f:
+                    saved[path] = f.read()
+            except OSError:
+                pass
+        return saved
+
+    @staticmethod
+    def _write_user_files(saved):
+        for path, data in saved.items():
+            try:
+                with open(path, "wb") as f:
+                    f.write(data)
+            except OSError as e:
+                logger.error(f"Could not restore {path} after update: {e}")
 
     @staticmethod
     def _update_steps():
+        """Bring the code to the fork's branch. Untracked files (songs, data/, presets, settings,
+        logs) are never removed, and tracked files that hold the user's state are kept."""
         project_root = PlatformRasp._project_root()
-        try:
-            os.chdir(project_root)
-        except OSError as e:
-            logger.error(f"Could not chdir to project root {project_root}: {e}")
-            PlatformRasp._set_update_status("error", detail=str(e))
+        state, details = PlatformRasp._fetch_fork()
+        if state != "available":
+            PlatformRasp._set_update_status(state, **details)
+            if state == "up_to_date":
+                PlatformRasp.update_check = {"state": state, **details, "checked_at": int(time.time())}
             return
 
-        fetch = PlatformRasp._git("fetch", "origin", "master")
-        if fetch.returncode != 0:
-            PlatformRasp._set_update_status("error", detail=PlatformRasp._git_error(fetch))
-            return
-        current = PlatformRasp._git("rev-parse", "HEAD").stdout.strip()
-        commits = PlatformRasp._git("rev-list", "--count", "HEAD..FETCH_HEAD").stdout.strip()
-        if commits == "0":
-            PlatformRasp._set_update_status("up_to_date", version=current[:7])
-            return
-
+        commits = details["commits"]
         codename = PlatformRasp._os_codename()
         use_venv = PlatformRasp._uses_venv_install(codename, project_root)
         logger.info(
-            f"Updating visualizer in {project_root} "
+            f"Updating visualizer in {project_root} from {UPDATE_REPO_URL} {UPDATE_BRANCH} "
             f"(OS codename={codename or 'unknown'}, "
             f"deps={'venv' if use_venv else 'system pip'})"
         )
         PlatformRasp._set_update_status("updating", commits=commits)
 
-        PlatformRasp._git("reset", "--hard", "HEAD")
-        PlatformRasp._git("checkout", ".")
-        PlatformRasp._git("clean", "-fdx", "-e", "Songs/", "-e", "config/settings.xml",
-                          "-e", "config/wpa_disable_ap.conf", "-e", "visualizer.log",
-                          "-e", ".venv", "-e", ".venv/", "-e", "data/")
-        PlatformRasp._git("clean", "-fdx", "Songs/cache")
-        pull = PlatformRasp._git("pull", "origin", "master")
-        if pull.returncode != 0:
-            PlatformRasp._set_update_status("error", detail=PlatformRasp._git_error(pull))
+        saved = PlatformRasp._read_user_files(project_root)
+        reset = PlatformRasp._git("reset", "--hard", "FETCH_HEAD")
+        PlatformRasp._write_user_files(saved)
+        if reset.returncode != 0:
+            PlatformRasp._set_update_status("error", detail=PlatformRasp._git_error(reset))
             return
         new_version = PlatformRasp._git("rev-parse", "HEAD").stdout.strip()[:7]
+        PlatformRasp.update_check = {"state": "up_to_date", "version": new_version,
+                                     "latest": new_version, "commits": 0,
+                                     "checked_at": int(time.time())}
 
         PlatformRasp._set_update_status("installing", commits=commits)
         if not PlatformRasp._install_requirements(project_root, use_venv):

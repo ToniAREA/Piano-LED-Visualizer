@@ -123,7 +123,9 @@ tocar **Salir de administración** o al reiniciar.
 
 - **Luces**: brillo, efecto al pulsar las teclas, color y animaciones. También hay un botón
   para apagarlas.
-- **Sistema**: reiniciar el programa, reiniciar la Pi o apagarla antes de desenchufar.
+- **Sistema**: buscar e instalar actualizaciones desde tu GitHub, reiniciar el programa,
+  reiniciar la Pi o apagarla antes de desenchufar. Cuando hay una versión nueva, la tarjeta
+  Sistema lo avisa con «Versión nueva» (en la captura, con datos de prueba).
 
 | Luces | Sistema |
 |---|---|

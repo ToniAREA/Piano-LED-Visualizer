@@ -21,6 +21,7 @@ _STATUS = {
     "invalid_song": 400, "invalid_color": 400, "not_found": 404, "locked": 429,
     "exists": 409, "not_midi": 400, "too_large": 400, "invalid_field": 400,
     "song_in_use": 409, "catalog_error": 500, "bad_name": 400,
+    "unsupported": 400, "busy": 409,
 }
 
 
@@ -408,6 +409,44 @@ def touch_admin_song_update():
     except SongAdminError as e:
         return _error(e.code)
     return jsonify({"success": True, "song": song})
+
+
+# --- updates from the fork (admin-only via the /touch/api/admin/ prefix) ----------
+def _updater():
+    """The platform when it can update itself (the Pi), else None (dev machine)."""
+    platform = getattr(app_state, "platform", None)
+    if isinstance(getattr(platform, "update_check", None), dict) and \
+            isinstance(getattr(platform, "update_status", None), dict):
+        return platform
+    return None
+
+
+@webinterface.route("/touch/api/admin/update", methods=["GET"])
+def touch_admin_update_status():
+    platform = _updater()
+    if platform is None:
+        return jsonify({"success": True, "supported": False})
+    return jsonify({"success": True, "supported": True,
+                    "check": platform.update_check, "install": platform.update_status})
+
+
+@webinterface.route("/touch/api/admin/update/check", methods=["POST"])
+def touch_admin_update_check():
+    platform = _updater()
+    if platform is None:
+        return _error("unsupported")
+    return jsonify({"success": True, "check": platform.check_for_update()})
+
+
+@webinterface.route("/touch/api/admin/update/install", methods=["POST"])
+def touch_admin_update_install():
+    platform = _updater()
+    if platform is None:
+        return _error("unsupported")
+    # The service restarts by itself when the update has finished; the screen then reloads.
+    if not platform.start_update(restart=True):
+        return _error("busy")
+    return jsonify({"success": True})
 
 
 # --- pages --------------------------------------------------------------------

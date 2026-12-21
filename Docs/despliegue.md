@@ -330,11 +330,21 @@ sudo systemctl restart plv-kiosk
 
 ## Avisos importantes
 
-- **Nunca uses el botón «Actualizar visualizador» («Update Visualizer»)** de la web completa (la
-  interfaz antigua). Intenta descargar otra vez la versión original de onlaj. Con la carpeta a
-  nombre de `plv` (paso 2) lo normal es que falle sin tocar nada, pero si llegara a funcionar
-  **borraría la nuestra** (el modo táctil desaparecería). Si se pulsa por error, vuelve a ejecutar
-  `scripts/deploy/deploy.sh` desde el Mac y todo vuelve.
+- **Actualizar desde la Pi.** En **Administración → Sistema**, «Buscar actualización» descarga
+  los cambios de **tu GitHub** (`ToniAREA/Piano-LED-Visualizer`, rama `master`), nunca del
+  proyecto original de onlaj, y los instala tras el PIN; el programa se reinicia solo. La Pi
+  mira si hay versión nueva al arrancar y una vez al día, pero **nunca instala sola**. El botón
+  «Actualizar visualizador» de la web completa usa ese mismo mecanismo (ya no puede traer la
+  versión original), aunque allí hay que reiniciar a mano. No hace falta ningún paso previo en
+  la Pi: la dirección del repositorio va en el código y `git` se ejecuta como el dueño de la
+  carpeta (`plv`).
+  - Se conservan las canciones, `data/` (usuarios, progreso y PIN), los ajustes, los presets y
+    las secuencias de luces (`config/sequences.xml`).
+  - **Lo que envíes con `deploy.sh` sin haberlo subido a `master` se pierde en la siguiente
+    actualización** (la Pi se pone exactamente igual que `master`). Sube primero a GitHub, o
+    vuelve a ejecutar `deploy.sh` después.
+  - La Pi tiene que haberse instalado con el instalador original (clon de `git`). Si la pantalla
+    dice que «no puede actualizarse sola», sigue usando `deploy.sh`.
 - **No copies `systemd/visualizer.service` del proyecto a `/lib/systemd/system`.** El servicio del
   visualizador ya lo instaló el instalador original y es el que hay que usar; ese archivo del
   proyecto es de onlaj y no está pensado para esta instalación.
@@ -514,7 +524,6 @@ Lo único que se reemplaza al enviar canciones es `Songs/catalog.json` (con copi
 - El instalador original deja la carpeta del proyecto (`/home/Piano-LED-Visualizer`) con permiso de
   escritura para todos los usuarios de la Pi. Tras el `chown` del paso 2 la carpeta es de `plv`. En
   una Pi de casa, con un solo usuario y sin acceso desde Internet, es aceptable.
-- Como la carpeta ya no es del administrador, la actualización del instalador original (que usa
-  `git` como administrador) choca con la protección de `git` contra carpetas de otro dueño
-  («dubious ownership»): el botón «Actualizar visualizador» **falla** en vez de borrar nuestro
-  despliegue. Aun así, **no lo uses** (ver [Avisos importantes](#avisos-importantes)).
+- Como la carpeta es de `plv`, la actualización ejecuta `git` como `plv` (no como
+  administrador): así `git` no la rechaza por ser de otro dueño («dubious ownership») y los
+  archivos nuevos siguen siendo de `plv`, de modo que `deploy.sh` puede seguir enviándolos.

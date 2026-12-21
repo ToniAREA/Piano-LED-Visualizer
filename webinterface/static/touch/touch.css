@@ -740,6 +740,18 @@ a.hub-tile:active { transform: translateY(5px); box-shadow: 0 1px 0 rgba(0, 0, 0
 .hub-icon svg { width: 40px; height: 40px; }
 .hub-text { display: flex; flex-direction: column; gap: 2px; }
 .hub-label { font-size: 22px; font-weight: 900; line-height: 1.1; }
+.hub-tile { position: relative; }
+.hub-news {
+  position: absolute;
+  top: -8px;
+  right: 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 900;
+}
 .hub-hint { font-size: 15px; font-weight: 700; color: var(--text-muted); }
 .hub-tile.is-soon { opacity: 0.5; box-shadow: inset 0 0 0 2px var(--surface-2); }
 
@@ -815,13 +827,13 @@ a.hub-tile:active { transform: translateY(5px); box-shadow: 0 1px 0 rgba(0, 0, 0
 }
 
 /* ---------- admin: system ---------- */
-.system-list { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; min-height: 0; }
+.system-list { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 12px; min-height: 0; }
 .system-action {
   display: flex;
   align-items: center;
   gap: 18px;
-  min-height: 96px;
-  padding: 12px 22px 12px 14px;
+  min-height: 80px;
+  padding: 8px 22px 8px 12px;
   border: 0;
   border-radius: 26px;
   background: var(--surface);
@@ -838,14 +850,17 @@ a.hub-tile:active { transform: translateY(5px); box-shadow: 0 1px 0 rgba(0, 0, 0
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 68px;
-  height: 68px;
+  width: 60px;
+  height: 60px;
   flex: none;
-  border-radius: 22px;
+  border-radius: 20px;
   background: var(--accent);
   color: var(--on-accent);
 }
 .system-action.is-danger .system-icon { background: #c62f45; color: #ffffff; }
+/* A new version is waiting: the update row stands out. */
+.system-action.is-new { box-shadow: 0 6px 0 rgba(0, 0, 0, 0.28), inset 0 0 0 3px var(--accent); }
+.system-action.is-new .system-label { color: var(--accent); }
 .system-icon svg { width: 38px; height: 38px; }
 .system-text { display: flex; flex-direction: column; gap: 4px; }
 .system-label { font-size: 24px; font-weight: 900; }

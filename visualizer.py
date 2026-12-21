@@ -116,6 +116,9 @@ class VisualizerApp:
         ci = self.ci
         platform = ci.platform
         platform.manage_hotspot(ci.hotspot, ci.usersettings, ci.midiports, True)
+        # Look for a new version of the fork after start and once a day (never installs it).
+        # On a dev machine PlatformNull answers with a no-op.
+        platform.start_update_checker()
 
         while True:
             loop_start = time.perf_counter()

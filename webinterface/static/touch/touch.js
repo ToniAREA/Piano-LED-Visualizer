@@ -690,7 +690,16 @@
   function adminHub() {
     return {
       ready: false,
-      init: function () { adminPageInit(this); },
+      updateAvailable: false,
+      init: function () {
+        adminPageInit(this, function () {
+          var self = this;
+          api("/touch/api/admin/update").then(function (res) {
+            self.updateAvailable = !!(res.ok && res.data.supported && res.data.check &&
+              res.data.check.state === "available");
+          });
+        });
+      },
       changePin: function () { changePinFlow(); },
       logout: function () { adminLogout(); }
     };
@@ -909,13 +918,142 @@
     });
   }
 
+  // ------------------------------------------------- updates from the fork (Sistema)
+  var UPDATE_POLL_MS = 3000;
+  var UPDATE_DEADLINE_MS = 20 * 60 * 1000;  // installing components on a Pi can take a while
+  var UPDATE_FAIL = {
+    requirements_failed: "Se ha descargado, pero no se han podido instalar sus componentes. Reinicia el programa.",
+    error: "No se ha podido actualizar. Prueba otra vez más tarde.",
+    no_git: "Esta instalación no puede actualizarse sola.",
+    up_to_date: "Ya estaba al día."
+  };
+
+  /** Hint under «Buscar actualización», from the last check the server made. */
+  function updateHint(supported, check, busy) {
+    if (busy) return "Buscando una versión nueva…";
+    if (!supported) return "Solo funciona en la Raspberry Pi.";
+    var c = check || {};
+    switch (c.state) {
+      case "available":
+        return "Hay " + c.commits + (c.commits === 1 ? " cambio nuevo" : " cambios nuevos") +
+          ". El programa se reinicia al terminar.";
+      case "up_to_date": return "Está al día" + (c.version ? " (versión " + c.version + ")" : "") + ".";
+      case "error": return "No se ha podido mirar. ¿Hay Internet? Toca para probar otra vez.";
+      case "no_git": return "Esta instalación no puede actualizarse sola: usa deploy.sh desde el Mac.";
+      case "busy": return "Se está actualizando…";
+      default: return "Mira si hay una versión nueva en tu GitHub.";
+    }
+  }
+
+  /** Full-screen text while installing, from the server's install state. */
+  function updateWaitText(state) {
+    if (state === "updating") return "Descargando la versión nueva…";
+    if (state === "installing") return "Instalando… puede tardar unos minutos. No apagues la Pi";
+    if (state === "finished") return "Listo. Reiniciando el programa…";
+    return "Preparando la actualización…";
+  }
+
   function adminSystem() {
     return {
       ready: false,
-      waiting: null,  // setting name while the full-screen message is up
+      waiting: null,  // setting name (or "update") while the full-screen message is up
       _poll: null,
-      init: function () { adminPageInit(this); },
-      waitText: function () { return this.waiting ? SYSTEM_ACTIONS[this.waiting].wait : ""; },
+      update: { supported: false, check: {} },
+      checking: false,
+      updateState: "",
+      init: function () { adminPageInit(this, this.loadUpdate); },
+      waitText: function () {
+        if (this.waiting === "update") return updateWaitText(this.updateState);
+        return this.waiting ? SYSTEM_ACTIONS[this.waiting].wait : "";
+      },
+      updateNew: function () { return !!(this.update.supported && this.update.check.state === "available"); },
+      updateHint: function () { return updateHint(this.update.supported, this.update.check, this.checking); },
+      loadUpdate: function () {
+        var self = this;
+        return api("/touch/api/admin/update").then(function (res) {
+          if (res.ok) self.update = { supported: !!res.data.supported, check: res.data.check || {} };
+        });
+      },
+      updateTap: function () {
+        if (this.waiting || this.checking) return;
+        if (!this.update.supported) { toast("Las actualizaciones solo funcionan en la Raspberry Pi"); return; }
+        if (this.updateNew()) this.installUpdate(); else this.checkUpdate();
+      },
+      checkUpdate: function () {
+        var self = this;
+        this.checking = true;
+        adminCall("/touch/api/admin/update/check").then(function (res) {
+          self.checking = false;
+          if (res.ok) {
+            self.update.check = res.data.check || {};
+            if (self.update.check.state === "up_to_date") toast("Está al día");
+          } else if (res.data.error !== "cancelled") {
+            toast(errorText(res.data.error));
+          }
+        });
+      },
+      installUpdate: function () {
+        var self = this;
+        confirmAsk({
+          title: "¿Instalar la versión nueva?",
+          text: "Se descarga de tu GitHub, se instala y el programa se reinicia solo. Canciones, usuarios " +
+            "y ajustes no se tocan. Tarda unos minutos: no apagues la Pi mientras tanto.",
+          okLabel: "Instalar"
+        }).then(function (yes) {
+          if (!yes) return null;
+          return api("/touch/api/admin/status");
+        }).then(function (before) {
+          if (!before) return null;
+          // Without the current server_id the restart at the end cannot be seen: don't start.
+          if (!before.ok || !before.data.server_id) { toast("No se puede comprobar el estado; prueba otra vez"); return null; }
+          return adminCall("/touch/api/admin/update/install").then(function (res) {
+            if (res.ok) { self.watchUpdate(before.data.server_id); return; }
+            if (res.data.error === "cancelled") return;
+            toast(res.data.error === "busy" ? "Ya se está actualizando" : errorText(res.data.error));
+          });
+        });
+      },
+      /* Show the progress until the server comes back with a new server_id (restarted on the new
+         version), or the update reports a failure, or it takes far too long. */
+      watchUpdate: function (serverId) {
+        var self = this;
+        var startedAt = Date.now();
+        var polling = false;
+        var version = "";
+        var done = function (failText) {
+          clearInterval(self._poll);
+          self._poll = null;
+          self.waiting = null;
+          if (failText) toast(failText);
+          self.loadUpdate();
+        };
+        this.waiting = "update";
+        this.updateState = "checking";
+        this._poll = setInterval(function () {
+          if (polling || self.waiting !== "update") return;
+          if (Date.now() - startedAt > UPDATE_DEADLINE_MS) {
+            done("La actualización tarda demasiado. Prueba a reiniciar la Pi.");
+            return;
+          }
+          polling = true;
+          statusWithTimeout(SYSTEM_POLL_TIMEOUT_MS).then(function (st) {
+            if (st.ok && st.data.server_id && st.data.server_id !== serverId) {
+              clearInterval(self._poll);
+              self._poll = null;
+              leaveAdmin(version ? "Actualizado a la versión " + version : "Actualizado");
+              return null;
+            }
+            if (!st.ok) return null;  // going down for the restart
+            return api("/touch/api/admin/update").then(function (res) {
+              if (!res.ok || !res.data.install) return;
+              var inst = res.data.install;
+              self.updateState = inst.state;
+              if (inst.version) version = inst.version;
+              if (UPDATE_FAIL[inst.state]) done(UPDATE_FAIL[inst.state]);
+            });
+          }).then(function () { polling = false; });
+        }, UPDATE_POLL_MS);
+      },
       run: function (setting) {
         var action = SYSTEM_ACTIONS[setting];
         if (!action || this.waiting) return;
@@ -1246,7 +1384,7 @@
 
   if (typeof module !== "undefined") {
     module.exports = { adminUpload: adminUpload, onScreenKeyboard: onScreenKeyboard, keyAllowed: keyAllowed,
-      MAX_NAME: MAX_NAME };
+      MAX_NAME: MAX_NAME, updateHint: updateHint, updateWaitText: updateWaitText, adminSystem: adminSystem };
   }
   if (typeof window === "undefined") return;  // loaded by the node tests
 
