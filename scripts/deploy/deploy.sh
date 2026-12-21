@@ -318,11 +318,11 @@ if ! run ssh -t "$HOST" "sudo systemctl restart visualizer"; then
   echo "No pude reiniciar el visualizador en la Pi." >&2
   exit 6
 fi
-# Con código nuevo, el kiosco también se reinicia (try-restart no hace nada si
-# el kiosco no está instalado o parado).
+# Con código nuevo, el kiosco también se reinicia. Si el kiosco no está
+# instalado se salta (systemctl cat falla) y no sale ningún aviso.
 restart_kiosk() {
   if [ "$DO_CODE" -eq 1 ]; then
-    if ! run ssh -t "$HOST" "sudo systemctl try-restart plv-kiosk"; then
+    if ! run ssh -t "$HOST" "! systemctl cat plv-kiosk >/dev/null 2>&1 || sudo systemctl try-restart plv-kiosk"; then
       echo "Aviso: no pude reiniciar el kiosco; se reiniciará solo al reiniciar la Pi."
     fi
   fi

@@ -92,7 +92,7 @@ def test_dry_run_prints_all_steps_in_order(bindir, tmp_path):
                        f"--exclude=.DS_Store {songs}/ {HOST}:{DIR}/Songs/")
     assert cmds[6] == f'ssh -t {HOST} "sudo systemctl restart visualizer"'
     assert cmds[7] == f"ssh -o ConnectTimeout=5 {HOST} curl -fsS -o /dev/null http://localhost/touch"
-    assert cmds[8] == f'ssh -t {HOST} "sudo systemctl try-restart plv-kiosk"'
+    assert cmds[8] == f'ssh -t {HOST} "! systemctl cat plv-kiosk >/dev/null 2>&1 || sudo systemctl try-restart plv-kiosk"'
     assert len(cmds) == 9
     assert "catalog.json" in r.stdout and "se reemplaza" in r.stdout
 
@@ -369,7 +369,7 @@ def test_kiosk_restarted_only_after_code(bindir, tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     calls = _calls(tmp_path)
     curl = max(i for i, c in enumerate(calls) if "curl" in c)
-    assert calls[-1] == f"ssh [-t] [{HOST}] [sudo systemctl try-restart plv-kiosk]"
+    assert calls[-1] == f"ssh [-t] [{HOST}] [! systemctl cat plv-kiosk >/dev/null 2>&1 || sudo systemctl try-restart plv-kiosk]"
     assert curl == len(calls) - 2
     assert r.stdout.rstrip().endswith("Listo. La pantalla táctil ya responde.")
     (tmp_path / "calls.log").unlink()
