@@ -1,6 +1,6 @@
 """Build a deployable ``Songs/`` folder (MIDIs + ``catalog.json``) from the local library.
 
-    python -m scripts.build_songs [--library DIR] [--out DIR] [--overrides FILE.json]
+    .venv/bin/python -m scripts.build_songs [--library DIR] [--out DIR] [--overrides FILE.json]
 
 Reads ``<library>/catalog.json`` with ``<library>/accepted/*.mid`` and the generated course
 (``<library>/course/*.mid`` + ``course.json``) and writes ``catalog.json`` in the touch catalog
@@ -18,6 +18,9 @@ import os
 import shutil
 import sys
 import unicodedata
+
+# Run as ``python scripts/build_songs.py`` the repo root is not on sys.path: add it.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from lib.song_admin import _write_atomic
 from lib.song_catalog import CATALOG_FILE, GENRES, SECTIONS, UNCLASSIFIED, sort_key
@@ -76,8 +79,13 @@ def _text(entry, key, report, required=False):
     return value
 
 
-def _int_in(value, low, high):
-    return value if isinstance(value, int) and not isinstance(value, bool) and low <= value <= high else None
+def _int_in(value, low, high, entry=None, key=None, report=None):
+    """The int when within [low, high], else None. A given but invalid value is reported."""
+    if isinstance(value, int) and not isinstance(value, bool) and low <= value <= high:
+        return value
+    if value is not None and report is not None:
+        report["nulled"].append({"file": entry["file"], "field": key, "reason": "out of range"})
+    return None
 
 
 def _song(entry, report):
@@ -90,11 +98,11 @@ def _song(entry, report):
         "title": _text(entry, "title", report) or " ".join(os.path.splitext(name)[0].replace("_", " ").split()),
         "composer": _text(entry, "composer", report),
         "genre": genre if genre in GENRES else UNCLASSIFIED,
-        "level": _int_in(entry.get("level"), 1, 5),
-        "hands": _int_in(entry.get("hands"), 1, 2),
-        "duration": _int_in(entry.get("duration"), 1, 24 * 3600),
+        "level": _int_in(entry.get("level"), 1, 5, entry, "level", report),
+        "hands": _int_in(entry.get("hands"), 1, 2, entry, "hands", report),
+        "duration": _int_in(entry.get("duration"), 1, 24 * 3600, entry, "duration", report),
         "section": section if section in SECTIONS else "repertorio",
-        "lesson": _int_in(entry.get("lesson"), 1, 9999),
+        "lesson": _int_in(entry.get("lesson"), 1, 9999, entry, "lesson", report),
         "source": _text(entry, "source", report),
         "license": _text(entry, "license", report),
     }

@@ -1,6 +1,6 @@
 """Write the beginner course as MIDI files plus ``course.json`` (catalog entries).
 
-    python -m scripts.course.generate_course [--out DIR]
+    .venv/bin/python -m scripts.course.generate_course [--out DIR]
 
 Each lesson is a type-1 MIDI file with exactly 3 tracks (meta, «Derecha», «Izquierda»),
 480 ticks per beat and acoustic piano only, so ``lib/learnmidi.py`` maps the right hand
@@ -13,6 +13,9 @@ import os
 import sys
 
 import mido
+
+# Run as a file the repo root is not on sys.path: add it.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from scripts.course.lessons import LESSONS
 

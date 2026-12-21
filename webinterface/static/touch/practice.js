@@ -384,6 +384,9 @@
         live.finish();
         if (DEBUG) window.__plvFps = live.stats();   // ?debug=1: rAF timing of the run
         var waited = st.practice === 0;
+        // The range as the engine has it now (the page copy can be stale); page state as fallback.
+        var startPoint = st.start_point === undefined ? this.startPoint : Number(st.start_point) || 0;
+        var endPoint = st.end_point === undefined ? this.endPoint : Number(st.end_point);
         var misses = mistakesTotal(st);
         var hits = live.sectionNotes();
         this.score = st.score || 0;
@@ -396,7 +399,7 @@
         this.phase = "summary";
         // Course progress (✓ in the catalog): silent on failure, the summary is unchanged.
         if (lessonPassed({ lesson: config.lesson, lessonHands: config.lessonHands, practice: st.practice,
-          hands: st.hands, start: this.startPoint, end: this.endPoint, stars: this.sumStars })) {
+          hands: st.hands, start: startPoint, end: endPoint, stars: this.sumStars })) {
           T.api("/touch/api/me/lesson", { song: config.song, stars: this.sumStars })
             .then(function () {}, function () {});
         }

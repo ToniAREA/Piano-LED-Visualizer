@@ -46,6 +46,7 @@ def test_state_running_fields(env):
     assert (body["song"], body["tempo"], body["practice"], body["hands"]) == ("a.mid", 80, 1, 2)
     assert body["mistakes_total"] == 3
     assert body["start_idx"] == 1 and body["end_idx"] == 3
+    assert body["start_point"] == 50 and body["end_point"] == 100
     assert isinstance(body["server_time"], float)
 
 

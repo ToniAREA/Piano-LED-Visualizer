@@ -238,5 +238,5 @@ def test_practice_summary_posts_lesson_only_when_passed():
     body = js[js.index("finished: function"):js.index("stop: function")]
     call = body[body.index("lessonPassed("):body.index('"/touch/api/me/lesson"')]
     for part in ("lesson: config.lesson", "lessonHands: config.lessonHands", "practice: st.practice",
-                 "hands: st.hands", "start: this.startPoint", "end: this.endPoint", "stars: this.sumStars"):
+                 "hands: st.hands", "start: startPoint", "end: endPoint", "stars: this.sumStars"):
         assert part in call, part

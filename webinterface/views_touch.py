@@ -127,7 +127,7 @@ def touch_me_favorites_set():
 
 @webinterface.route("/touch/api/me/lesson", methods=["POST"])
 def touch_me_lesson():
-    """Mark a course lesson as passed (>= 2 stars in mode 0) for the current profile only."""
+    """Store a course lesson result (1-3 stars); the catalog counts >= 2 as passed."""
     data = _json_body()
     stars = (data or {}).get("stars")
     if data is None or not isinstance(data.get("song"), str) or not _is_id(stars) or not 1 <= stars <= 3:
@@ -785,6 +785,8 @@ def touch_practice_state():
         "hands": int(getattr(learning, "hands", 0)),
         "start_idx": _note_index(learning, getattr(learning, "start_point", 0)),
         "end_idx": _note_index(learning, getattr(learning, "end_point", 100)),
+        "start_point": getattr(learning, "start_point", 0),
+        "end_point": getattr(learning, "end_point", 100),
         "score": int(scores.get_score()) if scores else 0,
         "combo": int(scores.get_combo()) if scores else 0,
         "multiplier": int(scores.get_multiplier()) if scores else 1,

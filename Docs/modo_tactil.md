@@ -75,8 +75,8 @@ Lista de todas las canciones, con «Buscar…» (teclado de la pantalla) y filtr
 - **Editar**: cambia el **título** (el teclado tiene una tecla «123» con números y signos), el
   **género**, el **nivel**, las **manos** (una o dos), **Curso** o **Repertorio** y, si es del
   curso, el número de **lección**. Se guarda con «Guardar».
-- **Borrar**: quita la canción **y también las puntuaciones y favoritas de todos los usuarios**
-  en esa canción. **No se puede deshacer.** Una canción que se está tocando en ese momento no se puede borrar.
+- **Borrar**: quita la canción **y también las puntuaciones, las favoritas y el progreso del curso
+  de todos los usuarios** en esa canción. **No se puede deshacer.** Una canción que se está tocando en ese momento no se puede borrar.
 - **Subir canción**: solo archivos **`.mid`**, de **5 MB como máximo**. El nombre del archivo no
   puede llevar `& # % + ' "`: si los lleva, cambia el nombre antes de subirlo.
   - Desde la pantalla: «Subir canción» y elige el archivo.
@@ -158,8 +158,10 @@ El catálogo lista **todos** los `.mid` de `Songs/` (salvo los que llevan `_#` e
 - Un JSON roto o un valor inválido (p. ej. `"level": 9`) no rompe nada: se escribe un aviso
   en el registro del visualizador y ese campo toma el valor de la última columna.
 - Orden en pantalla: primero el curso (por lección), luego el repertorio, por nivel y título.
-- Favoritas y puntuaciones se guardan por usuario con el nombre del archivo: si se renombra
-  un `.mid`, se pierden su ♥ y su récord.
+- Favoritas, puntuaciones y progreso del curso se guardan por usuario con el nombre del archivo.
+  Si **renombras desde la pantalla de administración o desde la interfaz antigua**, todo eso se
+  conserva. Solo se pierde (♥, récord y progreso del curso) si cambias el nombre de un `.mid` en
+  la biblioteca y reconstruyes la carpeta.
 
 ## Curso y biblioteca
 
@@ -180,6 +182,9 @@ Salen en la pestaña **«Curso»** del catálogo, por orden de lección.
 
 - **Lección superada (✓)**: se toca **entera, con todas sus manos**, en **«Esperar mis notas»** y
   con **2 estrellas o más**. Practicar por partes (tramo) o con una sola mano **no cuenta**.
+  Las lecciones de una sola mano (1, 2, 4 y 9) se superan con «Derecha» o con «Ambas».
+- Las estrellas que se ven son **las mejores de ese usuario**. **2 estrellas equivalen a unas
+  8 notas acertadas de cada 10** (3 estrellas, 95 % o más).
 - **Nada se bloquea**: se puede abrir cualquier lección en cualquier momento.
 - **«Siguiente»** marca la primera lección que aún no está superada.
 - El progreso es **de cada usuario**: lo que supera uno no lo marca a los demás.
@@ -189,30 +194,35 @@ Salen en la pestaña **«Curso»** del catálogo, por orden de lección.
 Desde la carpeta del proyecto:
 
 ```
+cd /Volumes/ATLASARCHIVO/developer/piano-led
 .venv/bin/python -m scripts.course.generate_course
-.venv/bin/python scripts/build_songs.py
+.venv/bin/python -m scripts.build_songs
 ```
 
 - El primero crea las lecciones en `_midi_library/course/`.
 - El segundo monta `_midi_library/deploy/Songs/`: los MIDI y su `catalog.json`.
 - Se pueden repetir las veces que haga falta.
 - Los MIDI **nunca se suben a GitHub**: `_midi_library/` está en `.gitignore`.
-- Cómo copiar esa carpeta a la Pi se explica en la guía de despliegue de la fase siguiente.
+- Cómo copiar esa carpeta a la Pi se explica en la guía de instalación en la Pi ([Docs/despliegue.md](despliegue.md)).
 
 ### Corregir un nivel equivocado
 
 - **En la pantalla**: «Canciones» de la administración → **Editar** → cambia el **nivel** y
   «Guardar» (ver [Canciones](#canciones)).
 - **Al reconstruir la carpeta**: pasa un archivo de correcciones con `--overrides`. Es un JSON con
-  el nombre del `.mid` y los campos que cambian:
+  el nombre del `.mid` y los campos que cambian. Guárdalo en `_midi_library/correcciones.json`
+  (esa carpeta no se sube a GitHub):
 
   ```
-  .venv/bin/python scripts/build_songs.py --overrides correcciones.json
+  .venv/bin/python -m scripts.build_songs --overrides _midi_library/correcciones.json
   ```
 
   ```json
   {"archivo.mid": {"level": 2}}
   ```
+
+- **Aviso**: si vuelves a copiar la carpeta a la Pi, **se deshacen los arreglos de nivel hechos en
+  la pantalla**. Para que no se pierdan, anota también cada arreglo en el archivo de correcciones.
 
 ## Practicar
 

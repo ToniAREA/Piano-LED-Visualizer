@@ -155,3 +155,34 @@ def test_main_exit_code(library, tmp_path, capsys):
     out = tmp_path / "out"
     assert build_songs.main(["--library", str(library), "--out", str(out)]) == 0
     assert json.loads(capsys.readouterr().out)["copied"] == 5
+
+
+def test_out_of_range_override_reported(library, tmp_path):
+    out = tmp_path / "out"
+    report = build_songs.build(str(library), str(out), {"c.mid": {"level": 9}})
+    c = next(s for s in _catalog(out) if s["file"] == "c.mid")
+    assert c["level"] is None
+    assert {"file": "c.mid", "field": "level", "reason": "out of range"} in report["nulled"]
+
+
+def test_scripts_run_as_files_and_modules(library, tmp_path):
+    import subprocess
+    import sys
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PLV_DATA_DIR=str(tmp_path / "data"))
+    for args in (["scripts/build_songs.py"], ["-m", "scripts.build_songs"],
+                 ["scripts/course/generate_course.py"], ["-m", "scripts.course.generate_course"]):
+        done = subprocess.run([sys.executable, *args, "--help"], cwd=root, env=env,
+                              capture_output=True, text=True)
+        assert done.returncode == 0, (args, done.stderr)
+    for args in (["scripts/build_songs.py"], ["-m", "scripts.build_songs"]):
+        out = tmp_path / ("out_" + str(len(args)))
+        done = subprocess.run([sys.executable, *args, "--library", str(library), "--out", str(out)],
+                              cwd=root, env=env, capture_output=True, text=True)
+        assert done.returncode == 0, (args, done.stderr)
+        assert (out / "catalog.json").exists()
+    course_out = tmp_path / "course_out"
+    done = subprocess.run([sys.executable, "scripts/course/generate_course.py", "--out", str(course_out)],
+                          cwd=root, env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert (course_out / "course.json").exists()
