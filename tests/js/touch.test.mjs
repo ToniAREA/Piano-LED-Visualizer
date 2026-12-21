@@ -141,3 +141,13 @@ test("keyboard: symbol rows are unique, at most 10 keys (48 px+ each in 776 px) 
   for (const row of T.SYMBOL_ROWS) assert.ok(row.length <= 10);
   assert.ok((776 - 9 * 6) / 10 >= 48);
 });
+
+test("keyboard: plain mode never capitalises (passwords, host names)", () => {
+  const k = T.onScreenKeyboard();
+  k.start({ resolve() {} });
+  k.type("a");
+  assert.equal(k.value, "A");  // names start with a capital
+  k.start({ resolve() {}, plain: true });
+  k.type("a"); k.type(" "); k.type("b");
+  assert.equal(k.value, "a b");
+});

@@ -415,6 +415,7 @@
         this.allowEmpty = !!detail.allowEmpty;
         this.max = detail.max > 0 ? detail.max : MAX_NAME;
         this.symbols = !!detail.symbols;
+        this.plain = !!detail.plain;  // passwords and host names: no automatic capital letters
         this.layer = "abc";
         this.resolve = detail.resolve;
         this.msg = "";
@@ -424,7 +425,7 @@
         this.open = true;
       },
       autoShift: function () {
-        this.shift = this.value.length === 0 || this.value.slice(-1) === " ";
+        this.shift = !this.plain && (this.value.length === 0 || this.value.slice(-1) === " ");
       },
       type: function (k) {
         if (this.busy) return;

@@ -177,6 +177,7 @@
         var self = this;
         if (this.busy || this.isConnected(n)) return;
         T.requestText({
+          plain: true,
           title: "Clave de «" + shortName(n.name) + "»",
           symbols: true, allowEmpty: true, max: WIFI_MAX, value: "",
           submit: validateWifiPassword
@@ -228,6 +229,7 @@
       changeHost: function () {
         var self = this;
         T.requestText({
+          plain: true,
           title: "Nombre de la Pi (sin .local)",
           symbols: true, max: HOST_MAX, value: this.host,
           submit: validateHostName
@@ -258,6 +260,7 @@
       changeHotspotPassword: function () {
         var self = this;
         T.requestText({
+          plain: true,
           title: "Nueva clave del punto de acceso",
           symbols: true, max: WIFI_MAX, value: "",
           submit: validateHotspotPassword
