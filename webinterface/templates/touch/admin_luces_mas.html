@@ -1,0 +1,348 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Administración · Luces avanzadas{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='touch/admin_luces_mas.js') }}"></script>{% endblock %}
+
+{# A number with big − / + buttons; tap the number to type it. #}
+{% macro num(key, label, hint, big=1) %}
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">{{ label }}</h3>
+          <p class="tira-hint">{{ hint }}</p>
+        </div>
+        <div class="tira-step">
+          {% if big %}<button type="button" class="tira-btn small" @click="bump('{{ key }}', -F.{{ key }}.big)" aria-label="{{ label }}: mucho menos"><span x-text="'−' + F.{{ key }}.big"></span></button>{% endif %}
+          <button type="button" class="tira-btn" @click="bump('{{ key }}', -F.{{ key }}.step)" aria-label="{{ label }}: menos">{{ icons.minus() }}</button>
+          <button type="button" class="tira-val" @click="typeIn('{{ key }}', '{{ label }}')" aria-label="{{ label }}: escribir el número"><span x-text="fmt('{{ key }}')"></span><small x-show="F.{{ key }}.unit" x-text="F.{{ key }}.unit"></small></button>
+          <button type="button" class="tira-btn" @click="bump('{{ key }}', F.{{ key }}.step)" aria-label="{{ label }}: más">{{ icons.plus() }}</button>
+          {% if big %}<button type="button" class="tira-btn small" @click="bump('{{ key }}', F.{{ key }}.big)" aria-label="{{ label }}: mucho más"><span x-text="'+' + F.{{ key }}.big"></span></button>{% endif %}
+        </div>
+      </div>
+{% endmacro %}
+
+{# A colour: tap the chip to pick from the palette. #}
+{% macro colorRow(key, label, hint) %}
+      <div class="tira-row" x-show="showParam('{{ key }}')">
+        <div class="tira-text">
+          <h3 class="tira-label">{{ label }}</h3>
+          <p class="tira-hint">{{ hint }}</p>
+        </div>
+        <button type="button" class="luz-chip" :style="chip(v.{{ key }})" @click="openPicker('{{ key }}')" aria-label="{{ label }}: elegir otro color">
+          <span :style="'color: ' + ink(v.{{ key }})">Cambiar</span>
+        </button>
+      </div>
+{% endmacro %}
+
+{# A row of gradient buttons (one per colormap). #}
+{% macro maps(key, label, hint) %}
+      <div class="tira-row tira-col" x-show="showParam('{{ key }}')">
+        <div class="tira-text">
+          <h3 class="tira-label">{{ label }}</h3>
+          <p class="tira-hint">{{ hint }}</p>
+        </div>
+        <div class="luz-maps">
+          <template x-for="m in maps" :key="m.name">
+            <button type="button" class="luz-map" :class="{ 'is-on': v.{{ key }} === m.name }" @click="setMap('{{ key }}', m.name)"
+                    :aria-pressed="v.{{ key }} === m.name ? 'true' : 'false'" :aria-label="m.name">
+              <span class="luz-map-bar" :style="mapCss(m)"></span>
+              <span class="luz-map-name" x-text="m.name"></span>
+            </button>
+          </template>
+        </div>
+      </div>
+{% endmacro %}
+
+{% block body %}
+<main class="screen tira luz" x-data="adminLucesMas()" x-init="init()">
+  <header class="topbar">
+    <a class="btn btn-round btn-ghost" href="/touch/admin" aria-label="Volver">{{ icons.back() }}</a>
+    <div class="grow"><h1 class="hello">Luces avanzadas</h1></div>
+    <a class="btn btn-ghost luz-back" href="/touch/admin/luces">Luces básicas</a>
+    <span class="admin-badge">{{ icons.lock() }} Modo adulto</span>
+  </header>
+
+  <div class="tira-main" x-show="ready" style="display:none">
+    <nav class="tira-tabs" aria-label="Secciones">
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'color' }" @click="setTab('color')" :aria-pressed="tab === 'color' ? 'true' : 'false'">Color</button>
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'press' }" @click="setTab('press')" :aria-pressed="tab === 'press' ? 'true' : 'false'">Al pulsar</button>
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'anim' }" @click="setTab('anim')" :aria-pressed="tab === 'anim' ? 'true' : 'false'">Animaciones</button>
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'presets' }" @click="setTab('presets')" :aria-pressed="tab === 'presets' ? 'true' : 'false'">Presets</button>
+    </nav>
+
+    {# ---------------------------------------------------------- Color #}
+    <section class="tira-body" x-show="tab === 'color'">
+      <div class="tira-row tira-col">
+        <div class="tira-text">
+          <h3 class="tira-label">Cómo se colorean las luces</h3>
+          <p class="tira-hint" x-text="modeText()"></p>
+        </div>
+        <div class="luz-modes four">
+          <template x-for="m in modes" :key="m.id">
+            <button type="button" class="seg-btn" :class="{ 'is-on': v.colorMode === m.id }" @click="setMode(m.id)"
+                    :aria-pressed="v.colorMode === m.id ? 'true' : 'false'" x-text="m.label"></button>
+          </template>
+        </div>
+      </div>
+
+{{ colorRow('color', 'Color de las teclas', 'El color con el que se enciende cada tecla que pulsas.') }}
+
+      {# Multicolor #}
+      <div x-show="showParam('multicolor')" style="display:none" class="luz-group">
+        <div class="tira-row">
+          <div class="tira-text">
+            <h3 class="tira-label">Cambiar de color en cada nota</h3>
+            <p class="tira-hint">Cada nota que pulsas usa el siguiente color de la lista, sin mirar la zona del teclado.</p>
+          </div>
+          <div class="tira-choices">
+            <button type="button" class="seg-btn" :class="{ 'is-on': v.iteration }" @click="setIteration(true)" :aria-pressed="v.iteration ? 'true' : 'false'">Sí</button>
+            <button type="button" class="seg-btn" :class="{ 'is-on': !v.iteration }" @click="setIteration(false)" :aria-pressed="!v.iteration ? 'true' : 'false'">No</button>
+          </div>
+        </div>
+        <div class="tira-row tira-sub">
+          <div class="tira-text">
+            <h3 class="tira-label">Colores y zonas</h3>
+            <p class="tira-hint">Cada color vale para las teclas entre «desde» y «hasta». Las zonas pueden pisarse.</p>
+          </div>
+          <button type="button" class="btn" @click="addZone()">{{ icons.plus() }} Añadir color</button>
+        </div>
+        <p class="tira-empty" x-show="v.multicolor.length === 0">No hay ningún color.</p>
+        <template x-for="z in v.multicolor" :key="z.index">
+          <div class="tira-row tira-offset">
+            <button type="button" class="luz-chip small" :style="chip(z.hex)" @click="openPicker('multi', z.index)" aria-label="Cambiar el color de esta zona">
+              <span :style="'color: ' + ink(z.hex)" x-text="z.index + 1"></span>
+            </button>
+            <div class="tira-pair">
+              <span class="tira-mini">Desde</span>
+              <div class="tira-step">
+                <button type="button" class="tira-btn" @click="bumpRange(z.index, 'left', -1)" aria-label="Desde: una tecla menos">{{ icons.minus() }}</button>
+                <span class="tira-val luz-note" x-text="noteName(z.left)"></span>
+                <button type="button" class="tira-btn" @click="bumpRange(z.index, 'left', 1)" aria-label="Desde: una tecla más">{{ icons.plus() }}</button>
+              </div>
+            </div>
+            <div class="tira-pair">
+              <span class="tira-mini">Hasta</span>
+              <div class="tira-step">
+                <button type="button" class="tira-btn" @click="bumpRange(z.index, 'right', -1)" aria-label="Hasta: una tecla menos">{{ icons.minus() }}</button>
+                <span class="tira-val luz-note" x-text="noteName(z.right)"></span>
+                <button type="button" class="tira-btn" @click="bumpRange(z.index, 'right', 1)" aria-label="Hasta: una tecla más">{{ icons.plus() }}</button>
+              </div>
+            </div>
+            <button type="button" class="tira-btn danger" @click="removeZone(z.index)" aria-label="Quitar este color">{{ icons.trash() }}</button>
+          </div>
+        </template>
+      </div>
+
+      {# Arcoíris #}
+{{ maps('rainbow_colormap', 'Colores del arcoíris', 'La banda de colores que se reparte por el teclado.') }}
+      <div x-show="showParam('rainbow_offset')" style="display:none" class="luz-group">
+{{ num('rainbow_offset', 'Dónde empieza', 'Mueve los colores hacia un lado del teclado.') }}
+{{ num('rainbow_scale', 'Cuánto se estira', 'Más alto: los colores cambian más deprisa de una tecla a otra. 100 es lo normal.') }}
+{{ num('rainbow_timeshift', 'Movimiento', 'Los colores se van desplazando solos con el tiempo. 0 es quieto.') }}
+      </div>
+
+      {# Arcoíris por fuerza #}
+{{ maps('velocityrainbow_colormap', 'Colores por fuerza', 'La banda de colores que se usa según lo fuerte que pulses.') }}
+      <div x-show="showParam('velocityrainbow_offset')" style="display:none" class="luz-group">
+{{ num('velocityrainbow_offset', 'Color de partida', 'Con qué color empieza la pulsación más suave.') }}
+{{ num('velocityrainbow_scale', 'Cuánto se estira', 'Más alto: recorre más colores al pulsar más fuerte. 100 es lo normal.') }}
+{{ num('velocityrainbow_curve', 'Curva', 'Cambia lo rápido que se pasa de un color a otro. 0 es lineal.') }}
+      </div>
+
+      {# Velocidad #}
+{{ colorRow('slowest', 'Color al tocar despacio', 'El color cuando casi no tocas notas.') }}
+{{ colorRow('fastest', 'Color al tocar deprisa', 'El color cuando tocas muchas notas seguidas.') }}
+      <div x-show="showParam('speed_max_notes')" style="display:none" class="luz-group">
+{{ num('speed_max_notes', 'Notas para ir «deprisa»', 'Cuántas notas en el tiempo de abajo hacen falta para llegar al color rápido.') }}
+{{ num('speed_period_in_seconds', 'Tiempo que se mira', 'Se cuentan las notas de los últimos segundos que pongas aquí.') }}
+      </div>
+
+      {# Degradado #}
+{{ colorRow('gradStart', 'Color del principio', 'El color de las teclas graves, a la izquierda.') }}
+{{ colorRow('gradEnd', 'Color del final', 'El color de las teclas agudas, a la derecha.') }}
+
+      {# Escala #}
+      <div x-show="showParam('scale_key')" style="display:none" class="luz-group">
+        <div class="tira-row tira-col">
+          <div class="tira-text">
+            <h3 class="tira-label">Escala</h3>
+            <p class="tira-hint">La nota de la que parte la escala. Las teclas que pertenecen a esa escala llevan un color y las demás otro.</p>
+          </div>
+          <div class="luz-notes">
+            <template x-for="(n, i) in noteNames" :key="n">
+              <button type="button" class="seg-btn" :class="{ 'is-on': scaleNote() === i }" @click="setScale(i, scaleMinor())"
+                      :aria-pressed="scaleNote() === i ? 'true' : 'false'" x-text="n"></button>
+            </template>
+          </div>
+          <div class="tira-choices">
+            <button type="button" class="seg-btn" :class="{ 'is-on': !scaleMinor() }" @click="setScale(scaleNote(), false)" :aria-pressed="!scaleMinor() ? 'true' : 'false'">Mayor</button>
+            <button type="button" class="seg-btn" :class="{ 'is-on': scaleMinor() }" @click="setScale(scaleNote(), true)" :aria-pressed="scaleMinor() ? 'true' : 'false'">Menor</button>
+          </div>
+        </div>
+      </div>
+{{ colorRow('inScale', 'Color de las teclas de la escala', 'Las teclas que suenan bien en esa escala.') }}
+{{ colorRow('notInScale', 'Color de las demás teclas', 'Las teclas que quedan fuera de la escala.') }}
+    </section>
+
+    {# ---------------------------------------------------------- Al pulsar #}
+    <section class="tira-body" x-show="tab === 'press'" style="display:none">
+      <div class="tira-row tira-col">
+        <div class="tira-text">
+          <h3 class="tira-label">Qué hace la luz al pulsar</h3>
+          <p class="tira-hint" x-text="lightText()"></p>
+        </div>
+        <div class="luz-modes">
+          <template x-for="m in lightModes" :key="m.id">
+            <button type="button" class="seg-btn" :class="{ 'is-on': v.lightMode === m.id }" @click="setLight(m.id)"
+                    :aria-pressed="v.lightMode === m.id ? 'true' : 'false'" x-text="m.label"></button>
+          </template>
+        </div>
+      </div>
+      <div x-show="showLight('fading_speed')" style="display:none" class="luz-group">
+{{ num('fading_speed', 'Tiempo en apagarse', 'Cuántos segundos tarda la luz en apagarse del todo al soltar la tecla.') }}
+      </div>
+      <div x-show="showLight('velocity_speed')" style="display:none" class="luz-group">
+{{ num('velocity_speed', 'Tiempo en apagarse', 'Los segundos que tarda en apagarse una pulsación fuerte. Las suaves tardan menos.') }}
+      </div>
+      <div x-show="showLight('pedal_speed')" style="display:none" class="luz-group">
+{{ num('pedal_speed', 'Tiempo en apagarse', 'Los segundos que tardan las luces en apagarse al soltar el pedal.') }}
+      </div>
+      <div x-show="showLight('pulse_animation_speed')" style="display:none" class="luz-group">
+{{ num('pulse_animation_speed', 'Velocidad del pulso', 'Los segundos que dura cada latido de la luz.') }}
+{{ num('pulse_animation_distance', 'Alcance', 'Cuántas luces a cada lado de la tecla se contagian del pulso.') }}
+{{ num('pulse_flicker_strength', 'Fuerza del parpadeo', 'Cuánto sube y baja el brillo mientras late. Más alto, más marcado.') }}
+{{ num('pulse_flicker_speed', 'Rapidez del parpadeo', 'Cuántas veces por segundo sube y baja el brillo.') }}
+      </div>
+    </section>
+
+    {# ---------------------------------------------------------- Animaciones #}
+    <section class="tira-body" x-show="tab === 'anim'" style="display:none">
+      <div class="tira-row tira-col">
+        <div class="tira-text">
+          <h3 class="tira-label">Velocidad de las animaciones</h3>
+          <p class="tira-hint">Vale para todas, también las que se ponen desde la pantalla de Luces. Ahora: <b x-text="speedText()"></b>.</p>
+        </div>
+        <div class="tira-choices">
+          <template x-for="p in speedPresets" :key="p.id">
+            <button type="button" class="seg-btn" :class="{ 'is-on': v.animSpeed === p.id }" @click="setSpeed(p.id)"
+                    :aria-pressed="v.animSpeed === p.id ? 'true' : 'false'" x-text="p.label"></button>
+          </template>
+          <button type="button" class="seg-btn" :class="{ 'is-on': v.animSpeed === 'custom' }" @click="customSpeed()"
+                  :aria-pressed="v.animSpeed === 'custom' ? 'true' : 'false'">Otra…</button>
+        </div>
+      </div>
+
+      <h2 class="tira-title">Animación cuando nadie toca</h2>
+{{ num('animation_delay', 'Empezar tras', 'Los minutos sin tocar antes de que salga la animación. 0 es no ponerla nunca.') }}
+      <div class="tira-row tira-col">
+        <div class="tira-text">
+          <h3 class="tira-label">Qué animación sale</h3>
+        </div>
+        <div class="luz-anims">
+          <template x-for="a in idleAnimations" :key="a.id">
+            <button type="button" class="seg-btn" :class="{ 'is-on': v.idleType === a.id }" @click="setIdleType(a.id)"
+                    :aria-pressed="v.idleType === a.id ? 'true' : 'false'" x-text="a.label"></button>
+          </template>
+        </div>
+      </div>
+{{ num('led_animation_brightness_percent', 'Brillo de la animación', 'Lo fuerte que brillan las luces durante la animación.') }}
+
+      <h2 class="tira-title">Horario de la animación</h2>
+      <p class="tira-hint luz-note-line">Si pones horarios, la animación solo sale dentro de ellos. Sin horarios sale a cualquier hora.</p>
+      <p class="tira-empty" x-show="v.schedule.length === 0">No hay horarios.</p>
+      <template x-for="(s, i) in v.schedule" :key="i + s.startTime + s.endTime + s.days.join('')">
+        <div class="tira-row">
+          <div class="tira-text">
+            <h3 class="tira-label" x-text="s.startTime + ' – ' + s.endTime"></h3>
+            <p class="tira-hint" x-text="daysLabel(s.days)"></p>
+          </div>
+          <div class="tira-choices">
+            <button type="button" class="seg-btn" :class="{ 'is-on': s.enabled }" @click="toggleSchedule(i)"
+                    :aria-pressed="s.enabled ? 'true' : 'false'" x-text="s.enabled ? 'Activo' : 'Apagado'"></button>
+            <button type="button" class="tira-btn danger" @click="removeSchedule(i)" aria-label="Quitar este horario">{{ icons.trash() }}</button>
+          </div>
+        </div>
+      </template>
+      <div class="tira-row tira-col">
+        <div class="tira-text">
+          <h3 class="tira-label">Añadir un horario</h3>
+          <p class="tira-hint">Elige los días, la hora de inicio y la de fin.</p>
+        </div>
+        <div class="luz-days">
+          <template x-for="d in days" :key="d.id">
+            <button type="button" class="seg-btn" :class="{ 'is-on': hasDay(d.id) }" @click="toggleDraftDay(d.id)"
+                    :aria-pressed="hasDay(d.id) ? 'true' : 'false'" :aria-label="d.name" x-text="d.name"></button>
+          </template>
+        </div>
+        <div class="luz-times">
+          <div class="tira-pair">
+            <span class="tira-mini">Desde</span>
+            <div class="tira-step">
+              <button type="button" class="tira-btn small" @click="bumpDraft('start', -60)" aria-label="Inicio: una hora menos">−1 h</button>
+              <button type="button" class="tira-btn" @click="bumpDraft('start', -15)" aria-label="Inicio: 15 minutos menos">{{ icons.minus() }}</button>
+              <button type="button" class="tira-val" @click="typeDraft('start', 'Hora de inicio')" aria-label="Inicio: escribir la hora"><span x-text="formatTime(draft.start)"></span></button>
+              <button type="button" class="tira-btn" @click="bumpDraft('start', 15)" aria-label="Inicio: 15 minutos más">{{ icons.plus() }}</button>
+              <button type="button" class="tira-btn small" @click="bumpDraft('start', 60)" aria-label="Inicio: una hora más">+1 h</button>
+            </div>
+          </div>
+          <div class="tira-pair">
+            <span class="tira-mini">Hasta</span>
+            <div class="tira-step">
+              <button type="button" class="tira-btn small" @click="bumpDraft('end', -60)" aria-label="Fin: una hora menos">−1 h</button>
+              <button type="button" class="tira-btn" @click="bumpDraft('end', -15)" aria-label="Fin: 15 minutos menos">{{ icons.minus() }}</button>
+              <button type="button" class="tira-val" @click="typeDraft('end', 'Hora de fin')" aria-label="Fin: escribir la hora"><span x-text="formatTime(draft.end)"></span></button>
+              <button type="button" class="tira-btn" @click="bumpDraft('end', 15)" aria-label="Fin: 15 minutos más">{{ icons.plus() }}</button>
+              <button type="button" class="tira-btn small" @click="bumpDraft('end', 60)" aria-label="Fin: una hora más">+1 h</button>
+            </div>
+          </div>
+        </div>
+        <div class="tira-apply">
+          <button type="button" class="btn btn-accent" @click="addSchedule()">{{ icons.plus() }} Añadir horario</button>
+        </div>
+      </div>
+
+      <h2 class="tira-title">Ahorro y pantalla</h2>
+{{ num('idle_timeout_minutes', 'Modo ahorro tras', 'Los minutos sin tocar antes de que el piano pase a ahorrar energía. Mínimo 1.') }}
+{{ num('screensaver_delay', 'Salvapantallas tras', 'Los minutos sin tocar antes de que salga el salvapantallas. 0 es no ponerlo nunca.') }}
+{{ num('screen_off_delay', 'Apagar la pantalla tras', 'Los minutos sin tocar antes de apagar la pantalla del piano. 0 es no apagarla nunca.') }}
+    </section>
+
+    {# ---------------------------------------------------------- Presets #}
+    <section class="tira-body luz-presets" x-show="tab === 'presets'" style="display:none">
+      <p class="tira-hint luz-note-line">Un preset guarda el color, el efecto al pulsar y las animaciones. Para pasar presets a otro piano o bajarlos como archivo, usa la web antigua desde el ordenador.</p>
+      <div class="luz-preset-actions">
+        <button type="button" class="btn btn-accent" :disabled="!selected" @click="loadPreset()">Cargar</button>
+        <button type="button" class="btn" :disabled="!selected" @click="overwritePreset()">Guardar encima</button>
+        <button type="button" class="btn" @click="saveAs()">{{ icons.plus() }} Guardar como…</button>
+        <button type="button" class="btn" :disabled="!selected" @click="renamePreset()">Renombrar</button>
+        <button type="button" class="btn btn-danger" :disabled="!selected" @click="deletePreset()">{{ icons.trash() }} Borrar</button>
+      </div>
+      <p class="tira-empty" x-show="presetsLoaded && presets.length === 0">Aún no hay ningún preset. Toca «Guardar como…» para hacer el primero.</p>
+      <div class="luz-preset-list">
+        <template x-for="p in presets" :key="p">
+          <button type="button" class="midi-port" :class="{ 'is-on': selected === p }" @click="selectPreset(p)"
+                  :aria-pressed="selected === p ? 'true' : 'false'">
+            <span class="midi-port-name" x-text="presetLabel(p)"></span>
+            <span class="midi-tick" x-show="selected === p">{{ icons.check() }}</span>
+          </button>
+        </template>
+      </div>
+    </section>
+  </div>
+
+  {# ---------------------------------------------------------- selector de color #}
+  <div class="tira-wizard" x-show="picker.open" style="display:none" role="dialog" aria-modal="true" aria-label="Elegir un color">
+    <h2 class="tira-wiz-title" x-text="picker.title"></h2>
+    <div class="luz-palette">
+      <template x-for="c in palette" :key="c.hex">
+        <button type="button" class="swatch" :class="{ 'is-current': currentHex() === c.hex }" :style="chip(c.hex)"
+                @click="pickColor(c)" :aria-label="c.name" :aria-pressed="currentHex() === c.hex ? 'true' : 'false'">
+          <span class="swatch-tick" :style="'color: ' + ink(c.hex)" x-show="currentHex() === c.hex">{{ icons.check() }}</span>
+        </button>
+      </template>
+    </div>
+    <div class="tira-wiz-actions">
+      <button type="button" class="btn btn-ghost" @click="closePicker()">Cancelar</button>
+    </div>
+  </div>
+</main>
+{% endblock %}

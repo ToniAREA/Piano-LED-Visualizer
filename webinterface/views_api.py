@@ -2096,6 +2096,10 @@ def get_settings():
     response["led_color"] = led_color
     response["light_mode"] = light_mode
     response["fading_speed"] = fading_speed
+    # fading_speed above only holds the speed of the current mode; the touch screen shows all three.
+    response["fadingspeed"] = app_state.usersettings.get_setting_value("fadingspeed")
+    response["velocity_speed"] = app_state.usersettings.get_setting_value("velocity_speed")
+    response["pedal_speed"] = app_state.usersettings.get_setting_value("pedal_speed")
     response["pulse_animation_speed"] = app_state.usersettings.get_setting_value("pulse_animation_speed")
     response["pulse_animation_distance"] = app_state.usersettings.get_setting_value("pulse_animation_distance")
     response["pulse_flicker_strength"] = app_state.usersettings.get_setting_value("pulse_flicker_strength")

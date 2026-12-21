@@ -1876,3 +1876,44 @@ body.sample-sheet { overflow-y: auto; }
 .midi-time { color: var(--text-muted); flex: none; }
 .midi-src { flex: none; width: 84px; font-weight: 900; }
 .midi-src.src-piano { color: var(--accent); }
+
+/* ---------- admin: luces avanzadas (reuses the tira rows, tabs and buttons) ---------- */
+.lights-more { min-height: 56px; padding: 0 18px; font-size: 18px; flex: none; }
+.luz-back { min-height: 56px; padding: 0 14px; font-size: 16px; flex: none; }
+.screen.luz .topbar { gap: 8px; }
+.luz-group { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.luz-modes { display: flex; flex-wrap: wrap; gap: 6px; }
+.luz-modes .seg-btn { min-height: 56px; min-width: 96px; flex: 1 1 auto; font-size: 16px; line-height: 1.1; padding: 4px 8px; }
+.luz-modes.four { display: grid; grid-template-columns: repeat(4, 1fr); }
+.luz-notes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.luz-notes .seg-btn { min-height: 56px; font-size: 18px; padding: 0; }
+.luz-anims { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.luz-anims .seg-btn { min-height: 56px; font-size: 16px; line-height: 1.1; padding: 4px 6px; }
+.luz-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.luz-days .seg-btn { min-height: 56px; font-size: 17px; padding: 0; }
+.luz-times { display: flex; flex-direction: column; gap: 6px; }
+.luz-times .tira-mini { width: 54px; }
+.luz-chip {
+  flex: none; min-width: 120px; min-height: 56px; border: 0; border-radius: 16px; cursor: pointer; font: inherit;
+  font-size: 16px; font-weight: 900; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.28), inset 0 0 0 2px rgba(255, 255, 255, 0.25);
+}
+.luz-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.28); }
+.luz-chip.small { min-width: 56px; width: 56px; font-size: 20px; }
+.luz-note { display: inline-flex; align-items: center; justify-content: center; }
+.luz-maps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.luz-map {
+  display: flex; flex-direction: column; gap: 4px; justify-content: center; min-height: 56px; padding: 6px 8px; border: 0;
+  border-radius: 14px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; font-weight: 800;
+  cursor: pointer; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.28); text-align: left; min-width: 0;
+}
+.luz-map:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.28); }
+.luz-map.is-on { background: var(--accent); color: var(--on-accent); }
+.luz-map-bar { display: block; height: 16px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); }
+.luz-map-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.1; }
+.luz-palette { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; max-width: 640px; margin: 0 auto; width: 100%; }
+.luz-palette .swatch { height: 72px; }
+.luz-note-line { padding: 0 6px; flex: none; }
+.luz-presets { gap: 8px; }
+.luz-preset-actions { flex: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.luz-preset-actions .btn { min-height: 56px; padding: 0 14px; font-size: 16px; }
+.luz-preset-list { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 2px; }

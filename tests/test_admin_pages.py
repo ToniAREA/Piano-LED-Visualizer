@@ -159,6 +159,7 @@ def test_lights_page(env):
     assert "clean_ledstrip" in open(os.path.join(ROOT, "webinterface", "static", "touch", "touch.js"),
                                     encoding="utf-8").read()
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|x-html", html)
+    assert re.search(r'<a [^>]*href="/touch/admin/luces/mas"[^>]*>\s*Más opciones', html)
 
 
 def test_lights_page_redirects_without_pin_and_hub_tile_is_active(env):
@@ -307,3 +308,38 @@ def test_midi_page_redirects_without_pin(env):
     client, _ = env
     r = client.get("/touch/admin/midi")
     assert r.status_code == 302 and r.headers["Location"].endswith("/touch/primer-pin")
+
+
+def test_lights_more_page(env):
+    client, _ = env
+    _with_pin(client)
+    html = _html(client, "/touch/admin/luces/mas")
+    assert re.search(r'<h1 class="hello">\s*Luces avanzadas', html)
+    assert "Modo adulto" in html and 'data-theme="noche"' in html
+    assert 'href="/touch/admin"' in html
+    assert "touch/admin_luces_mas.js" in html and 'x-data="adminLucesMas()"' in html
+    for text in ("Color", "Al pulsar", "Animaciones", "Presets", "Cómo se colorean las luces",
+                 "Color de las teclas", "Colores y zonas", "Añadir color", "Cambiar de color en cada nota",
+                 "Colores del arcoíris", "Colores por fuerza", "Color al tocar despacio", "Color al tocar deprisa",
+                 "Notas para ir", "Color del principio", "Color del final", "Escala", "Mayor", "Menor",
+                 "Qué hace la luz al pulsar", "Velocidad del pulso", "Rapidez del parpadeo",
+                 "Velocidad de las animaciones", "Animación cuando nadie toca", "Qué animación sale",
+                 "Horario de la animación", "Añadir horario", "Salvapantallas tras", "Apagar la pantalla tras",
+                 "Cargar", "Guardar encima", "Guardar como", "Renombrar", "Borrar", "web antigua"):
+        assert text in html, text
+    assert not re.search(r"<select|type=\"(color|range)\"|innerHTML|outerHTML|insertAdjacentHTML|x-html", html)
+
+
+def test_lights_more_page_redirects_without_pin(env):
+    client, _ = env
+    r = client.get("/touch/admin/luces/mas")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/touch/primer-pin")
+
+
+def test_get_settings_reports_every_light_speed(env):
+    client, st = env
+    _with_pin(client)
+    values = {"mode": "Normal", "fadingspeed": "1500", "velocity_speed": "3000", "pedal_speed": "4000"}
+    st.usersettings = type("U", (), {"get_setting_value": lambda self, k: values.get(k, "5")})()
+    data = client.get("/api/get_settings").get_json()
+    assert (data["fadingspeed"], data["velocity_speed"], data["pedal_speed"]) == ("1500", "3000", "4000")

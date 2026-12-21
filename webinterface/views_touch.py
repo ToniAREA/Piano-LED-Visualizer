@@ -644,7 +644,9 @@ def touch_admin_network_page():
 
 @webinterface.route("/touch/admin/luces/mas")
 def touch_admin_lights_more_page():
-    return _admin_placeholder("Luces avanzadas")
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    return render_template("touch/admin_luces_mas.html", theme=PICKER_THEME)
 
 
 @webinterface.route("/touch/admin/canciones")
