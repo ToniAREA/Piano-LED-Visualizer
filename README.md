@@ -271,3 +271,5 @@ sudo git clone https://github.com/onlaj/Piano-LED-Visualizer
 ![Image](https://i.imgur.com/ZnYBxTp.jpg)
 ![Image](https://i.imgur.com/FVWnBv1.jpg?2)
 ![Image](https://i.imgur.com/e97ilNU.jpg?1)
+
+**Modo táctil (esta versión):** guía de uso en [Docs/modo_tactil.md](Docs/modo_tactil.md) e instalación y despliegue en la Raspberry Pi en [Docs/despliegue.md](Docs/despliegue.md).

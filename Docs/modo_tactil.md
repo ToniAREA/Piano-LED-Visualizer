@@ -203,7 +203,8 @@ cd /Volumes/ATLASARCHIVO/developer/piano-led
 - El segundo monta `_midi_library/deploy/Songs/`: los MIDI y su `catalog.json`.
 - Se pueden repetir las veces que haga falta.
 - Los MIDI **nunca se suben a GitHub**: `_midi_library/` está en `.gitignore`.
-- Cómo copiar esa carpeta a la Pi se explica en la guía de instalación en la Pi ([Docs/despliegue.md](despliegue.md)).
+- Cómo copiar esa carpeta a la Pi se explica en la guía de instalación en la Pi
+  ([Docs/despliegue.md](despliegue.md), apartado [Solo canciones](despliegue.md#solo-canciones)).
 
 ### Corregir un nivel equivocado
 
@@ -312,7 +313,7 @@ del PIN; la próxima vez que se abra `/touch` pedirá crear uno nuevo:
 
 ```
 cd /home/Piano-LED-Visualizer    # carpeta del proyecto (la de la instalación)
-rm data/admin.json
+sudo rm data/admin.json
 ```
 
 Crear el nuevo PIN también borra el bloqueo por intentos fallidos, así que no hace falta
