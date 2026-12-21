@@ -37,6 +37,8 @@
     return ERRORS[code] || "Algo ha fallado. Prueba otra vez.";
   }
 
+  function tooLong(max) { return "Como mucho " + max + " letras."; }
+
   // ---------------------------------------------------------------- API client
   function api(path, body) {
     var opts = { method: body === undefined ? "GET" : "POST", credentials: "same-origin", headers: {} };
@@ -44,6 +46,11 @@
       opts.headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(body);
     }
+    return send(path, opts);
+  }
+
+  /** fetch() resolving {ok, status, data}; a network failure gives status 0, error "network". */
+  function send(path, opts) {
     return fetch(path, opts).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (data) {
         return { ok: r.ok, status: r.status, data: data || {} };
@@ -77,6 +84,15 @@
     return adminRequest(function () { return api(path, payload); });
   }
 
+  /** POST a file as multipart field "file" to a guarded endpoint (PIN pad + one retry, like adminCall). */
+  function adminUpload(path, file) {
+    return adminRequest(function () {
+      var form = new FormData();
+      form.append("file", file, file.name);
+      return send(path, { method: "POST", credentials: "same-origin", body: form });
+    });
+  }
+
   /** GET a guarded endpoint, e.g. the original /api/change_setting?setting_name=… */
   function adminGet(path) {
     return adminRequest(function () { return api(path); });
@@ -106,7 +122,8 @@
   }
 
   /** Open the keyboard. opts.submit(text) resolves null to accept or an error message.
-      opts.allowEmpty: OK with nothing typed resolves "" (cancel still resolves null). */
+      opts.allowEmpty: OK with nothing typed resolves "" (cancel still resolves null).
+      opts.max: longest text accepted (default MAX_NAME). */
   function requestText(opts) {
     return ask("keyboard-request", opts || {});
   }
@@ -342,6 +359,16 @@
         ["z", "x", "c", "v", "b", "n", "m", "´"]
       ],
 
+      init: function () {
+        // Long texts (song titles) overflow the field: keep its end, where typing happens, in view.
+        var self = this;
+        this.$watch("value", function () {
+          self.$nextTick(function () {
+            var field = self.$refs.field;
+            if (field) field.scrollLeft = field.scrollWidth;
+          });
+        });
+      },
       label: function (k) { return k === "´" ? "´" : (this.shift ? k.toUpperCase() : k); },
       start: function (detail) {
         if (this.open && this.resolve) this.resolve(null);
@@ -349,6 +376,7 @@
         this.value = detail.value || "";
         this.submit = detail.submit || null;
         this.allowEmpty = !!detail.allowEmpty;
+        this.max = detail.max > 0 ? detail.max : MAX_NAME;
         this.resolve = detail.resolve;
         this.msg = "";
         this.accent = false;
@@ -362,7 +390,7 @@
       type: function (k) {
         if (this.busy) return;
         if (k === "´") { this.accent = !this.accent; return; }
-        if (this.value.length >= this.max) { this.msg = errorText("too_long"); return; }
+        if (this.value.length >= this.max) { this.msg = tooLong(this.max); return; }
         var ch = this.accent && ACCENTS[k] ? ACCENTS[k] : k;
         this.accent = false;
         this.value += this.shift ? ch.toUpperCase() : ch;
@@ -371,7 +399,7 @@
       },
       space: function () {
         if (this.busy || this.value.length === 0 || this.value.slice(-1) === " ") return;
-        if (this.value.length >= this.max) { this.msg = errorText("too_long"); return; }
+        if (this.value.length >= this.max) { this.msg = tooLong(this.max); return; }
         this.value += " ";
         this.autoShift();
       },
@@ -408,7 +436,7 @@
         else if (e.key === "Backspace") this.back();
         else if (e.key === " ") this.space();
         else if (e.key.length === 1 && /[a-zñáéíóúü]/i.test(e.key)) {
-          if (this.value.length >= this.max) { this.msg = errorText("too_long"); }
+          if (this.value.length >= this.max) { this.msg = tooLong(this.max); }
           else { this.value += e.key; this.msg = ""; this.autoShift(); }
         } else return;
         e.preventDefault();
@@ -946,10 +974,245 @@
     };
   }
 
+  // ------------------------------------------------------------ songs admin
+  var SONG_GENRES_SHORT = {
+    "Tradicional e infantil": "Infantil",
+    "Clásica": "Clásica",
+    "Dibujos y películas": "Películas",
+    "Actualidad y pop": "Pop",
+    "Sin clasificar": "Sin clasificar"
+  };
+  var UNCLASSIFIED = "Sin clasificar";
+  var SONG_TITLE_MAX = 80;           // on-screen keyboard limit (the server accepts up to 200)
+  var SONG_UPLOAD_MAX = 5 * 1024 * 1024;
+  var SONG_EDIT_FIELDS = ["title", "genre", "level", "hands", "section", "lesson"];
+
+  /** Lower-case text without accents, so "fur elise" finds "Für Elise". */
+  function foldText(text) {
+    return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  }
+
+  /** The title the catalog gives a file with no entry (lib/song_catalog.py _default_title). */
+  function defaultSongTitle(file) {
+    return file.replace(/\.[^.]*$/, "").replace(/_/g, " ").split(/\s+/).filter(Boolean).join(" ");
+  }
+
+  function repeatChar(ch, n) { return n > 0 ? new Array(n + 1).join(ch) : ""; }
+
+  /** Add the display strings a row binds to, so 150+ rows only read plain properties. */
+  function decorateSong(s) {
+    s._key = foldText(s.title + " " + s.file + " " + (s.composer || ""));
+    s._genre = SONG_GENRES_SHORT[s.genre] || s.genre;
+    s._unclassified = s.genre === UNCLASSIFIED;
+    s._starsOn = repeatChar("★", s.level || 0);
+    s._starsOff = repeatChar("★", 5 - (s.level || 0));
+    s._hands = s.hands === 1 ? "Una mano" : s.hands === 2 ? "Dos manos" : "";
+    s._lesson = s.section === "curso" ? (s.lesson ? "Curso · Lección " + s.lesson : "Curso") : "";
+    return s;
+  }
+
+  function adminSongs(config) {
+    // Non-reactive (like catalog.js): written on every scroll event, so kept out of Alpine's data.
+    var scrollTop = 0;
+    var scrollTimer = null;
+    return {
+      ready: false,
+      state: "loading",   // loading | ready | error
+      genres: config.genres || [],
+      songs: [],
+      visible: [],        // songs filtered by genre and query, refreshed by refresh()
+      genre: null,
+      query: "",
+      edit: null,         // draft copy of the song in the edit sheet
+      busy: false,
+      uploading: false,
+      highlight: null,    // file of the song just uploaded
+      init: function () { adminPageInit(this, this.load); },
+      load: function () {
+        var self = this;
+        this.state = "loading";
+        return adminGet("/touch/api/admin/songs").then(function (res) {
+          if (!res.ok) {
+            if (res.data.error === "cancelled") { window.location.href = "/touch"; return; }
+            self.state = "error";
+            return;
+          }
+          self.songs = (res.data.songs || []).map(decorateSong);
+          self.refresh();
+          self.state = "ready";
+          self.$nextTick(function () { if (self.$refs.list) self.$refs.list.scrollTop = scrollTop; });
+        });
+      },
+      refresh: function () {
+        var q = foldText(this.query).trim();
+        var genre = this.genre;
+        this.visible = this.songs.filter(function (s) {
+          return (!genre || s.genre === genre) && (!q || s._key.indexOf(q) >= 0);
+        });
+      },
+      changed: function () {
+        this.refresh();
+        scrollTop = 0;
+        if (this.$refs.list) this.$refs.list.scrollTop = 0;
+      },
+      rememberScroll: function (list) {
+        // Every scroll event: touches no reactive data and does not resolve $refs.
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(function () { if (list) scrollTop = list.scrollTop; }, 150);
+      },
+      shortGenre: function (g) { return SONG_GENRES_SHORT[g] || g; },
+      countText: function () {
+        if (this.state !== "ready") return "";
+        var n = this.visible.length;
+        var total = this.songs.length;
+        var text = n === 1 ? "1 canción" : n + " canciones";
+        return n === total ? text : text + " de " + total;
+      },
+      emptyText: function () {
+        if (this.songs.length === 0) return "Aún no hay canciones. Sube la primera con «Subir canción».";
+        return "Ninguna canción" + (this.query ? " con «" + this.query + "»" : "") +
+          (this.genre ? " en «" + this.shortGenre(this.genre) + "»" : "") + ".";
+      },
+      setGenre: function (g) {
+        if (this.genre === g) return;
+        this.genre = g;
+        this.changed();
+      },
+      search: function () {
+        var self = this;
+        requestText({ title: "Buscar canción", value: this.query, allowEmpty: true, max: 40 }).then(function (text) {
+          if (text === null || text === undefined) return;
+          self.query = text;
+          self.changed();
+        });
+      },
+      clearSearch: function () {
+        this.query = "";
+        this.changed();
+      },
+      find: function (file) {
+        for (var i = 0; i < this.songs.length; i++) if (this.songs[i].file === file) return i;
+        return -1;
+      },
+      /** Put the server's copy of a song in the list (replacing the old one) and refilter. */
+      store: function (song) {
+        var i = this.find(song.file);
+        decorateSong(song);
+        if (i >= 0) this.songs.splice(i, 1, song); else this.songs.push(song);
+        this.refresh();
+        return song;
+      },
+
+      // ---- edit sheet
+      openEdit: function (s) {
+        var draft = { file: s.file };
+        SONG_EDIT_FIELDS.forEach(function (k) { draft[k] = s[k] === undefined ? null : s[k]; });
+        this.edit = draft;
+      },
+      closeEdit: function () { if (!this.busy) this.edit = null; },
+      editTitle: function () {
+        var self = this;
+        requestText({ title: "Título", value: this.edit.title, max: SONG_TITLE_MAX }).then(function (text) {
+          if (text && self.edit) self.edit.title = text;
+        });
+      },
+      setSection: function (section) {
+        this.edit.section = section;
+        if (section === "curso" && !this.edit.lesson) this.edit.lesson = 1;
+      },
+      stepLesson: function (delta) {
+        var next = (this.edit.lesson || 0) + delta;
+        if (next >= 1 && next <= 9999) this.edit.lesson = next;
+      },
+      save: function () {
+        if (!this.edit || this.busy) return;
+        var draft = this.edit;
+        var i = this.find(draft.file);
+        var old = i >= 0 ? this.songs[i] : {};
+        var fields = {};
+        SONG_EDIT_FIELDS.forEach(function (k) { if (draft[k] !== old[k]) fields[k] = draft[k]; });
+        // Only the lesson of a course song matters; a repertoire song keeps whatever it had.
+        if (draft.section !== "curso") delete fields.lesson;
+        var self = this;
+        if (Object.keys(fields).length === 0) { this.edit = null; return; }
+        this.busy = true;
+        adminCall("/touch/api/admin/songs/update", { song: draft.file, fields: fields }).then(function (res) {
+          self.busy = false;
+          if (res.ok) {
+            self.store(res.data.song);
+            self.edit = null;
+            toast("Cambios guardados");
+            return;
+          }
+          if (res.data.error === "cancelled") return;
+          toast(errorText(res.data.error));
+          if (res.data.error === "not_found") { self.edit = null; self.load(); }
+        });
+      },
+
+      // ---- delete
+      remove: function (s) {
+        var self = this;
+        confirmAsk({
+          title: "¿Borrar la canción?",
+          text: "Se borrará “" + s.title + "” y las puntuaciones de todos en esa canción. No se puede deshacer.",
+          okLabel: "Borrar",
+          danger: true
+        }).then(function (yes) {
+          if (!yes) return null;
+          return adminCall("/touch/api/admin/songs/delete", { song: s.file });
+        }).then(function (res) {
+          if (!res) return;
+          if (res.ok || res.data.error === "not_found") {
+            var i = self.find(s.file);
+            if (i >= 0) self.songs.splice(i, 1);
+            self.refresh();
+            toast(res.ok ? "Canción borrada" : errorText("invalid_song"));
+            return;
+          }
+          if (res.data.error !== "cancelled") toast(errorText(res.data.error));
+        });
+      },
+
+      // ---- upload (works from a phone browser: the label opens its file picker)
+      upload: function (input) {
+        var file = input.files && input.files[0];
+        input.value = "";  // choosing the same file again fires change again
+        if (!file || this.uploading) return;
+        if (file.size > SONG_UPLOAD_MAX) { toast(errorText("too_large")); return; }
+        var self = this;
+        this.uploading = true;
+        adminUpload("/touch/api/admin/songs/upload", file).then(function (res) {
+          self.uploading = false;
+          if (!res.ok) {
+            if (res.data.error !== "cancelled") toast(errorText(res.status === 413 ? "too_large" : res.data.error));
+            return;
+          }
+          // Not in the catalog yet: shown with the catalog defaults («Sin clasificar»).
+          var song = self.store(decorateSong({
+            file: res.data.song, title: defaultSongTitle(res.data.song),
+            composer: null, genre: UNCLASSIFIED, level: null, hands: null, section: "repertorio", lesson: null
+          }));
+          self.genre = null;
+          self.query = "";
+          self.highlight = song.file;
+          self.refresh();
+          toast("Canción subida");
+          self.$nextTick(function () {
+            var list = self.$refs.list;
+            var row = list && list.querySelector(".sa-row.is-new");
+            if (row) row.scrollIntoView({ block: "center" });
+          });
+          self.openEdit(song);
+        });
+      }
+    };
+  }
+
   window.Touch = {
     api: api, adminCall: adminCall, adminGet: adminGet, ensureAdmin: ensureAdmin, requestPin: requestPin,
     requestText: requestText, confirmAsk: confirmAsk, toast: toast, errorText: errorText,
-    toggleNoteNames: toggleNoteNames, changePinFlow: changePinFlow
+    toggleNoteNames: toggleNoteNames, changePinFlow: changePinFlow, adminUpload: adminUpload
   };
   window.pinPad = pinPad;
   window.onScreenKeyboard = onScreenKeyboard;
@@ -962,4 +1225,5 @@
   window.adminColors = adminColors;
   window.adminSystem = adminSystem;
   window.adminLights = adminLights;
+  window.adminSongs = adminSongs;
 })();

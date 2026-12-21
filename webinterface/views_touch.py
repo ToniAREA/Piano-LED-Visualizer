@@ -328,6 +328,13 @@ def touch_admin_song_delete():
     return jsonify({"success": True})
 
 
+@webinterface.route("/touch/api/admin/songs", methods=["GET"])
+def touch_admin_song_list():
+    """The whole catalog for the songs admin page; unlike /touch/api/songs it needs no
+    selected profile (the adult may be on a phone) and carries no favorites or scores."""
+    return jsonify({"success": True, "songs": load_catalog(_songs_root())})
+
+
 @webinterface.route("/touch/api/admin/songs/update", methods=["POST"])
 def touch_admin_song_update():
     data = _json_body()
@@ -499,6 +506,13 @@ def touch_admin_system_page():
     if _needs_first_pin():
         return redirect(url_for("touch_first_pin_page"))
     return render_template("touch/admin_system.html", theme=PICKER_THEME)
+
+
+@webinterface.route("/touch/admin/canciones")
+def touch_admin_songs_page():
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    return render_template("touch/admin_songs.html", theme=PICKER_THEME, genres=GENRES)
 
 
 # --- song notes -----------------------------------------------------------

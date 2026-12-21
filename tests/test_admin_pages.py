@@ -10,6 +10,7 @@ PAGES = {
     "/touch/admin": "Administración",
     "/touch/admin/colores": "Colores de manos",
     "/touch/admin/sistema": "Sistema",
+    "/touch/admin/canciones": "Canciones",
 }
 
 
@@ -159,3 +160,67 @@ def test_lights_page_redirects_without_pin_and_hub_tile_is_active(env):
     hub = _html(client, "/touch/admin")
     tile = re.search(r'<a class="hub-tile[^"]*" href="/touch/admin/luces">', hub)
     assert tile, "Luces tile must be a link once the page exists"
+
+
+MIDI = b"MThd\x00\x00\x00\x06\x00\x00\x00\x01\x01\xe0MTrk\x00\x00\x00\x04\x00\xff\x2f\x00"
+
+
+def _touch_js():
+    with open(os.path.join(ROOT, "webinterface", "static", "touch", "touch.js"), encoding="utf-8") as f:
+        return f.read()
+
+
+def test_songs_admin_page(env):
+    client, _ = env
+    _with_pin(client)
+    html = _html(client, "/touch/admin/canciones")
+    assert re.search(r'<h1 class="hello">\s*Canciones', html)
+    assert "Modo adulto" in html and 'data-theme="noche"' in html
+    back = re.search(r'<[^>]*aria-label="Volver"[^>]*>', html).group(0)
+    assert 'href="/touch/admin"' in back
+    for text in ("Subir canción", "Editar", "Borrar", "Buscar", "Título", "Género", "Nivel", "Manos",
+                 "Sección", "Lección", "Curso", "Repertorio", "Guardar", "sin nivel"):
+        assert text in html, text
+    file_input = re.search(r'<input[^>]*type="file"[^>]*>', html).group(0)
+    assert 'accept=".mid,audio/midi"' in file_input
+    assert "adminSongs(" in html
+    js = _touch_js()
+    songs = js[js.index("function adminSongs"):]
+    for path in ("/touch/api/admin/songs/upload", "/touch/api/admin/songs/delete",
+                 "/touch/api/admin/songs/update"):
+        assert path in songs, path
+    assert "Subiendo…" in html
+    assert "Se borrará “" in songs and "” y las puntuaciones de todos en esa canción. No se puede deshacer." in songs
+    assert "FormData" in js
+    assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|x-html", html)
+
+
+def test_songs_admin_page_redirects_without_pin_and_hub_tile_is_active(env):
+    client, _ = env
+    r = client.get("/touch/admin/canciones")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/touch/primer-pin")
+    _with_pin(client)
+    hub = _html(client, "/touch/admin")
+    assert re.search(r'<a class="hub-tile[^"]*" href="/touch/admin/canciones">', hub)
+
+
+def test_admin_song_list_route(env, tmp_path):
+    """The admin list works without a selected profile (e.g. from a phone) and is guarded."""
+    from webinterface import webinterface
+    client, st = env
+    songs = tmp_path / "Songs"
+    songs.mkdir(exist_ok=True)
+    (songs / "a.mid").write_bytes(MIDI)
+    webinterface.config["PLV_SONGS_DIR"] = str(songs)
+    try:
+        st.admin_auth.set_pin("1234")
+        assert client.get("/touch/api/admin/songs").status_code in (401, 403)
+        assert client.post("/touch/api/admin/login", json={"pin": "1234"}).status_code == 200
+        r = client.get("/touch/api/admin/songs")
+        assert r.status_code == 200
+        data = r.get_json()
+        assert data["success"] is True
+        assert [s["file"] for s in data["songs"]] == ["a.mid"]
+        assert data["songs"][0]["genre"] == "Sin clasificar"
+    finally:
+        webinterface.config.pop("PLV_SONGS_DIR", None)

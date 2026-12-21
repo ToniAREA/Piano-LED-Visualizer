@@ -2,12 +2,12 @@
 {% import "touch/_icons.html" as icons %}
 {% from "touch/_pinpad.html" import pin_info, pin_keys %}
 
-<div x-data="onScreenKeyboard()" @keyboard-request.window="start($event.detail)" @keydown.window="onKey($event)" x-cloak>
+<div x-data="onScreenKeyboard()" x-init="init()" @keyboard-request.window="start($event.detail)" @keydown.window="onKey($event)" x-cloak>
   <div class="overlay kbd-overlay" x-show="open">
     <div class="sheet kbd" role="dialog" aria-modal="true">
       <div class="kbd-head">
         <span class="label" x-text="title"></span>
-        <div class="kbd-field"><span x-text="value"></span><span class="caret"></span></div>
+        <div class="kbd-field" x-ref="field"><span x-text="value"></span><span class="caret"></span></div>
         <span class="kbd-count" x-text="value.length + '/' + max"></span>
       </div>
       <p class="kbd-msg" x-show="msg" x-text="msg" role="status"></p>

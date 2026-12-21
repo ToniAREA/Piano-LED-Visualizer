@@ -1,0 +1,136 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Administración · Canciones{% endblock %}
+{% block body_class %}songs-admin-page{% endblock %}
+{% block body %}
+{# Song titles and file names come from catalog.json / uploads: only ever bound with
+   x-text, never rendered by Jinja into the HTML, never x-html. #}
+<main class="screen songs-admin" x-data='adminSongs({{ {"genres": genres} | tojson }})' x-init="init()">
+  <header class="topbar">
+    <a class="btn btn-round btn-ghost" href="/touch/admin" aria-label="Volver">{{ icons.back() }}</a>
+    <div class="grow"><h1 class="hello">Canciones</h1></div>
+    <span class="admin-badge">{{ icons.lock() }} <span class="badge-text">Modo adulto</span></span>
+  </header>
+
+  <div class="sa-tools" x-show="ready" style="display:none">
+    <div class="sa-search">
+      <button type="button" class="btn search-btn" :class="{ on: query }" @click="search()">
+        {{ icons.search() }}<span class="search-text" x-text="query || 'Buscar…'">Buscar…</span>
+      </button>
+      <button type="button" class="btn btn-round" x-show="query" style="display:none" @click="clearSearch()" aria-label="Borrar la búsqueda">{{ icons.close() }}</button>
+    </div>
+    <div class="sa-genres" role="group" aria-label="Filtrar por género">
+      <button type="button" class="chip" :class="{ on: !genre }" @click="setGenre(null)">Todas</button>
+      <template x-for="g in genres" :key="g">
+        <button type="button" class="chip" :class="{ on: genre === g }" @click="setGenre(g)">
+          <span class="chip-text" x-text="shortGenre(g)"></span>
+        </button>
+      </template>
+    </div>
+  </div>
+
+  <section class="sa-list" x-ref="list" x-show="ready" style="display:none" @scroll.passive="rememberScroll($event.currentTarget)">
+    <p class="list-note" x-show="state === 'loading'">Cargando canciones…</p>
+    <div class="empty-note" x-show="state === 'error'" style="display:none">
+      <p>No se han podido cargar las canciones.</p>
+      <button type="button" class="btn btn-accent" @click="load()">Prueba otra vez</button>
+    </div>
+    <p class="empty-note muted" x-show="state === 'ready' && visible.length === 0" style="display:none" x-text="emptyText()"></p>
+    <template x-for="s in visible" :key="s.file">
+      <div class="sa-row" :class="{ 'is-new': s.file === highlight }">
+        <div class="sa-info">
+          <span class="sa-title" x-text="s.title"></span>
+          <span class="sa-meta">
+            <span class="sa-genre" :class="{ unclassified: s._unclassified }" x-text="s._genre"></span>
+            <span class="stars" x-show="s.level" :aria-label="'Nivel ' + s.level"><span class="on" x-text="s._starsOn"></span><span class="off" x-text="s._starsOff"></span></span>
+            <span class="sa-hands" x-show="s.hands" x-text="s._hands"></span>
+            <span class="sa-lesson" x-show="s._lesson" x-text="s._lesson"></span>
+          </span>
+        </div>
+        <button type="button" class="btn sa-act" @click="openEdit(s)" :aria-label="'Editar ' + s.title">{{ icons.pencil() }}<span class="sa-act-text">Editar</span></button>
+        <button type="button" class="btn sa-act sa-del" @click="remove(s)" :aria-label="'Borrar ' + s.title">{{ icons.trash() }}<span class="sa-act-text">Borrar</span></button>
+      </div>
+    </template>
+  </section>
+
+  <footer class="sa-foot" x-show="ready" style="display:none">
+    <span class="sa-count muted" x-text="countText()"></span>
+    <label class="btn btn-accent sa-upload" :class="{ busy: uploading }">
+      {{ icons.plus() }}<span x-text="uploading ? 'Subiendo…' : 'Subir canción'">Subir canción</span>
+      <input class="sa-file" type="file" accept=".mid,audio/midi" x-ref="file" :disabled="uploading" @change="upload($event.target)">
+    </label>
+  </footer>
+
+  <div class="overlay sa-overlay" x-show="edit" style="display:none" @click.self="closeEdit()">
+    <div class="sheet sa-sheet" role="dialog" aria-modal="true" aria-labelledby="sa-sheet-title">
+      <template x-if="edit">
+        <div class="sa-form">
+          <div class="sa-sheet-head">
+            <div class="sa-sheet-name">
+              <h2 id="sa-sheet-title">Editar canción</h2>
+              <p class="sa-file-name muted" x-text="edit.file"></p>
+            </div>
+            <button type="button" class="btn btn-accent" :disabled="busy" @click="save()">{{ icons.check() }} Guardar</button>
+            <button type="button" class="btn btn-round btn-ghost" @click="closeEdit()" aria-label="Cerrar">{{ icons.close() }}</button>
+          </div>
+
+          <div class="sa-field">
+            <span class="sa-label">Título</span>
+            <button type="button" class="btn sa-title-btn" @click="editTitle()">
+              <span class="sa-title-text" x-text="edit.title"></span>{{ icons.pencil() }}
+            </button>
+          </div>
+
+          <div class="sa-field">
+            <span class="sa-label">Género</span>
+            <div class="sa-opts genres">
+              <template x-for="g in genres" :key="g">
+                <button type="button" class="seg-btn" :class="{ 'is-on': edit.genre === g }" @click="edit.genre = g" x-text="shortGenre(g)"></button>
+              </template>
+            </div>
+          </div>
+
+          <div class="sa-field">
+            <span class="sa-label">Nivel</span>
+            <div class="sa-opts levels">
+              <template x-for="n in [1, 2, 3, 4, 5]" :key="n">
+                <button type="button" class="seg-btn" :class="{ 'is-on': edit.level === n }" @click="edit.level = n" :aria-label="'Nivel ' + n">
+                  <span x-text="n"></span> ★
+                </button>
+              </template>
+              <button type="button" class="seg-btn small" :class="{ 'is-on': edit.level === null }" @click="edit.level = null">sin nivel</button>
+            </div>
+          </div>
+
+          <div class="sa-field-pair">
+            <div class="sa-field">
+              <span class="sa-label">Manos</span>
+              <div class="sa-opts hands">
+                <button type="button" class="seg-btn" :class="{ 'is-on': edit.hands === 1 }" @click="edit.hands = 1">Una</button>
+                <button type="button" class="seg-btn" :class="{ 'is-on': edit.hands === 2 }" @click="edit.hands = 2">Dos</button>
+                <button type="button" class="seg-btn" :class="{ 'is-on': edit.hands === null }" @click="edit.hands = null" aria-label="Manos sin indicar">?</button>
+              </div>
+            </div>
+            <div class="sa-field">
+              <span class="sa-label">Sección</span>
+              <div class="sa-opts sections">
+                <button type="button" class="seg-btn" :class="{ 'is-on': edit.section === 'curso' }" @click="setSection('curso')">Curso</button>
+                <button type="button" class="seg-btn" :class="{ 'is-on': edit.section === 'repertorio' }" @click="setSection('repertorio')">Repertorio</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="sa-field" x-show="edit.section === 'curso'">
+            <span class="sa-label">Lección</span>
+            <div class="sa-lesson-step">
+              <button type="button" class="btn btn-round" @click="stepLesson(-1)" :disabled="!edit.lesson || edit.lesson <= 1" aria-label="Lección anterior">{{ icons.minus() }}</button>
+              <span class="sa-lesson-value" x-text="edit.lesson || '—'"></span>
+              <button type="button" class="btn btn-round" @click="stepLesson(1)" :disabled="edit.lesson >= 9999" aria-label="Lección siguiente">{{ icons.plus() }}</button>
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
+  </div>
+</main>
+{% endblock %}
