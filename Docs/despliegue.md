@@ -334,8 +334,8 @@ sudo systemctl restart plv-kiosk
   los cambios de **tu GitHub** (`ToniAREA/Piano-LED-Visualizer`, rama `master`), nunca del
   proyecto original de onlaj, y los instala tras el PIN; el programa se reinicia solo. La Pi
   mira si hay versión nueva al arrancar y una vez al día, pero **nunca instala sola**. El botón
-  «Actualizar visualizador» de la web completa usa ese mismo mecanismo (ya no puede traer la
-  versión original), aunque allí hay que reiniciar a mano. No hace falta ningún paso previo en
+  «Actualizar visualizador» de la web antigua (escondida, solo con el PIN) usa ese mismo
+  mecanismo (ya no puede traer la versión original), aunque allí hay que reiniciar a mano. No hace falta ningún paso previo en
   la Pi: la dirección del repositorio va en el código y `git` se ejecuta como el dueño de la
   carpeta (`plv`).
   - Se conservan las canciones, `data/` (usuarios, progreso y PIN), los ajustes, los presets y

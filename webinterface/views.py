@@ -1,5 +1,7 @@
 from webinterface import webinterface, app_state
-from flask import render_template, request, jsonify
+from functools import wraps
+
+from flask import render_template, request, jsonify, redirect, session, url_for
 import os
 import subprocess
 
@@ -42,47 +44,72 @@ def before_request():
             app_state.state_manager.update_user_activity()
 
 
+def adult_only_page(view):
+    """Old web pages are hidden: only an adult session sees them.
+
+    No PIN yet -> first-PIN screen; PIN set but no adult session -> touch picker.
+    """
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        auth = getattr(app_state, "admin_auth", None)
+        if auth is None or not auth.is_pin_set():
+            return redirect(url_for("touch_first_pin_page"))
+        if not auth.is_admin(session):
+            return redirect(url_for("touch_home"))
+        return view(*args, **kwargs)
+    return wrapper
+
+
 @webinterface.route('/')
+@adult_only_page
 def index():
     return render_template('index.html')
 
 
 @webinterface.route('/home')
+@adult_only_page
 def home():
     return render_template('home.html', app_version=APP_VERSION)
 
 
 @webinterface.route('/ledsettings')
+@adult_only_page
 def ledsettings():
     return render_template('ledsettings.html')
 
 
 @webinterface.route('/ledanimations')
+@adult_only_page
 def ledanimations():
     return render_template('ledanimations.html')
 
 
 @webinterface.route('/songs')
+@adult_only_page
 def songs():
     return render_template('songs.html')
 
 
 @webinterface.route('/sequences')
+@adult_only_page
 def sequences():
     return render_template('sequences.html')
 
 
 @webinterface.route('/ports')
+@adult_only_page
 def ports():
     return render_template('ports.html')
 
 
 @webinterface.route('/network')
+@adult_only_page
 def network():
     return render_template('network.html')
 
 
 @webinterface.route('/practice')
+@adult_only_page
 def practice():
     return render_template('practice.html')
 

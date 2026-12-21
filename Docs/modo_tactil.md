@@ -24,20 +24,20 @@ http://<ip-de-la-pi>/touch
 - **Mi perfil** (sin PIN): 6 temas (Noche, Océano, Bosque, Atardecer, Caramelo y Clásico)
   y 20 avatares. Cada usuario cambia solo los suyos.
 - **⚙ Ajustes** (con PIN): abre el menú «Administración» (usuarios, colores de manos, luces,
-  canciones, sistema y web completa), con «Cambiar PIN» y «Salir de administración». Ver
+  canciones, tira LED, MIDI, red y sistema), con «Cambiar PIN» y «Salir de administración». Ver
   [Administración](#administración).
 
 ## Administración
 
-Zona de adultos de la pantalla: usuarios, colores de las manos, luces, canciones y
-reinicio o apagado de la Pi. Los niños no pueden entrar sin el PIN.
+Zona de adultos de la pantalla: usuarios, colores de las manos, luces, canciones, tira LED,
+MIDI, red y sistema. Los niños no pueden entrar sin el PIN.
 
 ### Cómo entrar y salir
 
 1. En «¿Quién va a tocar?», toca el ⚙ (Ajustes).
 2. Escribe el PIN.
-3. Aparece el menú «Administración» con seis botones grandes: **Usuarios**, **Colores de manos**,
-   **Luces**, **Canciones**, **Sistema** y **Web completa**. Abajo hay «Cambiar PIN» y
+3. Aparece el menú «Administración» con ocho botones grandes: **Usuarios**, **Colores de manos**,
+   **Luces**, **Canciones**, **Tira LED**, **MIDI**, **Red** y **Sistema**. Abajo hay «Cambiar PIN» y
    «Salir de administración».
 
 La sesión de adulto caduca tras **10 minutos sin usarla**. Si caduca con una página abierta, la
@@ -107,10 +107,50 @@ Lista de todas las canciones, con «Buscar…» (teclado de la pantalla) y filtr
 
 Cada botón pide confirmación. Si algo falla, un mensaje lo dice en pantalla.
 
-### Web completa
+### Tira LED
 
-«Web completa» abre la interfaz web original, con todos los ajustes avanzados. La sesión de
-adulto sigue abierta allí (si caduca, los cambios de adulto vuelven a pedir el PIN).
+Cómo está montada la tira: sentido de la tira, **alineado con las teclas** (automático, con
+asistente paso a paso, y ajustes por tecla), luz de fondo y luces de los lados, pin de datos,
+consumo estimado y «Limpiar la tira». Cada ajuste lleva debajo una línea que explica para qué
+sirve. Los cambios se aplican al momento; si el programa rechaza un valor, la pantalla avisa y
+vuelve a mostrar el valor real.
+
+### MIDI
+
+Los puertos MIDI que ve la Pi (entrada, salida y reproducción), el **modo** y el botón «Reiniciar
+conexión por red (RTP-MIDI)». Las listas largas tienen scroll propio.
+
+### Red
+
+Para conectar la Pi al Wi-Fi de casa sin ordenador: «Redes que veo» (toca una y escribe la clave
+con el teclado de la pantalla), «Desconectar y crear punto de acceso», nombre de la Pi en la red y
+clave del punto de acceso. En el Mac, donde no hay Wi-Fi gestionable, la pantalla dice «no
+disponible» en lugar de fallar.
+
+### Luces avanzadas («Más opciones»)
+
+En **Luces**, el botón «Más opciones» abre los ajustes que antes solo estaban en la web antigua:
+cómo se colorean las luces (colores y zonas, escala), qué hace la luz al pulsar, velocidad de las
+animaciones, la animación de cuando nadie toca (con horarios) y el ahorro de pantalla.
+
+### Sistema
+
+La pantalla Sistema tiene cuatro pestañas:
+
+- **Acciones**: buscar e instalar actualización, reiniciar el programa, reiniciar la Pi o
+  apagarla (ver más abajo).
+- **Estado**: versión, temperatura y uso de la Pi, hora y zona horaria.
+- **Registros**: las últimas líneas del registro, con scroll, para cuando algo falla.
+- **Ajustes**: zona horaria, pantalla LCD (encendida y tipo), «Volver a los ajustes de fábrica»
+  (pide confirmación; no toca canciones, usuarios, PIN ni Wi-Fi) y el botón «Web antigua».
+
+### La web antigua está escondida
+
+La interfaz web original ya **no se ve** para los niños: cualquier dirección suya (`/`, `/home`,
+`/songs`…) sin sesión de adulto vuelve a «¿Quién va a tocar?» (o a crear el PIN si aún no hay).
+Solo se llega desde **Administración → Sistema → Ajustes → Web antigua → Abrir**, con el PIN. Allí
+solo quedan lo que no está en la pantalla táctil: **grabar, metrónomo, secuencias**, importar y
+exportar presets, y la dirección de la herramienta de práctica externa.
 
 Para volver, toca el botón **«← Modo táctil»** de la esquina inferior derecha: cierra la sesión
 de adulto y vuelve a «¿Quién va a tocar?».

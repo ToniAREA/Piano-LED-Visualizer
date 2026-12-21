@@ -138,8 +138,24 @@ tocar **Salir de administración** o al reiniciar.
 |---|---|
 | ![Canciones](capturas/17-admin-canciones.png) | ![Editar canción](capturas/19-admin-editar-cancion.png) |
 
-- **Web completa**: la interfaz original del proyecto, con todos los ajustes avanzados. Arriba
-  sale un botón «← Modo táctil» para volver.
+- **Tira LED, MIDI y Red**: el tamaño y la forma de la tira, los puertos y opciones MIDI, y el
+  Wi-Fi de la Pi, todo desde la pantalla. En **Luces**, el botón «Más opciones» abre los ajustes
+  avanzados de luces.
+- **Sistema por dentro**: cuatro pestañas: Acciones, Estado, Registros y Ajustes (zona horaria, pantalla
+  LCD, ajustes de fábrica y el botón «Web antigua»).
+
+| Tira LED | MIDI | Luces: más opciones |
+|---|---|---|
+| ![Tira LED](capturas/20-admin-tira.png) | ![MIDI](capturas/21-admin-midi.png) | ![Más opciones](capturas/22-admin-luces-mas.png) |
+
+| Red | Sistema: Ajustes |
+|---|---|
+| ![Red](capturas/23-admin-red.png) | ![Ajustes del sistema](capturas/24-admin-sistema-ajustes.png) |
+
+- **Web antigua**: la interfaz original del proyecto está escondida; solo se abre con el PIN, desde
+  Sistema → Ajustes → «Abrir». Solo guarda lo que no está en la pantalla táctil: grabar,
+  metrónomo, secuencias, importar y exportar presets y la dirección de la herramienta de práctica.
+  Arriba sale un botón «← Modo táctil» para volver.
 
 ## 7. Desplegar en la Pi, en resumen
 

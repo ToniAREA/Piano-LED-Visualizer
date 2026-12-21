@@ -422,7 +422,7 @@ def test_system_extra_script_has_no_inner_html_and_uses_the_real_endpoints():
         js = f.read()
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|x-html", js)
     for needle in ("/api/get_homepage_data", "/api/get_logs?last_logs=", "/api/get_timezones",
-                   '"timezone"', '"screen_on"', '"display_type"', '"reset_to_default"', '"/home"'):
+                   '"timezone"', '"screen_on"', '"display_type"', '"reset_to_default"', 'location.href = "/"'):
         assert needle in js, needle
     # the status refresh only runs while the tab is showing
     assert "visibilityState" in js

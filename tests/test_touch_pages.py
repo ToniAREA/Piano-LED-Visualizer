@@ -186,6 +186,8 @@ def test_sample_sheet_available_in_dev_mode(tmp_path):
 
 def test_classic_index_loads_admin_pin_script_first(env):
     client, _ = env
+    _with_pin(client)
+    assert client.post("/touch/api/admin/login", json={"pin": "1234"}).status_code == 200
     r = client.get("/")
     assert r.status_code == 200
     html = r.get_data(as_text=True)
@@ -240,3 +242,30 @@ def test_bench_page_song_is_json_escaped(bench_env):
     html = client.get("/touch/banco", query_string={"song": "</script><b>x.mid"}).get_data(as_text=True)
     assert "</script><b>" not in html
     assert "\\u003c/script\\u003e" in html
+
+
+OLD_PAGES = ("/", "/home", "/ledsettings", "/ledanimations", "/songs", "/sequences", "/ports",
+             "/network", "/practice")
+
+
+def test_old_web_pages_are_hidden_without_adult_session(env):
+    client, _ = env
+    for path in OLD_PAGES:
+        r = client.get(path)
+        assert r.status_code == 302 and r.headers["Location"].endswith("/touch/primer-pin"), path
+    _with_pin(client)
+    client.post("/touch/api/admin/logout")  # setting the first PIN also opens an adult session
+    for path in OLD_PAGES:
+        r = client.get(path)
+        assert r.status_code == 302, path
+        assert r.headers["Location"].endswith("/touch") and "primer" not in r.headers["Location"], path
+
+
+def test_old_web_pages_open_for_an_adult(env):
+    client, _ = env
+    _with_pin(client)
+    assert client.post("/touch/api/admin/login", json={"pin": "1234"}).status_code == 200
+    for path in OLD_PAGES:
+        assert client.get(path).status_code == 200, path
+    client.post("/touch/api/admin/logout")
+    assert client.get("/home").status_code == 302

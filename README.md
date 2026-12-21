@@ -18,7 +18,7 @@ cada uno con su propio progreso.
 
 - **¿Quién va a tocar?**: un perfil por persona, cada uno con su avatar (20) y su tema de color (6).
 - **PIN de adulto**: crear o borrar usuarios y cambiar ajustes pide el PIN. Los niños no pueden
-  saltárselo, tampoco desde la web original.
+  saltárselo: la web original está escondida y solo se abre con el PIN (Administración → Sistema → Ajustes → Web antigua).
 - **Catálogo compartido**: favoritas, filtros por género, nivel y manos, y búsqueda. Las favoritas
   y los resultados son de cada usuario.
 - **Curso de 24 lecciones** en 6 bloques, de «Do, Re, Mi» hasta piezas sencillas. Marca con ✓ cada
@@ -139,8 +139,8 @@ If you don't need to connect your RPi to Wi-Fi you can eject the SD card from yo
 For version 1.5 and above:
 
 The Raspberry Pi sets up a Wi-Fi hotspot named 'PianoLEDVisualizer' with the password 'visualizer'.
-Once connected, open your browser and go to "pianoledvisualizer.local" to access the web interface.
-Use the "Network" tab there to link the Raspberry Pi to your regular network.
+Once connected, open your browser and go to "pianoledvisualizer.local/touch" and enter the adult PIN.
+Use Administración → Red there (or on the Pi's touch screen) to link the Raspberry Pi to your regular network.
 
 You can also connect Raspberry Pi to your network [manually](https://github.com/onlaj/Piano-LED-Visualizer/blob/master/Docs/wifi_setup.md)
 
@@ -185,6 +185,8 @@ After connecting all cables as described above everything should fit nicely to c
 If you don't have a 3d printer, try to find some company or private person who will print it for you. I paid 12USD for my print. [RPICaseModel.stl](https://github.com/onlaj/Piano-LED-Visualizer/blob/master/Docs/RPICaseModel.stl "RPICaseModel.stl")
 
 ## Web interface
+> In this fork the original web interface is hidden: it only opens with the adult PIN, from the touch screen at Administración → Sistema → Ajustes → Web antigua. Everything else (LED strip, MIDI, network, advanced lights, songs, system) lives in the touch Administración screens (`/touch`). The old web only keeps recording, metronome, sequences, preset import/export and the practice-tool URL. Credit for the original web interface goes to [onlaj](https://github.com/onlaj/Piano-LED-Visualizer).
+
 The visualizer comes with a web interface with which you can control the colors of the LED strip, change port settings, run animations of the strip, control sequences and manage midi files, including downloading, uploading, renaming, deleting, and playing.
 
 To connect to the web interface, type the local address of your raspberry pi in the browser, for example [http://192.168.1.10](http://192.168.1.10)
@@ -273,7 +275,7 @@ Notice, that you won't be able to use web interface
 
 - If you connected your RPi to Wi-Fi you can use SFTP or web interface to transfer files. 
 
-For web interface: Open internet browser on device connected to the same network and type RPi's local address `pianoledvisualizer.local` Then from the menu on the left choose "songs management" tab.
+For web interface: Open internet browser on device connected to the same network and type RPi's local address `pianoledvisualizer.local/touch/admin/canciones`, enter the adult PIN and use "Subir canción".
 
 For SFTP: in any FTP program (like Filezilla) connect to your RPi local address (for example: sftp://192.168.1.10) and navigate to /home/Piano-LED-Visualizer/Songs.
 

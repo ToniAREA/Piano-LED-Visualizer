@@ -265,7 +265,7 @@
     window.addEventListener('load', patchJquery);
 
     // ---- way back to the touch UI ------------------------------------------------
-    // «Web completa» in the touch admin hub opens this interface with the admin session
+    // «Web antigua» in the touch admin Sistema screen opens this interface with the admin session
     // still on. This fixed button ends that session and goes back to the touch picker,
     // so the kiosk is never left on the full web with adult rights. Bottom-right: the left
     // corner holds the old UI's sidebar buttons; here it only covers the footer's GitHub link.

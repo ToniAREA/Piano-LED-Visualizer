@@ -285,7 +285,7 @@
       },
 
       // -- old web
-      openOldWeb: function () { root.location.href = "/home"; }
+      openOldWeb: function () { root.location.href = "/"; }
     };
 
     // The base init (update row only) is replaced; everything else of adminSystem() stays as it is.
