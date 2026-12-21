@@ -1,8 +1,10 @@
 # Archivos que deploy.sh NUNCA envía a la Raspberry Pi con el código.
 # Una regla por línea; las líneas que empiezan por # son comentarios.
-# deploy.sh aplica estas reglas él mismo a la lista de `git ls-files` (el rsync
-# de macOS, openrsync, no las aplica con --files-from) y además se las pasa a
-# rsync con --exclude-from, por si acaso.
+# deploy.sh aplica estas reglas él mismo a la lista de `git ls-files` y además
+# pasa cada una a rsync como --exclude=REGLA (las de carpeta, también
+# como carpeta/**). (deploy.sh también nombra este
+# archivo en --exclude-from, pero con --from0 rsync lo leería separado por NUL,
+# así que por esa vía no tiene efecto.)
 #
 # Formato (subconjunto de rsync):
 #   nombre/        cualquier carpeta con ese nombre, con todo lo que contenga

@@ -35,6 +35,8 @@ def bindir(tmp_path):
                        f'echo >> "{log}"\n'
                        f'if [ "{name}" = rsync ] && [ "${{RSYNC_STDIN_LOG:-}}" ]; then '
                        f'cat > "$RSYNC_STDIN_LOG"; fi\n'
+                       f'if [ "${{{name.upper()}_FAIL_MATCH:-}}" ]; then case "$*" in '
+                       f'*"${{{name.upper()}_FAIL_MATCH}}"*) exit 1 ;; esac; fi\n'
                        f'exit "${{{name.upper()}_EXIT:-0}}"\n')
     return b
 
@@ -72,15 +74,19 @@ def test_dry_run_prints_all_steps_in_order(bindir, tmp_path):
     assert _calls(tmp_path) == []  # nothing ran
     cmds = _plus(r.stdout)
     assert cmds[0] == f"ssh -o ConnectTimeout=8 {HOST} true"
-    assert cmds[1] == ("git ls-files -z | rsync -az --from0 --files-from=- "
-                       f"--exclude-from=scripts/deploy/rsync-exclude.txt ./ {HOST}:{DIR}/")
+    assert cmds[1].startswith("git ls-files -z | rsync -az --from0 --files-from=- "
+                              "--exclude-from=scripts/deploy/rsync-exclude.txt --exclude=")
+    assert cmds[1].endswith(f" ./ {HOST}:{DIR}/")
+    for rule in _exclude_rules():
+        assert f"--exclude={rule}" in cmds[1]
     assert cmds[2] == f'ssh {HOST} "cd {DIR} && .venv/bin/pip install -r requirements.txt"'
     assert re.fullmatch(
         rf'ssh {HOST} "cp -p {DIR}/Songs/catalog.json {DIR}/Songs/catalog.json.bak-\d{{14}} '
         r'2>/dev/null \|\| true"', cmds[3]), cmds[3]
-    assert cmds[4] == f"rsync -az --checksum {songs}/ {HOST}:{DIR}/Songs/"
+    assert cmds[4] == ("rsync -az --checksum --exclude=.build_manifest.json "
+                       f"--exclude=.DS_Store {songs}/ {HOST}:{DIR}/Songs/")
     assert cmds[5] == f'ssh -t {HOST} "sudo systemctl restart visualizer"'
-    assert cmds[6] == f"ssh {HOST} curl -fsS -o /dev/null http://localhost/touch"
+    assert cmds[6] == f"ssh -o ConnectTimeout=5 {HOST} curl -fsS -o /dev/null http://localhost/touch"
     assert len(cmds) == 7
     assert "catalog.json" in r.stdout and "se reemplaza" in r.stdout
 
@@ -100,7 +106,7 @@ def test_default_songs_dir_is_relative_to_repo(bindir):
     r = _run(["--dry-run", "--no-code", "--no-restart"], bindir)
     assert r.returncode == 0, r.stderr
     if (REPO / "_midi_library" / "deploy" / "Songs").is_dir():
-        assert any(c.startswith("rsync -az --checksum ") and
+        assert any(c.startswith("rsync -az --checksum --exclude=") and
                    c.endswith(f"_midi_library/deploy/Songs/ {HOST}:{DIR}/Songs/")
                    for c in _plus(r.stdout))
     else:
@@ -111,7 +117,7 @@ def test_missing_songs_dir_is_a_hint_not_a_failure(bindir, tmp_path):
     r = _run(["--dry-run", "--songs", tmp_path / "no-existe"], bindir)
     assert r.returncode == 0, r.stderr
     assert ".venv/bin/python -m scripts.build_songs" in r.stdout
-    assert not any("Songs/" in c and "rsync" in c for c in _plus(r.stdout))
+    assert not any(f"{DIR}/Songs/" in c for c in _plus(r.stdout))
     assert not any("catalog.json" in c for c in _plus(r.stdout))
 
 
@@ -167,9 +173,36 @@ def test_code_sync_sends_filtered_tracked_files(bindir, tmp_path):
         assert p not in ("config/settings.xml", "config/sequences.xml")
         assert not p.endswith(".log")
     rsync_calls = [c for c in _calls(tmp_path) if c.startswith("rsync")]
-    assert rsync_calls == [
+    assert len(rsync_calls) == 1
+    assert rsync_calls[0].startswith(
         "rsync [-az] [--from0] [--files-from=-] "
-        f"[--exclude-from=scripts/deploy/rsync-exclude.txt] [./] [{HOST}:{DIR}/]"]
+        "[--exclude-from=scripts/deploy/rsync-exclude.txt] [--exclude=")
+    assert rsync_calls[0].endswith(f"[./] [{HOST}:{DIR}/]")
+
+
+@pytest.mark.skipif(not Path("/usr/bin/rsync").exists(), reason="sin rsync local")
+def test_rsync_excludes_are_a_real_second_barrier(bindir, tmp_path):
+    """The --exclude args deploy.sh passes stop user state even if the
+    script's own filter missed it (real local rsync, no ssh, tmp to tmp)."""
+    r = _run(["--no-songs", "--no-restart"], bindir)
+    assert r.returncode == 0, r.stdout + r.stderr
+    call = next(c for c in _calls(tmp_path) if c.startswith("rsync"))
+    excludes = [a for a in re.findall(r"\[([^\]]*)\]", call) if a.startswith("--exclude=")]
+    src, dst = tmp_path / "src", tmp_path / "dst"
+    dst.mkdir()
+    blocked = ["data/profiles.db", "data/secret_key", "Songs/mine.mid", "Songs/cache/x.p",
+               "_midi_library/a.mid", ".venv/bin/pip", ".git/HEAD", "config/settings.xml",
+               "config/sequences.xml", "config/presets/p.json", "visualizer.log",
+               ".claude/launch.json", "lib/data/z"]
+    allowed = ["visualizer.py", "config/default_settings.xml", "lib/ok.py"]
+    for rel in blocked + allowed:
+        (src / rel).parent.mkdir(parents=True, exist_ok=True)
+        (src / rel).write_text("x")
+    subprocess.run(["/usr/bin/rsync", "-a", "--from0", "--files-from=-", *excludes,
+                    "./", f"{dst}/"], cwd=src, input="\0".join(blocked + allowed).encode(),
+                   capture_output=True, check=True)
+    copied = sorted(str(p.relative_to(dst)) for p in dst.rglob("*") if p.is_file())
+    assert copied == sorted(allowed)
 
 
 def test_unreachable_host_stops(bindir, tmp_path):
@@ -179,6 +212,7 @@ def test_unreachable_host_stops(bindir, tmp_path):
     assert f"No encuentro la Pi en {HOST}. ¿Está encendida y en la misma Wi-Fi?" in (
         r.stdout + r.stderr)
     calls = _calls(tmp_path)
+    assert "Si te pidió la contraseña, revisa que sea la correcta." in r.stderr
     assert len(calls) == 1 and calls[0].startswith("ssh")
     assert not any(c.startswith("rsync") for c in calls)
 
@@ -194,6 +228,16 @@ def test_rsync_failure_stops_before_restart(bindir, tmp_path):
     assert sum(c.startswith("rsync") for c in calls) == 1
 
 
+def test_install_deps_failure_stops(bindir, tmp_path):
+    songs = _songs(tmp_path)
+    r = _run(["--install-deps", "--songs", songs], bindir, SSH_FAIL_MATCH="pip install")
+    assert r.returncode == 4
+    calls = _calls(tmp_path)
+    assert "pip install" in calls[-1]
+    assert not any("catalog.json" in c or f"{DIR}/Songs/" in c for c in calls)
+    assert not any("systemctl" in c or "curl" in c for c in calls)
+
+
 def test_flags_skip_steps(bindir, tmp_path):
     songs = _songs(tmp_path)
     r = _run(["--dry-run", "--no-code", "--no-songs", "--no-restart", "--songs", songs],
@@ -206,7 +250,7 @@ def test_flags_skip_steps(bindir, tmp_path):
     assert any(c.startswith("rsync -az --checksum") for c in cmds)
     r = _run(["--dry-run", "--no-songs", "--songs", songs], bindir)
     cmds = _plus(r.stdout)
-    assert not any("Songs/" in c for c in cmds)
+    assert not any(f"{DIR}/Songs/" in c for c in cmds)
     assert any("systemctl restart visualizer" in c for c in cmds)
 
 

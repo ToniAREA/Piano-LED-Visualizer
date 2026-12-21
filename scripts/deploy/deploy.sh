@@ -4,12 +4,15 @@
 #
 # Compatible con el bash 3.2 y el rsync (openrsync, protocolo 29) de macOS:
 #  - sólo se usan las opciones -a -z --checksum --from0 --files-from=-
-#    --exclude-from de rsync (ninguna opción de borrado); se evitan --mkpath, --info=,
+#    --exclude-from --exclude de rsync (ninguna opción de borrado); se evitan --mkpath, --info=,
 #    --protect-args/-s, --chown/--chmod, --iconv y --append-verify, que el rsync
 #    de macOS no tiene o no trata igual.
-#  - openrsync ignora --exclude-from cuando hay --files-from, así que el propio
-#    script filtra la lista de git ls-files con rsync-exclude.txt antes de
-#    pasársela; --exclude-from se mantiene como segunda barrera con un rsync GNU.
+#  - con --from0, rsync lee también el archivo de --exclude-from separado por
+#    NUL, así que ese archivo (escrito por líneas) no tiene efecto; se deja sólo
+#    porque el plan fija ese comando. La protección real es doble: el propio
+#    script filtra la lista de git ls-files con las reglas de rsync-exclude.txt
+#    y además pasa cada regla como --exclude=REGLA en la línea de comandos
+#    (las de carpeta, también como carpeta/**).
 set -euo pipefail
 
 usage() {
@@ -188,6 +191,10 @@ is_excluded() {
 filter_files() {
   local f
   while IFS= read -r -d '' f; do
+    # Un archivo de git borrado en el Mac y sin commit: no se puede enviar.
+    if [ ! -e "$f" ] && [ ! -L "$f" ]; then
+      continue
+    fi
     if ! is_excluded "$f"; then
       printf '%s\0' "$f"
     fi
@@ -204,6 +211,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
 fi
 if ! run ssh -o ConnectTimeout=8 "$HOST" true; then
   echo "No encuentro la Pi en $HOST. ¿Está encendida y en la misma Wi-Fi?" >&2
+  echo "Si te pidió la contraseña, revisa que sea la correcta." >&2
   exit 2
 fi
 
@@ -215,7 +223,18 @@ perm_hint() {
 # --- 2. código -----------------------------------------------------------------
 if [ "$DO_CODE" -eq 1 ]; then
   echo "Enviando el código..."
-  RSYNC_CODE=(rsync -az --from0 --files-from=- "--exclude-from=$EXCLUDE_FILE" ./ "$HOST:$DIR/")
+  RSYNC_CODE=(rsync -az --from0 --files-from=- "--exclude-from=$EXCLUDE_FILE")
+  # Con --files-from rsync no recorre carpetas, así que una regla "carpeta/"
+  # sola no atrapa sus archivos: se añade también "carpeta/**" (y "**/carpeta/**"
+  # si la regla vale para cualquier nivel). Comprobado con el openrsync de macOS.
+  for rule in "${RULES[@]}"; do
+    RSYNC_CODE+=("--exclude=$rule")
+    case "$rule" in
+      */*/) RSYNC_CODE+=("--exclude=$rule**") ;;
+      */) RSYNC_CODE+=("--exclude=$rule**" "--exclude=**/$rule**") ;;
+    esac
+  done
+  RSYNC_CODE+=(./ "$HOST:$DIR/")
   if [ "$DRY_RUN" -eq 1 ]; then
     echo "+ git ls-files -z | $(show "${RSYNC_CODE[@]}" | cut -c3-)"
     n="$(git ls-files -z | filter_files | tr -cd '\0' | wc -c | tr -d ' ')"
@@ -252,7 +271,7 @@ if [ "$DO_SONGS" -eq 1 ]; then
       echo "No pude hacer la copia de seguridad de catalog.json en la Pi; no envío las canciones." >&2
       exit 5
     fi
-    if ! run rsync -az --checksum "$SONGS/" "$HOST:$DIR/Songs/"; then
+    if ! run rsync -az --checksum --exclude=.build_manifest.json --exclude=.DS_Store "$SONGS/" "$HOST:$DIR/Songs/"; then
       echo "No pude copiar las canciones en la Pi ($DIR/Songs)." >&2
       perm_hint
       exit 5
@@ -271,12 +290,12 @@ if ! run ssh -t "$HOST" "sudo systemctl restart visualizer"; then
   exit 6
 fi
 if [ "$DRY_RUN" -eq 1 ]; then
-  show ssh "$HOST" curl -fsS -o /dev/null http://localhost/touch
+  show ssh -o ConnectTimeout=5 "$HOST" curl -fsS -o /dev/null http://localhost/touch
   exit 0
 fi
 deadline=$((SECONDS + 60))
 while :; do
-  if ssh "$HOST" curl -fsS -o /dev/null http://localhost/touch 2>/dev/null; then
+  if ssh -o ConnectTimeout=5 "$HOST" curl -fsS -o /dev/null http://localhost/touch 2>/dev/null; then
     echo "Listo. La pantalla táctil ya responde."
     exit 0
   fi
