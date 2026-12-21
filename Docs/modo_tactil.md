@@ -161,6 +161,59 @@ El catálogo lista **todos** los `.mid` de `Songs/` (salvo los que llevan `_#` e
 - Favoritas y puntuaciones se guardan por usuario con el nombre del archivo: si se renombra
   un `.mid`, se pierden su ♥ y su récord.
 
+## Curso y biblioteca
+
+### El curso
+
+El curso tiene **24 lecciones en 6 bloques**, de la más sencilla a las piezas:
+
+| Bloque | Lecciones | Contenido |
+|---|---|---|
+| 1 | 1–4 | Posición de Do |
+| 2 | 5–8 | Las dos manos |
+| 3 | 9–12 | Escalas |
+| 4 | 13–16 | Acordes |
+| 5 | 17–20 | Arpegios y agilidad |
+| 6 | 21–24 | Piezas: Estrellita, Martinillo, Oda a la alegría y Minueto en Sol |
+
+Salen en la pestaña **«Curso»** del catálogo, por orden de lección.
+
+- **Lección superada (✓)**: se toca **entera, con todas sus manos**, en **«Esperar mis notas»** y
+  con **2 estrellas o más**. Practicar por partes (tramo) o con una sola mano **no cuenta**.
+- **Nada se bloquea**: se puede abrir cualquier lección en cualquier momento.
+- **«Siguiente»** marca la primera lección que aún no está superada.
+- El progreso es **de cada usuario**: lo que supera uno no lo marca a los demás.
+
+### Regenerar el curso y la carpeta de canciones (en el Mac)
+
+Desde la carpeta del proyecto:
+
+```
+.venv/bin/python -m scripts.course.generate_course
+.venv/bin/python scripts/build_songs.py
+```
+
+- El primero crea las lecciones en `_midi_library/course/`.
+- El segundo monta `_midi_library/deploy/Songs/`: los MIDI y su `catalog.json`.
+- Se pueden repetir las veces que haga falta.
+- Los MIDI **nunca se suben a GitHub**: `_midi_library/` está en `.gitignore`.
+- Cómo copiar esa carpeta a la Pi se explica en la guía de despliegue de la fase siguiente.
+
+### Corregir un nivel equivocado
+
+- **En la pantalla**: «Canciones» de la administración → **Editar** → cambia el **nivel** y
+  «Guardar» (ver [Canciones](#canciones)).
+- **Al reconstruir la carpeta**: pasa un archivo de correcciones con `--overrides`. Es un JSON con
+  el nombre del `.mid` y los campos que cambian:
+
+  ```
+  .venv/bin/python scripts/build_songs.py --overrides correcciones.json
+  ```
+
+  ```json
+  {"archivo.mid": {"level": 2}}
+  ```
+
 ## Practicar
 
 Al tocar una canción del catálogo se abre la pantalla de práctica. Primero se preparan las
