@@ -15,7 +15,7 @@ from lib.admin_auth import SERVER_ID
 from lib.log_setup import logger
 from lib.song_admin import (MAX_UPLOAD_BYTES, SongAdminError, delete_song, rename_entry, safe_song_path,
                             save_upload, songs_root, update_entry)
-from lib import backup, net_address, qr, screen_light, song_position
+from lib import backup, net_address, qr, screen_light, song_position, song_preview, song_volume
 from lib.song_catalog import GENRES, load_catalog
 from webinterface import webinterface, app_state
 
@@ -27,6 +27,7 @@ _STATUS = {
     "exists": 409, "not_midi": 400, "too_large": 400, "invalid_field": 400,
     "song_in_use": 409, "catalog_error": 500, "bad_name": 400,
     "unsupported": 400, "busy": 409, "not_playing": 409, "backup_failed": 500,
+    "no_piano": 409,
 }
 
 
@@ -594,6 +595,7 @@ def touch_catalog_page():
 
 @webinterface.route("/touch/practica")
 def touch_practice_page():
+    song_preview.stop()
     if _needs_first_pin():
         return redirect(url_for("touch_first_pin_page"))
     pid = _current_profile_id()
@@ -617,7 +619,8 @@ def touch_practice_page():
     title = meta.get("title") or " ".join(os.path.splitext(os.path.basename(song))[0].replace("_", " ").split())
     cfg = {"song": song, "noteNames": prefs.get("note_names", True),
            "lesson": meta.get("section") == "curso", "lessonHands": meta.get("hands"),
-           "notesUrl": url_for("touch_song_notes"), "stateUrl": url_for("touch_practice_state")}
+           "notesUrl": url_for("touch_song_notes"), "stateUrl": url_for("touch_practice_state"),
+           "volume": song_volume.valid(getattr(getattr(app_state, "learning", None), "song_volume", None))}
     return render_template("touch/practice.html", theme=me["theme"] or PICKER_THEME, me=me,
                            title=title, composer=meta.get("composer"), level=meta.get("level"), cfg=cfg)
 
@@ -915,10 +918,12 @@ def touch_practice_state():
         "song": getattr(learning, "current_song_name", None),
         "loading": int(getattr(learning, "loading", 0) or 0),
         "running": running,
+        "preview": song_preview.playing(),
         "busy": busy,
         "idx": idx,
         "pos": pos,
         "tempo": int(getattr(learning, "set_tempo", 100)),
+        "volume": song_volume.valid(getattr(learning, "song_volume", None)),
         "practice": int(getattr(learning, "practice", 0)),
         "hands": int(getattr(learning, "hands", 0)),
         "start_idx": start_idx,
@@ -990,6 +995,46 @@ def touch_practice_seek():
         return jsonify({"success": True, "seek": learning.seek(None)})
     cut, wait = song_position.seek_place(learning.song_tracks, learning.notes_time, pos)
     return jsonify({"success": True, "seek": learning.seek(cut, wait)})
+
+
+@webinterface.route("/touch/api/preview", methods=["POST"])
+def touch_preview():
+    """{"song": file} plays it on the piano without leaving the list; {"song": null} stops it."""
+    data = _json_body()
+    if data is None or "song" not in data:
+        return _error("bad_request")
+    if data["song"] is None:
+        song_preview.stop()
+        return jsonify({"success": True})
+    path = _resolve_song(data["song"])
+    if path is None or not os.path.isfile(path):
+        return _error("invalid_song")
+    learning, ports = getattr(app_state, "learning", None), getattr(app_state, "midiports", None)
+    if getattr(learning, "is_started_midi", False):
+        return _error("busy")
+    if getattr(ports, "playport", None) is None:
+        return _error("no_piano")
+    try:
+        seconds = song_preview.play(
+            path, data["song"], ports,
+            volume=lambda: song_volume.valid(getattr(learning, "song_volume", None)),
+            interrupted=lambda: bool(getattr(learning, "is_started_midi", False)))
+    except Exception as exc:  # mido raises many kinds for a damaged file
+        logger.warning("preview: cannot play %s: %s", data["song"], exc)
+        return _error("invalid_song")
+    return jsonify({"success": True, "seconds": seconds})
+
+
+@webinterface.route("/touch/api/practice/volume", methods=["POST"])
+def touch_practice_volume():
+    """{"volume": 10..100}: how loud the piano plays the songs. The same for everybody."""
+    volume = (_json_body() or {}).get("volume")
+    learning = getattr(app_state, "learning", None)
+    if learning is None or isinstance(volume, bool) or not isinstance(volume, int) \
+            or not song_volume.LOWEST <= volume <= song_volume.HIGHEST:
+        return _error("bad_request")
+    learning.set_song_volume(volume)
+    return jsonify({"success": True, "volume": learning.song_volume})
 
 
 @webinterface.route("/touch/api/practice/section", methods=["POST"])

@@ -532,6 +532,10 @@ h1, h2, h3, p { margin: 0; }
   white-space: nowrap;
 }
 .song-title { font-size: 20px; font-weight: 700; line-height: 1.2; }
+/* The list has a button on each side: long titles take two lines instead of being cut. */
+.song-card .song-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font-size: 18px; line-height: 1.15; }
+.song-card .song-open { padding: 6px 0 6px 12px; }
+.song-card .fav { width: 60px; margin: 0 2px 0 0; }
 .song-sub { font-size: 15px; font-weight: 700; color: var(--text-muted); min-height: 18px; }
 .song-sub-row {
   display: flex;
@@ -575,6 +579,14 @@ h1, h2, h3, p { margin: 0; }
 .hands-icon.two svg + svg { display: block; margin-left: -4px; }
 .score { margin-left: auto; padding-right: 2px; color: var(--text); white-space: nowrap; }
 .score.none { color: var(--text-muted); font-weight: 700; }
+/* Listen on the piano from the list: a 64 px target around a smaller circle. */
+.listen { flex: none; display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; margin: 0 -8px 0 4px; padding: 0; border: 0; background: none; color: var(--accent); }
+.listen span { display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 50%; background: var(--bg); }
+.listen svg { width: 24px; height: 24px; }
+.listen:active span { transform: scale(0.92); }
+.listen .when-on, .song-card.listening .when-off { display: none; }
+.song-card.listening .when-on { display: flex; background: var(--accent); color: var(--on-accent); }
+.song-card.listening { box-shadow: inset 0 0 0 2px var(--accent); }
 .fav {
   flex: none;
   display: flex;
@@ -1505,6 +1517,10 @@ body.sample-sheet { overflow-y: auto; }
 .bar-exit { flex: none; }
 .bar-spacer { flex: 1; }
 .bar-speed { display: flex; align-items: center; gap: 6px; }
+.bar-speed.bar-volume b { display: inline-flex; flex-direction: column; align-items: center; min-width: 54px; line-height: 1.1; white-space: nowrap; }
+.bar-volume b svg { width: 22px; height: 22px; }
+.prac-bar.listening .btn-round { width: 56px; height: 56px; min-width: 56px; min-height: 56px; }  /* room for the volume */
+.opt-volume { cursor: default; }
 .bar-speed b { min-width: 60px; text-align: center; font-size: 20px; font-variant-numeric: tabular-nums; }
 /* The whole song under the keyboard: 32 px to touch, a 10 px line to see. */
 .song-bar { flex: none; height: 32px; padding: 11px 16px; background: var(--surface); touch-action: none; }

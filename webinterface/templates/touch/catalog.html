@@ -58,7 +58,9 @@
     </div>
     <div class="song-grid">
       <template x-for="s in visible" :key="s.file">
-        <div class="song-card">
+        <div class="song-card" :class="{ listening: listening === s.file }">
+          <button type="button" class="listen" @click="listen(s)"
+                  :aria-label="(listening === s.file ? 'Parar ' : 'Escuchar ') + s.title"><span class="when-off">{{ icons.play() }}</span><span class="when-on">{{ icons.stop() }}</span></button>
           <a class="song-open" :href="practiceUrl(s)">
             <span class="song-title" x-text="s.title"></span>
             <span class="song-sub-row">

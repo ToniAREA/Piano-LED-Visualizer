@@ -19,6 +19,7 @@
     not_found: "Ese usuario ya no existe",
     no_profile: "Primero elige quién va a tocar",
     backup_failed: "No se pudo hacer la copia de seguridad",
+    no_piano: "No veo el piano. Comprueba el cable y que esté encendido",
     not_playing: "La canción no está sonando",
     invalid_theme: "Ese tema no existe",
     invalid_avatar: "Ese avatar no existe",

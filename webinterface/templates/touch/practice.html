@@ -120,7 +120,7 @@
          @pointerup="drag('up', $event, true)" @pointercancel="drag('up', $event, true)">
       <div class="song-track"><span class="song-band" x-ref="band"></span><span class="song-done" x-ref="progress"></span></div>
     </div>
-    <div class="prac-bar" x-show="phase !== 'review'">
+    <div class="prac-bar" :class="{ listening: practice === 2 }" x-show="phase !== 'review'">
       <a class="btn btn-round bar-exit" href="{{ url_for('touch_catalog_page') }}" @click="stopIfRunning()" aria-label="Salir a canciones">{{ icons.back() }}</a>
       <button type="button" class="btn btn-round btn-danger" @click="stop()" :disabled="phase !== 'playing'" aria-label="Parar">{{ icons.stop() }}</button>
       <div class="bar-speed">
@@ -135,6 +135,11 @@
         <button type="button" class="btn flag-btn" @click="flag('clear')" :disabled="phase !== 'playing' || isWholeSong()">{{ icons.close() }}<small>Quitar</small></button>
       </div>
       <span class="bar-spacer"></span>
+      <div class="bar-speed bar-volume" x-show="practice === 2" role="group" aria-label="Volumen de la canción">
+        <button type="button" class="btn btn-round" @click="volumeBy(-10)" :disabled="volume <= 10" aria-label="Más bajo">{{ icons.minus() }}</button>
+        <b>{{ icons.sound() }}<span x-text="volume + ' %'"></span></b>
+        <button type="button" class="btn btn-round" @click="volumeBy(10)" :disabled="volume >= 100" aria-label="Más alto">{{ icons.plus() }}</button>
+      </div>
       {# The engine only scores mode 0: in modes 1 and 2 the score and combo are hidden. #}
       <div class="bar-score" x-show="practice === 0"><b x-ref="liveScore">0</b> puntos<span class="bar-combo" x-ref="combo"></span></div>
     </div>
@@ -183,6 +188,14 @@
         <span class="opt-text"><b>Nombres de notas</b><small>Do, Re, Mi… dentro de cada nota.</small></span>
         <span class="switch" :class="{ on: noteNames }" aria-hidden="true"></span>
       </button>
+      <div class="btn opt-row opt-volume" role="group" aria-label="Volumen de las canciones">
+        <span class="opt-text"><b>Volumen de las canciones</b><small>Lo fuerte que suenan solas en el piano. Tus teclas no cambian.</small></span>
+        <span class="bar-speed bar-volume">
+        <button type="button" class="btn btn-round" @click="volumeBy(-10)" :disabled="volume <= 10" aria-label="Más bajo">{{ icons.minus() }}</button>
+        <b>{{ icons.sound() }}<span x-text="volume + ' %'"></span></b>
+        <button type="button" class="btn btn-round" @click="volumeBy(10)" :disabled="volume >= 100" aria-label="Más alto">{{ icons.plus() }}</button>
+        </span>
+      </div>
     </div>
   </div>
 </main>

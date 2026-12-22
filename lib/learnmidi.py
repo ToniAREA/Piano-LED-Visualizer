@@ -9,6 +9,7 @@ import subprocess
 
 import os
 
+from lib import song_volume
 from lib.functions import clamp, fastColorWipe, find_between, get_note_position
 from lib.rpi_drivers import Color
 from lib.song_position import nonmeta_before
@@ -67,6 +68,8 @@ class LearnMIDI:
         self.start_point = float(usersettings.get_setting_value("start_point"))
         self.end_point = float(usersettings.get_setting_value("end_point"))
         self.set_tempo = int(usersettings.get_setting_value("set_tempo"))
+        self.song_volume = song_volume.valid(usersettings.get_setting_value("song_volume"))
+        self._level, self._level_for = 64, None    # typical velocity of the song, and which song
         self.hand_colorR = int(usersettings.get_setting_value("hand_colorR"))
         self.hand_colorL = int(usersettings.get_setting_value("hand_colorL"))
         self.prev_hand_colorR = int(usersettings.get_setting_value("prev_hand_colorR"))
@@ -178,6 +181,19 @@ class LearnMIDI:
             if left <= 0:
                 return
             time.sleep(min(left, 0.05))
+
+    def _play(self, msg):
+        """Send a message of the song to the piano, at the chosen volume."""
+        tracks = self.song_tracks
+        if self._level_for is not tracks:
+            self._level, self._level_for = song_volume.level_of(tracks), tracks
+        msg = song_volume.at_volume(msg, self._level, self.song_volume)
+        if msg is not None:
+            self.midiports.playport.send(msg)
+
+    def set_song_volume(self, value):
+        self.song_volume = song_volume.valid(value)
+        self.usersettings.change_setting_value("song_volume", self.song_volume)
 
     def _end_cut(self):
         return int(self.end_point * len(self.song_tracks) / 100)
@@ -682,7 +698,7 @@ class LearnMIDI:
                             # Play any pending software notes only after all required notes have been pressed
                             if set(notes_to_press).issubset(notes_pressed) and self.pending_software_notes:
                                 for software_note in self.pending_software_notes:
-                                    self.midiports.playport.send(software_note)
+                                    self._play(software_note)
                                 self.pending_software_notes.clear()
 
                             # Turn off the pressed LEDs
@@ -746,7 +762,7 @@ class LearnMIDI:
                                 self.practice == 2):  # Listen mode
                             if self.practice == 2:
                                 # In Listen mode, play immediately
-                                self.midiports.playport.send(msg)
+                                self._play(msg)
                             else:
                                 # Check if there are any user notes to press at this moment
                                 if notes_to_press:
@@ -754,7 +770,7 @@ class LearnMIDI:
                                     self.pending_software_notes.append(msg)
                                 else:
                                     # If no user notes to press, play the software note immediately
-                                    self.midiports.playport.send(msg)
+                                    self._play(msg)
 
                     absolute_idx += 1
 
@@ -763,7 +779,7 @@ class LearnMIDI:
                     if (self.pending_software_notes and not notes_to_press and
                             self.next_note_time and time.time() >= self.next_note_time):
                         for software_note in self.pending_software_notes:
-                            self.midiports.playport.send(software_note)
+                            self._play(software_note)
                         self.pending_software_notes.clear()
                         self.next_note_time = None
                         self.next_note_delay = None

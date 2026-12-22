@@ -112,6 +112,7 @@
       hands: 0,                 // 0 Ambas, 1 Derecha, 2 Izquierda
       practice: 0,              // 0 Esperar mis notas, 1 Seguir el ritmo, 2 Escuchar
       tempo: 100,
+      volume: config.volume || 40,   // of the songs on the piano, 10-100, the same for everybody
       loop: false,
       wrongNotes: true,
       futureNotes: false,
@@ -246,6 +247,17 @@
       tempoBy: function (delta) {
         var next = stepTempo(this.tempo, delta);
         this.change("tempo", next, "change_tempo");
+      },
+      volumeBy: function (delta) {
+        var self = this, previous = this.volume;
+        var next = Math.max(10, Math.min(100, previous + delta));
+        if (next === previous) return;
+        this.volume = next;
+        this.post("volume", { volume: next }).then(function (res) {
+          if (res.ok) return;
+          self.volume = previous;
+          T.toast(T.errorText(res.data.error));
+        });
       },
       canSlower: function () { return this.tempo > TEMPO_MIN; },
       canFaster: function () { return this.tempo < TEMPO_MAX; },

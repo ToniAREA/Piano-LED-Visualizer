@@ -412,6 +412,18 @@ del propio repositorio (carpeta ignorada por git).
 Tests: `.venv/bin/pytest` (los de estas pantallas están en `tests/test_touch_pages.py`; los
 del catálogo, en `tests/test_song_catalog.py`).
 
+## Escuchar desde la lista
+
+El botón ▶ de cada canción la toca en el piano sin salir de la lista (sin luces). Se para al tocarlo otra
+vez, al elegir otra, al salir de la lista o al terminar la canción.
+
+## Volumen de las canciones
+
+El piano toca las canciones a un volumen parecido al de alguien practicando (40 % de fábrica), sea cual
+sea la fuerza con que se grabó el archivo; las partes suaves y fuertes se conservan. Se cambia con − y +
+mientras suena en modo **Escuchar**, o en **Ayudas**. Es el mismo para todos los usuarios y no afecta a
+las teclas que se tocan.
+
 ## Biblioteca desde el ordenador
 
 En **Administración** y en **Canciones**, el botón **Móvil u ordenador** muestra un código QR y la

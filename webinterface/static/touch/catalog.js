@@ -68,6 +68,8 @@
     // Non-reactive: written on every scroll event, so kept out of Alpine's data.
     var scrollTop = 0;
     var scrollTimer = null;
+    var asked = 0;          // number of the last request to listen; older answers are ignored
+    var endTimer = null;
 
     return {
       state: "loading",     // loading | ready | error
@@ -84,8 +86,18 @@
       query: "",
       sheet: null,          // genre | level | hands while a filter sheet is open
 
+      listening: null,      // file of the song that sounds on the piano
+
       init: function () {
+        var self = this;
         this.load();
+        // Leaving the list, also into a song, ends it. keepalive: sent although the page goes.
+        window.addEventListener("pagehide", function () {
+          if (!self.listening) return;
+          self.quiet();
+          fetch("/touch/api/preview", { method: "POST", credentials: "same-origin", keepalive: true,
+            headers: { "Content-Type": "application/json" }, body: JSON.stringify({ song: null }) });
+        });
       },
 
       load: function () {
@@ -195,6 +207,24 @@
       shortGenre: function (g) { return SHORT_GENRES[g] || g; },
 
       // ---- actions
+      quiet: function () {
+        asked++;
+        clearTimeout(endTimer);
+        this.listening = null;
+      },
+      /** Play a song on the piano without leaving the list; again, or another one, stops it. */
+      listen: function (s) {
+        var self = this;
+        var again = this.listening === s.file;
+        this.quiet();
+        var turn = asked;
+        if (!again) this.listening = s.file;
+        T.api("/touch/api/preview", { song: again ? null : s.file }).then(function (res) {
+          if (turn !== asked) return;
+          if (!res.ok) { self.quiet(); T.toast(T.errorText(res.data.error)); return; }
+          if (!again) endTimer = setTimeout(function () { self.quiet(); }, res.data.seconds * 1000 + 500);
+        });
+      },
       setTab: function (tab) {
         if (this.tab === tab) return;
         this.tab = tab;
