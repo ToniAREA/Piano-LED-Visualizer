@@ -243,7 +243,7 @@ Salen en la pestaña **«Curso»** del catálogo, por orden de lección.
 Desde la carpeta del proyecto:
 
 ```
-cd /Volumes/ATLASARCHIVO/developer/piano-led
+cd ~/Developer/Piano-LED
 .venv/bin/python -m scripts.course.generate_course
 .venv/bin/python -m scripts.build_songs
 ```

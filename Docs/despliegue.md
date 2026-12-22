@@ -31,7 +31,7 @@ es **la de la Pi** (la que elegiste al preparar la tarjeta). Al escribirla no se
 - [ ] Tarjeta microSD de 16 GB o más y un lector de tarjetas para el Mac.
 - [ ] El nombre y la contraseña de la Wi-Fi de casa.
 - [ ] El piano Donner DDP-80 y su cable MIDI (ver [Conectar el piano](#conectar-el-piano)).
-- [ ] En el Mac, la carpeta del proyecto (`/Volumes/ATLASARCHIVO/developer/piano-led`) con las
+- [ ] En el Mac, la carpeta del proyecto (`~/Developer/Piano-LED`) con las
       canciones ya preparadas (ver [Preparar las canciones](#4-preparar-las-canciones-en-el-mac)).
 - [ ] Una hora larga: la instalación del visualizador tarda bastante.
 
@@ -141,7 +141,7 @@ Para comprobarlo, `ssh plv@pianoledvisualizer.local` ya no debería pedir contra
 Monta la carpeta de canciones que se va a copiar a la Pi (💻 En el Mac):
 
 ```
-cd /Volumes/ATLASARCHIVO/developer/piano-led
+cd ~/Developer/Piano-LED
 .venv/bin/python -m scripts.build_songs
 ```
 
@@ -156,7 +156,7 @@ No hace falta subir nada a GitHub: se copia tal como está en el Mac.
 💻 En el Mac:
 
 ```
-cd /Volumes/ATLASARCHIVO/developer/piano-led
+cd ~/Developer/Piano-LED
 scripts/deploy/deploy.sh
 ```
 
@@ -267,7 +267,7 @@ reinicia el kiosco igual.
 💻 En el Mac:
 
 ```
-cd /Volumes/ATLASARCHIVO/developer/piano-led
+cd ~/Developer/Piano-LED
 scripts/deploy/deploy.sh
 ```
 
@@ -284,7 +284,7 @@ Si solo has cambiado canciones (por ejemplo, tras volver a ejecutar `scripts.bui
 💻 En el Mac:
 
 ```
-cd /Volumes/ATLASARCHIVO/developer/piano-led
+cd ~/Developer/Piano-LED
 scripts/deploy/deploy.sh --no-code
 ```
 
@@ -295,7 +295,7 @@ scripts/deploy/deploy.sh --no-code
 > [Corregir un nivel equivocado](modo_tactil.md#corregir-un-nivel-equivocado).
 
 Otras opciones de `scripts/deploy/deploy.sh` (todas se ven con `scripts/deploy/deploy.sh --help`).
-Se escriben igual, 💻 En el Mac, después de `cd /Volumes/ATLASARCHIVO/developer/piano-led`:
+Se escriben igual, 💻 En el Mac, después de `cd ~/Developer/Piano-LED`:
 
 | Opción | Qué hace |
 |---|---|
@@ -448,7 +448,7 @@ Para volver a ponerlo, repite el [paso 6](#6-instalar-el-kiosco).
 Si tras un despliegue algo va peor, se puede mandar a la Pi una versión anterior (💻 En el Mac):
 
 ```
-cd /Volumes/ATLASARCHIVO/developer/piano-led
+cd ~/Developer/Piano-LED
 git log --oneline -n 20
 ```
 
