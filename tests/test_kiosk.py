@@ -24,7 +24,7 @@ FLAGS = [
     "--noerrdialogs",
     "--disable-infobars",
     "--disable-session-crashed-bubble",
-    "--disable-features=TranslateUI",
+    "--disable-features=Translate,TranslateUI",
     "--overscroll-history-navigation=0",
     "--check-for-update-interval=31536000",
     "--ozone-platform=wayland",

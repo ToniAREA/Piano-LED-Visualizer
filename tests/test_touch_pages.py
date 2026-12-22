@@ -275,3 +275,9 @@ def test_old_web_pages_open_for_an_adult(env):
     client.post("/touch/api/admin/logout")
     assert client.get("/home").status_code == 403
     assert client.get("/").status_code == 302
+
+
+def test_pages_ask_the_browser_not_to_offer_translation(env):
+    client, _ = env
+    html = client.get("/touch", follow_redirects=True).get_data(as_text=True)
+    assert '<meta name="google" content="notranslate">' in html

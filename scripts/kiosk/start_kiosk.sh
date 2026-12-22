@@ -157,7 +157,7 @@ FLAGS=(
   --disable-infobars
   --disable-session-crashed-bubble
   --hide-crash-restore-bubble
-  --disable-features=TranslateUI
+  --disable-features=Translate,TranslateUI
   --overscroll-history-navigation=0
   --check-for-update-interval=31536000
   "--user-data-dir=$DATA_DIR"

@@ -151,3 +151,52 @@ test("keyboard: plain mode never capitalises (passwords, host names)", () => {
   k.type("a"); k.type(" "); k.type("b");
   assert.equal(k.value, "a b");
 });
+
+function fakeKeys() {
+  const on = {};
+  T.keyLights({ addEventListener: (type, fn) => { on[type] = fn; } });
+  const key = (disabled = false) => {
+    const classes = new Set();
+    const el = { disabled, lit: () => classes.has("is-lit"),
+      classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) } };
+    el.closest = () => el;
+    return el;
+  };
+  return { on, key };
+}
+
+test("keys: a quick tap stays lit for a minimum time, then goes off", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const { on, key } = fakeKeys();
+  const k = key();
+  on.pointerdown({ target: k, pointerId: 1 });
+  on.pointerup({ pointerId: 1 });
+  t.mock.timers.tick(T.KEY_LIT_MS - 1);
+  assert.equal(k.lit(), true);
+  t.mock.timers.tick(1);
+  assert.equal(k.lit(), false);
+});
+
+test("keys: a held key stays lit; a repeated tap is not cut short by the first one", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const { on, key } = fakeKeys();
+  const k = key();
+  on.pointerdown({ target: k, pointerId: 1 });
+  t.mock.timers.tick(5000);
+  assert.equal(k.lit(), true);
+  on.pointerup({ pointerId: 1 });
+  on.pointerdown({ target: k, pointerId: 2 });
+  t.mock.timers.tick(100);
+  assert.equal(k.lit(), true);
+  on.pointercancel({ pointerId: 2 });
+  t.mock.timers.tick(T.KEY_LIT_MS);
+  assert.equal(k.lit(), false);
+});
+
+test("keys: disabled keys and other elements do not light up", () => {
+  const { on, key } = fakeKeys();
+  const k = key(true);
+  on.pointerdown({ target: k, pointerId: 1 });
+  assert.equal(k.lit(), false);
+  on.pointerdown({ target: { closest: () => null }, pointerId: 1 });
+});

@@ -1402,11 +1402,40 @@
     };
   }
 
+  // Keys (PIN pad and on-screen keyboard) light up when touched. A quick tap is too short for
+  // :active to be seen, so .is-lit stays for at least KEY_LIT_MS and then CSS fades it out.
+  var KEY_LIT_MS = 160;
+
+  function keyLights(root) {
+    var lit = [];  // { el, id (pointer), since }
+    function turnOff(entry) {
+      lit.splice(lit.indexOf(entry), 1);
+      if (!lit.some(function (o) { return o.el === entry.el; })) entry.el.classList.remove("is-lit");
+    }
+    function release(e) {
+      lit.forEach(function (entry) {
+        if (entry.id !== e.pointerId || entry.released) return;
+        entry.released = true;
+        setTimeout(function () { turnOff(entry); }, Math.max(0, KEY_LIT_MS - (Date.now() - entry.since)));
+      });
+    }
+    root.addEventListener("pointerdown", function (e) {
+      var el = e.target && e.target.closest && e.target.closest(".pin-keys .btn, .kbd-row .btn");
+      if (!el || el.disabled) return;
+      el.classList.add("is-lit");
+      lit.push({ el: el, id: e.pointerId, since: Date.now(), released: false });
+    });
+    root.addEventListener("pointerup", release);
+    root.addEventListener("pointercancel", release);
+  }
+
   if (typeof module !== "undefined") {
-    module.exports = { adminUpload: adminUpload, SYMBOL_ROWS: SYMBOL_ROWS, onScreenKeyboard: onScreenKeyboard, keyAllowed: keyAllowed,
+    module.exports = { keyLights: keyLights, KEY_LIT_MS: KEY_LIT_MS, adminUpload: adminUpload, SYMBOL_ROWS: SYMBOL_ROWS, onScreenKeyboard: onScreenKeyboard, keyAllowed: keyAllowed,
       MAX_NAME: MAX_NAME, updateHint: updateHint, updateWaitText: updateWaitText, adminSystem: adminSystem };
   }
   if (typeof window === "undefined") return;  // loaded by the node tests
+
+  if (typeof document !== "undefined") keyLights(document);
 
   window.Touch = {
     api: api, adminCall: adminCall, adminGet: adminGet, ensureAdmin: ensureAdmin, requestPin: requestPin,

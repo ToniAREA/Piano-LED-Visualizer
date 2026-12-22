@@ -1054,6 +1054,26 @@ a.hub-tile:active { transform: translateY(5px); box-shadow: 0 1px 0 rgba(0, 0, 0
 .kbd-row .btn.ok { max-width: 150px; flex-grow: 2; font-size: 20px; }
 .kbd-row .btn.on { background: var(--accent); color: var(--on-accent); }
 
+/* Touched keys light up in the theme color: at once when pressed, fading out on release.
+   .is-lit (touch.js) keeps a quick tap visible. */
+.pin-keys .btn, .kbd-row .btn {
+  transition: transform 0.08s ease, box-shadow 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+}
+.pin-keys .btn:active:not(:disabled), .pin-keys .btn.is-lit,
+.kbd-row .btn:active:not(:disabled), .kbd-row .btn.is-lit {
+  transform: translateY(4px);
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.28), 0 0 20px 3px var(--accent);
+  transition-duration: 0s;
+}
+/* Keys that already are the theme color (OK, active shift/accent) get a bright rim instead. */
+.pin-keys .btn-accent:active:not(:disabled), .pin-keys .btn-accent.is-lit,
+.kbd-row .btn-accent:active:not(:disabled), .kbd-row .btn-accent.is-lit,
+.kbd-row .btn.on:active:not(:disabled), .kbd-row .btn.on.is-lit {
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3), inset 0 0 0 4px var(--text), 0 0 20px 3px var(--accent);
+}
+
 /* Confirm dialog. */
 .confirm {
   width: 520px;
