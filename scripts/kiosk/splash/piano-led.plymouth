@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Piano LED
+Description=Imagen de arranque de Piano LED
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/piano-led
+ScriptFile=/usr/share/plymouth/themes/piano-led/piano-led.script

@@ -1,0 +1,15 @@
+# Piano LED: arranque.png centrada y ajustada a la pantalla, sobre el azul de la app (#141a36).
+Window.SetBackgroundTopColor(0.078, 0.102, 0.212);
+Window.SetBackgroundBottomColor(0.078, 0.102, 0.212);
+
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+picture = Image("arranque.png");
+ratio = screen_w / picture.GetWidth();
+if (picture.GetHeight() * ratio > screen_h)
+	ratio = screen_h / picture.GetHeight();
+if (ratio != 1)
+	picture = picture.Scale(picture.GetWidth() * ratio, picture.GetHeight() * ratio);
+
+sprite = Sprite(picture);
+sprite.SetPosition((screen_w - picture.GetWidth()) / 2, (screen_h - picture.GetHeight()) / 2, 0);
