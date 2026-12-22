@@ -194,7 +194,7 @@ El catálogo lista **todos** los `.mid` de `Songs/` (salvo los que llevan `_#` e
 | `file` | nombre exacto del archivo dentro de `Songs/` (obligatorio) | la entrada se ignora |
 | `title` | texto | nombre del archivo sin `.mid` y con `_` → espacio |
 | `composer` | texto (compositor o artista) | vacío |
-| `genre` | `Tradicional e infantil`, `Clásica`, `Dibujos y películas`, `Actualidad y pop` o `Sin clasificar` | `Sin clasificar` |
+| `genre` | `Tradicional e infantil`, `Clásica`, `Navidad`, `Misterio`, `Dibujos y películas`, `Actualidad y pop` o `Sin clasificar` | `Sin clasificar` |
 | `level` | entero de 1 a 5 (estrellas) | sin nivel |
 | `hands` | `1` (una mano) o `2` (dos manos) | sin indicar |
 | `duration` | segundos (entero) | sin indicar |
@@ -245,11 +245,16 @@ Desde la carpeta del proyecto:
 ```
 cd ~/Developer/Piano-LED
 .venv/bin/python -m scripts.course.generate_course
+.venv/bin/python -m scripts.library.generate_library
 .venv/bin/python -m scripts.build_songs
 ```
 
 - El primero crea las lecciones en `_midi_library/course/`.
-- El segundo monta `_midi_library/deploy/Songs/`: los MIDI y su `catalog.json`.
+- El segundo crea la biblioteca variada en `_midi_library/extra/`: arreglos propios de villancicos,
+  misterio y clásicos fáciles (`scripts/library/arrangements.py`) y partituras libres de
+  [Mutopia](https://www.mutopiaproject.org) (`scripts/library/mutopia.py`). La primera vez las
+  descarga; con `--only-own` solo hace los arreglos propios, sin internet.
+- El tercero monta `_midi_library/deploy/Songs/`: los MIDI y su `catalog.json`.
 - Se pueden repetir las veces que haga falta.
 - Los MIDI **nunca se suben a GitHub**: `_midi_library/` está en `.gitignore`.
 - Cómo copiar esa carpeta a la Pi se explica en la guía de instalación en la Pi

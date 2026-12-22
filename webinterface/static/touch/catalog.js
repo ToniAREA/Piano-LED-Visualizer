@@ -11,6 +11,8 @@
   var SHORT_GENRES = {
     "Tradicional e infantil": "Infantil",
     "Clásica": "Clásica",
+    "Navidad": "Navidad",
+    "Misterio": "Misterio",
     "Dibujos y películas": "Películas",
     "Actualidad y pop": "Pop",
     "Sin clasificar": "Otras"

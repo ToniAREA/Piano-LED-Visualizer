@@ -117,8 +117,8 @@ def test_catalog_order_section_lesson_level_title(tmp_path):
 
 
 def test_catalog_genres_constant():
-    assert GENRES == ("Tradicional e infantil", "Clásica", "Dibujos y películas",
-                      "Actualidad y pop", "Sin clasificar")
+    assert GENRES == ("Tradicional e infantil", "Clásica", "Navidad", "Misterio",
+                      "Dibujos y películas", "Actualidad y pop", "Sin clasificar")
 
 
 # ------------------------------------------------------------------ routes

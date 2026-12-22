@@ -13,8 +13,8 @@ from lib.log_setup import logger
 
 CATALOG_FILE = "catalog.json"
 UNCLASSIFIED = "Sin clasificar"
-GENRES = ("Tradicional e infantil", "Clásica", "Dibujos y películas", "Actualidad y pop",
-          UNCLASSIFIED)
+GENRES = ("Tradicional e infantil", "Clásica", "Navidad", "Misterio", "Dibujos y películas",
+          "Actualidad y pop", UNCLASSIFIED)
 SECTIONS = ("curso", "repertorio")
 _TEXT_FIELDS = ("composer", "source", "license")
 _MAX_TEXT = 200

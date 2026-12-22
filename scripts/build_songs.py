@@ -3,7 +3,8 @@
     .venv/bin/python -m scripts.build_songs [--library DIR] [--out DIR] [--overrides FILE.json]
 
 Reads ``<library>/catalog.json`` with ``<library>/accepted/*.mid`` and the generated course
-(``<library>/course/*.mid`` + ``course.json``) and writes ``catalog.json`` in the touch catalog
+(``<library>/course/*.mid`` + ``course.json``) and the varied library of ``scripts/library``
+(``<library>/extra/*.mid`` + ``extra.json``), and writes ``catalog.json`` in the touch catalog
 format of ``lib/song_catalog.py``. Nothing is written into the repository: the default output,
 ``_midi_library/deploy/Songs/``, is git-excluded and is rsynced to the Raspberry Pi by hand.
 
@@ -34,6 +35,7 @@ MAX_TEXT = 200
 STYLE_TO_GENRE = {
     "Baroque": "Clásica", "Classical": "Clásica", "Romantic": "Clásica", "Modern": "Clásica",
     "Clásica": "Clásica", "Technique": "Clásica",
+    "Christmas": "Navidad", "Navidad": "Navidad", "Misterio": "Misterio",
     "Folk": "Tradicional e infantil", "Song": "Tradicional e infantil",
     "Tradicional e infantil": "Tradicional e infantil",
     "Jazz": "Actualidad y pop", "Popular / Dance": "Actualidad y pop",
@@ -158,6 +160,10 @@ def build(library_dir: str, out_dir: str, overrides: dict | None = None) -> dict
     for entry in course if isinstance(course, list) else []:
         if isinstance(entry, dict):
             add(dict(entry), os.path.join(library_dir, "course"))
+    extra = _load_json(os.path.join(library_dir, "extra", "extra.json"), [])
+    for entry in extra if isinstance(extra, list) else []:
+        if isinstance(entry, dict):
+            add(dict(entry), os.path.join(library_dir, "extra"))
     library = _load_json(os.path.join(library_dir, CATALOG_FILE), {})
     for raw in library.get("songs", []) if isinstance(library, dict) else []:
         name = raw.get("filename") if isinstance(raw, dict) else None
