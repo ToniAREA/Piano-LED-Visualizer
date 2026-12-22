@@ -112,3 +112,65 @@ test("countText uses the singular for one", () => {
   assert.equal(P.countText(0, "fallo", "fallos"), "0 fallos");
   assert.equal(P.countText(12, "nota", "notas"), "12 notas");
 });
+
+/** practicePage playing, with a live view that only records what it is told. */
+function playing(T) {
+  install(T);
+  const page = P.practicePage(CONFIG);
+  const log = [];
+  let pos = 5;
+  const live = { grab: () => log.push("grab"), moveBy: (px) => { log.push("by" + px); pos -= px / 100; },
+    moveTo: (t) => { log.push("to" + t); pos = t; }, drop: () => { log.push("drop"); return pos; },
+    seekSent: (n) => log.push("sent" + n), position: () => pos, songSeconds: () => 100,
+    setSection: (a, b) => log.push("section" + a + "-" + b), halt() {} };
+  page.useLive(live);
+  page.phase = "playing";
+  const ev = (x, y = 0) => ({ pointerId: 1, clientX: x, clientY: y,
+    currentTarget: { getBoundingClientRect: () => ({ left: 0, width: 200 }) } });
+  return { page, log, ev };
+}
+
+test("a finger on the score holds the music and goes on from where it is dropped", async () => {
+  const bodies = [];
+  const T = fakeTouch([]);
+  T.api = (path, body) => { bodies.push([path.split("/").pop(), body]);
+    return Promise.resolve({ ok: true, data: { seek: bodies.length } }); };
+  const { page, log, ev } = playing(T);
+  page.drag("down", ev(300)); page.drag("up", ev(300));        // a tap does nothing
+  await settle();
+  assert.deepEqual(bodies, []);
+  page.drag("down", ev(300)); page.drag("move", ev(303)); page.drag("move", ev(200)); page.drag("up", ev(200));
+  await settle(); await settle();
+  assert.deepEqual(bodies, [["seek", { hold: true }], ["seek", { pos: 6 }]]);
+  assert.deepEqual(log, ["grab", "by-100", "drop", "sent2"]);
+});
+
+test("a touch on the song bar goes there", async () => {
+  const bodies = [];
+  const T = fakeTouch([]);
+  T.api = (path, body) => { bodies.push(body); return Promise.resolve({ ok: true, data: { seek: 2 } }); };
+  const { page, ev } = playing(T);
+  page.drag("down", ev(50), true); page.drag("up", ev(50), true);
+  await settle();
+  assert.deepEqual(bodies, [{ hold: true }, { pos: 25 }]);
+});
+
+test("the end flag shows the section and turns the loop on", async () => {
+  const T = fakeTouch([]);
+  T.api = () => Promise.resolve({ ok: true, data: { start_point: 10, end_point: 40, start_idx: 4, end_idx: 9, loop: true } });
+  const { page, log } = playing(T);
+  page.flag("end");
+  await settle(); await settle();
+  assert.deepEqual([page.startPoint, page.endPoint, page.loop], [10, 40, true]);
+  assert.deepEqual(log, ["section4-9"]);
+  assert.equal(T.toasts.length, 1);
+});
+
+test("a finger that goes up or down does not move the song (it is the brightness)", async () => {
+  const T = fakeTouch([]);
+  const { page, log, ev } = playing(T);
+  page.drag("down", ev(300, 200)); page.drag("move", ev(303, 180)); page.drag("move", ev(340, 100));
+  page.drag("up", ev(340, 100));
+  await settle();
+  assert.deepEqual([log, T.calls], [[], []]);
+});

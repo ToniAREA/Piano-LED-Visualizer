@@ -1,6 +1,7 @@
-# Piano LED: arranque.png centrada y ajustada a la pantalla, sobre el azul de la app (#141a36).
-Window.SetBackgroundTopColor(0.078, 0.102, 0.212);
-Window.SetBackgroundBottomColor(0.078, 0.102, 0.212);
+# Piano LED: arranque.png y, encima, una luz que recorre la tira LED de lado a lado.
+# Las medidas (28 luces, 100, 21.43, 262, 45) son las de dibujar.py.
+Window.SetBackgroundTopColor(0.059, 0.071, 0.094);
+Window.SetBackgroundBottomColor(0.059, 0.071, 0.094);
 
 screen_w = Window.GetWidth();
 screen_h = Window.GetHeight();
@@ -8,8 +9,41 @@ picture = Image("arranque.png");
 ratio = screen_w / picture.GetWidth();
 if (picture.GetHeight() * ratio > screen_h)
 	ratio = screen_h / picture.GetHeight();
-if (ratio != 1)
-	picture = picture.Scale(picture.GetWidth() * ratio, picture.GetHeight() * ratio);
+left = (screen_w - picture.GetWidth() * ratio) / 2;
+top = (screen_h - picture.GetHeight() * ratio) / 2;
 
-sprite = Sprite(picture);
-sprite.SetPosition((screen_w - picture.GetWidth()) / 2, (screen_h - picture.GetHeight()) / 2, 0);
+fun fit(image) {
+	if (ratio == 1)
+		return image;
+	return image.Scale(image.GetWidth() * ratio, image.GetHeight() * ratio);
+}
+
+sprite = Sprite(fit(picture));
+sprite.SetPosition(left, top, 0);
+
+LEDS = 28;
+for (i = 0; i < LEDS; i++) {
+	name = "luz-" + i + ".png";
+	if (i < 10)
+		name = "luz-0" + i + ".png";
+	lights[i] = Sprite(fit(Image(name)));
+	lights[i].SetPosition(left + (100 + 21.4286 * (i + 0.5) - 45) * ratio, top + (262 - 45) * ratio, 1);
+	lights[i].SetOpacity(0);
+}
+
+# Unas 50 llamadas por segundo: se dibuja una de cada dos. Ida y vuelta en 4 s.
+tick = 0;
+fun animate() {
+	tick++;
+	if (tick % 2)
+		return;
+	head = (LEDS + 1) * (1 - Math.Cos(tick * 0.0314)) / 2 - 1;
+	for (i = 0; i < LEDS; i++) {
+		far = Math.Abs(i - head) / 7;
+		if (far < 1)
+			lights[i].SetOpacity((1 - far) * (1 - far));
+		else
+			lights[i].SetOpacity(0);
+	}
+}
+Plymouth.SetRefreshFunction(animate);

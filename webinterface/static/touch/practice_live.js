@@ -259,6 +259,19 @@
     return { resize: resize, burst: burst, flash: flash, say: say, draw: draw, clear: clear };
   }
 
+  /** Song times of the section flags, null at the ends of the song. endIdx counts one
+      message more than the last note (see song_position.end_cut). */
+  function sectionTimes(notes, startIdx, endIdx) {
+    var start = null, end = null, before = false, after = false;
+    notes.forEach(function (n) {
+      if (n.i < startIdx) before = true;
+      else if (start === null || n.t < start) start = n.t;
+      if (n.i >= endIdx) after = true;
+      if (n.i <= endIdx - 2 && (end === null || n.t > end)) end = n.t;
+    });
+    return { start: before ? start : null, end: after && endIdx > 0 ? end : null };
+  }
+
   /** 88-key (or zoomed) keyboard; returns Map<midi, element>. */
   function buildKeys(container, range) {
     while (container.firstChild) container.removeChild(container.firstChild);
@@ -301,6 +314,10 @@
     var keyEls = new Map(), litKeys = [], lastProgress = -1, shownCombo = -1;
     var debug = !!opts.debug, frames = { n: 0, sum: 0, worst: 0, list: [] };
     var dragging = null, reviewing = false;
+    var fromIdx = 0;                      // first message of this pass (a jump or the section start)
+    var grabbed = false, waitSeek = 0;    // a finger moves the song / the jump not yet obeyed
+    var flagEls = [], drawnFlags = "", songEnd = Math.max(0.1, song.duration || 0);
+    notes.forEach(function (n) { songEnd = Math.max(songEnd, n.t); });
     var theme = {}, fx = null, colors = { R: rgb(opts.handColors.R), L: rgb(opts.handColors.L) };
 
     function readTheme() {
@@ -336,6 +353,7 @@
       markers = [];
       classed = [];
       nextEls = [];
+      drawnFlags = "";
       var svg = S.buildClefs(refs.clefs, L, 96);
       svg.style.marginTop = top + "px";
       refs.clefs.style.width = Math.max(96, svg.getAttribute("width")) + "px";
@@ -375,8 +393,9 @@
         var target = anchor.running
           ? Math.min(cap, anchor.pos + Math.max(0, now - anchor.receivedAtMs) / 1000 * anchor.tempo / 100)
           : anchor.pos;
-        displayed = smooth(displayed, target, dt);
+        if (!grabbed) displayed = smooth(displayed, target, dt);
         place(displayed);
+        showProgress();
       }
       lastFrame = now;
       fx.draw(now);
@@ -387,7 +406,7 @@
       classed.forEach(function (e) { e.classList.remove("ok", "past"); });
       classed = [];
       donePtr = 0;
-      while (donePtr < notes.length && notes[donePtr].i < startIdx) donePtr++;   // not in the section
+      while (donePtr < notes.length && notes[donePtr].i < fromIdx) donePtr++;   // not in the section
       markers.forEach(function (m) { if (m.parentNode) m.parentNode.removeChild(m); });
       markers = [];
     }
@@ -504,10 +523,33 @@
       mistakesSeen = total;
     }
 
-    function progress(st) {
-      var span = Math.max(1, endIdx - startIdx);
-      var p = Math.max(0, Math.min(1, ((st.idx || 0) - startIdx) / span));
-      if (Math.abs(p - lastProgress) < 0.002) return;
+    /** Flags on the strip and the section on the song bar. */
+    function drawSection() {
+      var s = sectionTimes(notes, startIdx, endIdx);
+      var key = s.start + "/" + s.end;
+      if (key === drawnFlags || !L) return;
+      drawnFlags = key;
+      flagEls.forEach(function (m) { if (m.parentNode) m.parentNode.removeChild(m); });
+      flagEls = [];
+      ["start", "end"].forEach(function (side) {
+        if (s[side] === null) return;
+        var m = document.createElement("div");
+        m.className = "sec-flag sec-" + side;
+        m.style.left = (xOf(s[side]) + (side === "start" ? -14 : 14)) + "px";
+        strip.appendChild(m);
+        flagEls.push(m);
+      });
+      var a = (s.start || 0) / songEnd, b = s.end === null ? 1 : s.end / songEnd;
+      refs.band.style.left = (a * 100).toFixed(2) + "%";
+      refs.band.style.width = (Math.max(0.005, b - a) * 100).toFixed(2) + "%";
+      refs.band.classList.toggle("on", s.start !== null || s.end !== null);
+    }
+
+    function setSection(from, to) { startIdx = from || 0; endIdx = to || 0; drawSection(); }
+
+    function showProgress() {
+      var p = Math.max(0, Math.min(1, displayed / songEnd));
+      if (Math.abs(p - lastProgress) < 0.001) return;
       lastProgress = p;
       refs.progress.style.transform = "scaleX(" + p.toFixed(3) + ")";
     }
@@ -523,8 +565,10 @@
         practice = settings.practice;
         hands = settings.hands;
         future = !!settings.future;
-        startIdx = before.start_idx || 0;
-        endIdx = before.end_idx || 0;
+        setSection(before.start_idx, before.end_idx);
+        fromIdx = startIdx;
+        grabbed = false;
+        waitSeek = 0;
         staleIdx = before.idx;
         beganAt = performance.now();
         synced = false;
@@ -553,17 +597,29 @@
 
       update: function (st) {
         var now = performance.now();
+        if (grabbed || waitSeek > (st.seek_done || 0)) return;   // from before the jump
+        if (st.start_idx !== undefined) setSection(st.start_idx, st.end_idx);
+        fromIdx = st.from_idx === undefined ? startIdx : st.from_idx;
+        if (waitSeek) {
+          waitSeek = 0;
+          synced = true;
+          cursor = null;
+          clearMarks();
+          lastScore = st.score; lastCombo = st.combo; mistakesSeen = mistakesTotal(st);
+          refs.score.textContent = formatScore(st.score);
+          anchor = { pos: displayed, receivedAtMs: now, tempo: st.tempo || 100, practice: practice,
+            running: false, idx: -1, hi: Infinity };
+        }
         if (!synced) {
           if (st.idx === staleIdx && now - beganAt < STALE_MS) return;
           synced = true;
         }
         if (typeof st.hands === "number") hands = st.hands;
         hitEffects(st, now);
-        var cur = engineCursor(notes, st.idx, practice, hands, startIdx);
+        var cur = engineCursor(notes, st.idx, practice, hands, fromIdx);
         mistakeMarks(st, now);
         setAnchor(retarget(anchor, cur, st.tempo || 100, now, notes));
         setCursor(cur);
-        progress(st);
       },
 
       /** The song ended: the waited group was played. */
@@ -576,7 +632,20 @@
         this.halt();
       },
 
+      // ---- moving the song while it plays: grab, moveTo / moveBy, drop, then seekSent
+      grab: function () { grabbed = true; fx.clear(); lightKeys([]); },
+      moveTo: function (t) { displayed = Math.max(0, Math.min(songEnd, t)); place(displayed); },
+      moveBy: function (px) { this.moveTo(displayed - px / L.pxPerSec); },
+      /** The finger is up: wait where it is. Returns the position (s). */
+      drop: function () { grabbed = false; waitSeek = Infinity; anchor.running = false; anchor.pos = displayed; return displayed; },
+      /** The request's number, or 0 when it failed: follow the engine again. */
+      seekSent: function (n) { waitSeek = n || 0; },
+      position: function () { return Math.max(0, displayed); },
+      songSeconds: function () { return songEnd; },
+      setSection: setSection,
+
       halt: function () {
+        grabbed = false;
         cancelAnimationFrame(rafId);
         rafId = 0;
         if (fx) fx.clear();
@@ -613,8 +682,8 @@
 
       /** Notes the player had to play in the section (mode 0 hits when it ends). */
       sectionNotes: function () {
-        var end = endIdx > startIdx ? endIdx : Infinity;
-        return notes.filter(function (n) { return n.i >= startIdx && n.i < end && forHand(n, hands); }).length;
+        var end = endIdx > fromIdx ? endIdx : Infinity;
+        return notes.filter(function (n) { return n.i >= fromIdx && n.i < end && forHand(n, hands); }).length;
       },
     };
   }
@@ -636,6 +705,7 @@
     engineCursor: engineCursor,
     retarget: retarget,
     keyboardRange: keyboardRange,
+    sectionTimes: sectionTimes,
     perNoteScore: perNoteScore,
     createLive: createLive,
     mistakesTotal: mistakesTotal,

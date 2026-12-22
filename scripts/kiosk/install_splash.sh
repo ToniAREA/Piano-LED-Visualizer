@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Piano LED Visualizer — imagen de arranque (Plymouth) en lugar de la de Raspberry Pi.
+# Piano LED Visualizer — animación de arranque (Plymouth) en lugar de la de Raspberry Pi.
 #
 # Qué hace (se puede repetir):
 #   1. copia el tema de scripts/kiosk/splash a /usr/share/plymouth/themes/piano-led
 #   2. lo elige en /etc/plymouth/plymouthd.conf
-#   3. mantiene la imagen hasta que la pantalla táctil responde (máx. 60 s)
+#   3. mantiene la animación hasta que la pantalla táctil responde (máx. 60 s)
 #   4. config.txt: disable_splash=1 (sin el cuadro de colores)
 #   5. cmdline.txt: sin logotipo, sin cursor y sin mensajes del núcleo
-#   6. rehace el initramfs, donde viaja la imagen
+#   6. Chromium abre con el color de la app
+#   7. initramfs: lleva la animación y enciende la pantalla desde el principio (si su
+#      controlador se carga más tarde, el panel pierde la señal y puede dar destellos)
 # Los originales quedan en /var/lib/plv-splash; --uninstall deshace los cambios.
 set -euo pipefail
 set -f  # sin comodines: las palabras de cmdline.txt se recorren tal cual
@@ -44,6 +46,15 @@ STATE="$R/var/lib/plv-splash"
 BOOT="$R/boot/firmware"
 [ -f "$BOOT/cmdline.txt" ] || BOOT="$R/boot"
 WORDS="logo.nologo vt.global_cursor_default=0 loglevel=3"
+POLICY="$R/etc/chromium/policies/managed/piano-led.json"
+MODULES="$R/etc/initramfs-tools/modules"
+PANEL="i2c-brcmstb i2c-bcm2835 i2c-mux-pinctrl rpi-panel-attiny-regulator tc358762 panel-simple vc4"
+FILES="show_splash.py arranque.png piano-led.plymouth piano-led.script"
+for n in 0 1 2; do for m in 0 1 2 3 4 5 6 7 8 9; do
+  if [ "$n$m" -le 27 ]; then FILES="$FILES luz-$n$m.png"; fi
+done; done
+MODMARK="# Piano LED: pantalla encendida desde el principio"
+MODEND="# Piano LED: fin"
 MARK="# Piano LED: sin cuadro de colores al arrancar"
 
 if [ "$DRY_RUN" -eq 0 ] && [ -z "$R" ] && [ "$(id -u)" -ne 0 ]; then
@@ -74,7 +85,7 @@ rebuild() {
 
 install_splash() {
   local f line added="" w conf
-  for f in arranque.png piano-led.plymouth piano-led.script; do
+  for f in $FILES; do
     [ -s "$SRC/$f" ] || { echo "No encuentro $SRC/$f" >&2; exit 1; }
   done
   [ -f "$BOOT/cmdline.txt" ] && [ -f "$BOOT/config.txt" ] || {
@@ -91,7 +102,7 @@ install_splash() {
   fi
 
   run mkdir -p "$THEME_DIR"
-  for f in arranque.png piano-led.plymouth piano-led.script; do
+  for f in $FILES; do
     run install -m 644 "$SRC/$f" "$THEME_DIR/$f"
   done
 
@@ -101,12 +112,17 @@ ShowDelay=0"
 
   # shellcheck disable=SC2016  # $i lo expande el bash del servicio
   put "$DROPIN" '# Lo instala scripts/kiosk/install_splash.sh: la imagen de arranque sigue
-# hasta que la pantalla táctil responde (o 60 s).
+# hasta que la pantalla táctil responde (o 60 s). Mientras, se leen los programas del
+# kiosco para que se abran antes.
 [Service]
-TimeoutStartSec=90
+TimeoutStartSec=110
+ExecStartPre=-/usr/bin/timeout 25 /usr/bin/nice -n 10 /usr/bin/python3 /usr/share/plymouth/themes/piano-led/show_splash.py --preload
 ExecStartPre=-/usr/bin/timeout 60 /bin/sh -c "until curl -fs -m 2 -o /dev/null http://localhost/touch; do sleep 0.5; done"
 ExecStart=
 ExecStart=-/usr/bin/plymouth quit --retain-splash'
+
+  # Chromium abre su ventana con el color de la app, no en gris.
+  put "$POLICY" '{"BrowserThemeColor": "#0f1218"}'
 
   conf="$(cat "$BOOT/config.txt")"
   if ! printf '%s\n' "$conf" | grep -q '^disable_splash=1'; then
@@ -125,6 +141,11 @@ disable_splash=1"
     put "$BOOT/cmdline.txt" "$line"
     if [ "$DRY_RUN" -eq 0 ]; then printf '%s\n' "$added" >> "$STATE/added_words"; fi
   fi
+
+  # Si a un núcleo le falta alguno de estos módulos, initramfs-tools lo pasa por alto.
+  if [ -f "$MODULES" ] && ! grep -qxF "$MODMARK" "$MODULES"; then
+    put "$MODULES" "$(cat "$MODULES"; echo "$MODMARK"; for w in $PANEL; do echo "$w"; done; echo "$MODEND")"
+  fi
   rebuild
   echo "Listo. Se verá en el próximo arranque (sudo reboot)."
 }
@@ -133,13 +154,16 @@ uninstall_splash() {
   local line out="" w added=""
   if [ ! -d "$STATE" ]; then echo "La imagen de arranque no está instalada."; return 0; fi
   if [ -f "$STATE/plymouthd.conf" ]; then put "$CONF" "$(cat "$STATE/plymouthd.conf")"; else run rm -f "$CONF"; fi
-  run rm -f "$DROPIN"
+  run rm -f "$DROPIN" "$POLICY"
   run rm -rf "$THEME_DIR"
   # Sólo se quita lo añadido: otros cambios posteriores en estos ficheros se conservan.
   if grep -qxF "$MARK" "$BOOT/config.txt"; then
     put "$BOOT/config.txt" "$(awk -v m="$MARK" '
       { l[NR]=$0 } $0==m { k=NR }
       END { for (i=1;i<=NR;i++) if (i<k-2 || i>k+1) print l[i] }' "$BOOT/config.txt")"
+  fi
+  if [ -f "$MODULES" ] && grep -qxF "$MODMARK" "$MODULES"; then
+    put "$MODULES" "$(awk -v a="$MODMARK" -v b="$MODEND" '$0==a {s=1} !s {print} $0==b {s=0}' "$MODULES")"
   fi
   if [ -f "$STATE/added_words" ]; then added="$(tr '\n' ' ' < "$STATE/added_words")"; fi
   line="$(head -n1 "$BOOT/cmdline.txt")"

@@ -1,5 +1,6 @@
 {% extends "touch/base.html" %}
 {% import "touch/_icons.html" as icons %}
+{% from "touch/_qr.html" import qr_button, qr_sheet %}
 {% block title %}Administración · Canciones{% endblock %}
 {% block body_class %}songs-admin-page{% endblock %}
 {% block body %}
@@ -9,6 +10,7 @@
   <header class="topbar">
     <a class="btn btn-round btn-ghost" href="/touch/admin" aria-label="Volver">{{ icons.back() }}</a>
     <div class="grow"><h1 class="hello">Canciones</h1></div>
+    {{ qr_button() }}
     <span class="admin-badge">{{ icons.lock() }} <span class="badge-text">Modo adulto</span></span>
   </header>
 
@@ -37,7 +39,7 @@
     </div>
     <p class="empty-note muted" x-show="state === 'ready' && visible.length === 0" style="display:none" x-text="emptyText()"></p>
     <template x-for="s in visible" :key="s.file">
-      <div class="sa-row" :class="{ 'is-new': s.file === highlight }">
+      <div class="sa-row">
         <div class="sa-info">
           <span class="sa-title" x-text="s.title"></span>
           <span class="sa-meta">
@@ -52,14 +54,6 @@
       </div>
     </template>
   </section>
-
-  <footer class="sa-foot" x-show="ready" style="display:none">
-    <span class="sa-count muted" x-text="countText()"></span>
-    <label class="btn btn-accent sa-upload" :class="{ busy: uploading }">
-      {{ icons.plus() }}<span x-text="uploading ? 'Subiendo…' : 'Subir canción'">Subir canción</span>
-      <input class="sa-file" type="file" accept=".mid,audio/midi" x-ref="file" :disabled="uploading" @change="upload($event.target)">
-    </label>
-  </footer>
 
   <div class="overlay sa-overlay" x-show="edit" style="display:none" @click.self="closeEdit()">
     <div class="sheet sa-sheet" role="dialog" aria-modal="true" aria-labelledby="sa-sheet-title">
@@ -132,5 +126,7 @@
       </template>
     </div>
   </div>
+
+  {{ qr_sheet() }}
 </main>
 {% endblock %}

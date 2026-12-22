@@ -1,16 +1,21 @@
 """Touch-screen UI: pages, plus the JSON API for profiles, preferences, favorites and admin PIN."""
 import ast
+import io
+import math
 import os
+import socket
 import sqlite3
 import threading
 import time
+import zipfile
 
-from flask import current_app, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import current_app, flash, jsonify, redirect, render_template, request, send_file, session, url_for
 
 from lib.admin_auth import SERVER_ID
 from lib.log_setup import logger
 from lib.song_admin import (MAX_UPLOAD_BYTES, SongAdminError, delete_song, rename_entry, safe_song_path,
                             save_upload, songs_root, update_entry)
+from lib import backup, net_address, qr, screen_light, song_position
 from lib.song_catalog import GENRES, load_catalog
 from webinterface import webinterface, app_state
 
@@ -21,7 +26,7 @@ _STATUS = {
     "invalid_song": 400, "invalid_color": 400, "not_found": 404, "locked": 429,
     "exists": 409, "not_midi": 400, "too_large": 400, "invalid_field": 400,
     "song_in_use": 409, "catalog_error": 500, "bad_name": 400,
-    "unsupported": 400, "busy": 409,
+    "unsupported": 400, "busy": 409, "not_playing": 409, "backup_failed": 500,
 }
 
 
@@ -411,6 +416,55 @@ def touch_admin_song_update():
     return jsonify({"success": True, "song": song})
 
 
+MAX_DOWNLOAD_SONGS = 1000
+
+
+@webinterface.route("/touch/api/admin/songs/download", methods=["POST"])
+def touch_admin_song_download():
+    """{"songs": [file, ...]}: the .mid itself for one song, a .zip for several."""
+    names = (_json_body() or {}).get("songs")
+    if not isinstance(names, list) or not 0 < len(names) <= MAX_DOWNLOAD_SONGS:
+        return _error("bad_request")
+    try:
+        paths = {name: safe_song_path(_songs_root(), name, (".mid",)) for name in names}
+    except (SongAdminError, TypeError):
+        return _error("invalid_song")
+    if not all(os.path.isfile(path) for path in paths.values()):
+        return _error("not_found")
+    if len(paths) == 1:
+        (name, path), = paths.items()
+        return send_file(path, mimetype="audio/midi", as_attachment=True, download_name=name)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, path in paths.items():
+            z.write(path, name)
+    buffer.seek(0)
+    return send_file(buffer, mimetype="application/zip", as_attachment=True, download_name="canciones.zip")
+
+
+@webinterface.route("/touch/api/admin/backup", methods=["POST"])
+def touch_admin_backup():
+    try:
+        data = backup.make_backup(_songs_root(), app_state.profile_manager.db_path)
+    except (OSError, ValueError, sqlite3.Error) as e:
+        logger.warning("backup: %s", e)
+        return _error("backup_failed")
+    return send_file(data, mimetype="application/zip", as_attachment=True,
+                     download_name=time.strftime("piano-led-%Y-%m-%d.zip"))
+
+
+@webinterface.route("/touch/api/admin/address", methods=["GET"])
+def touch_admin_address():
+    """Where to open the library from a computer in the same network."""
+    port = request.environ.get("SERVER_PORT", "80")
+    tail = ("" if port == "80" else ":" + port) + url_for("touch_library_page")
+    ip = net_address.local_ip()
+    url = "http://" + ip + tail if ip else None
+    size, path = qr.svg_path(url) if url else (0, "")
+    return jsonify({"success": True, "ip": ip, "url": url, "qr": {"size": size, "path": path} if url else None,
+                    "name_url": "http://" + socket.gethostname().split(".")[0] + ".local" + tail})
+
+
 # --- updates from the fork (admin-only via the /touch/api/admin/ prefix) ----------
 def _updater():
     """The platform when it can update itself (the Pi), else None (dev machine)."""
@@ -453,19 +507,18 @@ def touch_admin_update_install():
 PICKER_THEME = "noche"
 THEME_NAMES = {
     "noche": "Noche", "oceano": "Océano", "bosque": "Bosque",
-    "atardecer": "Atardecer", "caramelo": "Caramelo", "clasico": "Clásico",
+    "atardecer": "Atardecer", "caramelo": "Violeta", "clasico": "Clásico",
 }
 
+# The ids kept their first names (saved in every profile); the drawings are only instruments.
 AVATAR_NAMES = {
-    "gato-piano": "Gato con piano", "perro-trompeta": "Perro con trompeta",
-    "buho-violin": "Búho con violín", "oso-tambor": "Oso con tambor",
-    "zorro-guitarra": "Zorro con guitarra", "pinguino-saxo": "Pingüino con saxofón",
-    "conejo-flauta": "Conejo con flauta", "rana-maracas": "Rana con maracas",
-    "leon-batuta": "León con batuta", "elefante-tuba": "Elefante con tuba",
-    "panda-xilofono": "Panda con xilófono", "pulpo-bateria": "Pulpo con batería",
+    "gato-piano": "Piano", "perro-trompeta": "Trompeta", "buho-violin": "Violín",
+    "oso-tambor": "Tambor", "zorro-guitarra": "Guitarra", "pinguino-saxo": "Saxofón",
+    "conejo-flauta": "Flauta", "rana-maracas": "Maracas", "leon-batuta": "Batuta",
+    "elefante-tuba": "Tuba", "panda-xilofono": "Xilófono", "pulpo-bateria": "Batería",
     "corchea": "Corchea", "clave-sol": "Clave de sol", "metronomo": "Metrónomo",
     "auriculares": "Auriculares", "teclado": "Teclado", "microfono": "Micrófono",
-    "estrella-musical": "Estrella musical", "cohete-notas": "Cohete con notas",
+    "estrella-musical": "Estrella", "cohete-notas": "Cohete",
 }
 
 
@@ -593,7 +646,7 @@ def touch_admin_hub_page():
     if _needs_first_pin():
         return redirect(url_for("touch_first_pin_page"))
     ready = {"luces": _has_page("/touch/admin/luces"), "canciones": _has_page("/touch/admin/canciones")}
-    return render_template("touch/admin_hub.html", theme=PICKER_THEME, ready=ready)
+    return render_template("touch/admin_hub.html", theme=PICKER_THEME, ready=ready, own_screen=_own_screen())
 
 
 @webinterface.route("/touch/admin/colores")
@@ -650,6 +703,14 @@ def touch_admin_songs_page():
     if _needs_first_pin():
         return redirect(url_for("touch_first_pin_page"))
     return render_template("touch/admin_songs.html", theme=PICKER_THEME, genres=GENRES)
+
+
+@webinterface.route("/biblioteca")
+def touch_library_page():
+    """The library for a computer: its page asks for the PIN before it loads anything."""
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    return render_template("touch/biblioteca.html", theme=PICKER_THEME, genres=GENRES)
 
 
 # --- song notes -----------------------------------------------------------
@@ -832,7 +893,11 @@ def touch_practice_state():
     start_cut = _cut_index(learning, getattr(learning, "start_point", 0))
     idx = _nonmeta_before(tracks, start_cut) + max(0, raw_idx - start_cut)
     idx = max(0, min(idx, len(notes_time) - 1)) if notes_time else 0
+    play_idx = getattr(learning, "play_idx", None)  # exact also after moving or marking
+    if play_idx is not None:
+        idx = max(0, min(int(play_idx), len(notes_time) - 1)) if notes_time else 0
     pos = float(notes_time[idx]) if notes_time else 0.0
+    start_idx = _note_index(learning, getattr(learning, "start_point", 0))
     learn_busy, busy = _engine_threads(learning)
     running = bool(learn_busy and getattr(learning, "is_started_midi", False))
     scores = getattr(learning, "score_manager", None)
@@ -856,7 +921,9 @@ def touch_practice_state():
         "tempo": int(getattr(learning, "set_tempo", 100)),
         "practice": int(getattr(learning, "practice", 0)),
         "hands": int(getattr(learning, "hands", 0)),
-        "start_idx": _note_index(learning, getattr(learning, "start_point", 0)),
+        "start_idx": start_idx,
+        "from_idx": getattr(learning, "from_idx", start_idx),
+        "seek_done": getattr(learning, "seek_done", 0),
         "end_idx": _note_index(learning, getattr(learning, "end_point", 100)),
         "start_point": getattr(learning, "start_point", 0),
         "end_point": getattr(learning, "end_point", 100),
@@ -867,6 +934,101 @@ def touch_practice_state():
         "hand_colors": {"R": hand_color("hand_colorR"), "L": hand_color("hand_colorL")},
         "server_time": time.time(),
     })
+
+
+def _own_screen():
+    """True for the browser on the Pi itself, not a phone or a computer in the network."""
+    return request.remote_addr in ("127.0.0.1", "::1")
+
+
+@webinterface.context_processor
+def _screen_level():
+    def own_screen_level():
+        level = screen_light.get_level() if _own_screen() else None
+        return "" if level is None else level
+    return {"own_screen_level": own_screen_level}
+
+
+@webinterface.route("/touch/api/screen", methods=["POST"])
+def touch_screen_light():
+    """{"level": 0..100}: brightness of the Pi's screen (a finger moving up or down on it)."""
+    level = (_json_body() or {}).get("level")
+    if isinstance(level, bool) or not isinstance(level, (int, float)) or not math.isfinite(level):
+        return _error("bad_request")
+    if not _own_screen() or not screen_light.set_level(level):
+        return _error("unsupported")
+    return jsonify({"success": True, "level": max(0, min(100, level))})
+
+
+def _playing_song():
+    """(learning, None), or (None, error) unless this song is playing now."""
+    learning = getattr(app_state, "learning", None)
+    if not (_engine_threads(learning)[0] and getattr(learning, "is_started_midi", False)
+            and getattr(learning, "loading", 0) == 4 and learning.notes_time):
+        return None, _error("not_playing")
+    return learning, None
+
+
+def _song_seconds(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    return max(0.0, float(value))
+
+
+@webinterface.route("/touch/api/practice/seek", methods=["POST"])
+def touch_practice_seek():
+    """{"hold": true} stops the music where it is (a finger on the score); {"pos": seconds}
+    goes on from there. seek: the number that the state shows as seek_done once obeyed."""
+    data = _json_body()
+    pos = _song_seconds((data or {}).get("pos"))
+    if data is None or (pos is None and data.get("hold") is not True):
+        return _error("bad_request")
+    learning, error = _playing_song()
+    if error:
+        return error
+    if pos is None:
+        return jsonify({"success": True, "seek": learning.seek(None)})
+    cut, wait = song_position.seek_place(learning.song_tracks, learning.notes_time, pos)
+    return jsonify({"success": True, "seek": learning.seek(cut, wait)})
+
+
+@webinterface.route("/touch/api/practice/section", methods=["POST"])
+def touch_practice_section():
+    """{"mark": "start" | "end", "pos": seconds} puts a flag on the note at pos;
+    {"mark": "clear"} removes both. The end flag turns the loop on. A flag on the wrong side
+    of the other one removes it."""
+    data = _json_body() or {}
+    mark, pos = data.get("mark"), _song_seconds(data.get("pos"))
+    if mark not in ("start", "end", "clear") or (mark != "clear" and pos is None):
+        return _error("bad_request")
+    learning, error = _playing_song()
+    if error:
+        return error
+    tracks, times = learning.song_tracks, learning.notes_time
+    start, end = _cut_index(learning, learning.start_point), _cut_index(learning, learning.end_point)
+    if mark == "clear":
+        start, end = 0, len(tracks)
+    elif mark == "start":
+        start = song_position.start_cut(tracks, times, pos)
+        if song_position.end_cut(tracks, times, pos) > end:
+            end = len(tracks)
+    else:
+        end = song_position.end_cut(tracks, times, pos)
+        if song_position.start_cut(tracks, times, pos) < start:
+            start = 0
+    learning.start_point = song_position.percent_of(tracks, start)
+    learning.end_point = song_position.percent_of(tracks, end)
+    if mark != "start":
+        learning.is_loop_active = int(mark == "end")
+    pid = _current_profile_id()
+    if pid is not None and learning.current_song_name:
+        for key, value in (("start", learning.start_point), ("end", learning.end_point),
+                           ("loop", learning.is_loop_active)):
+            app_state.profile_manager.update_learning_setting(pid, learning.current_song_name, key, value)
+    return jsonify({"success": True, "start_point": learning.start_point, "end_point": learning.end_point,
+                    "start_idx": _note_index(learning, learning.start_point),
+                    "end_idx": _note_index(learning, learning.end_point),
+                    "loop": bool(learning.is_loop_active)})
 
 
 def _register_dev_routes():

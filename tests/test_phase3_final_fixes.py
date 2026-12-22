@@ -324,6 +324,8 @@ def test_upload_bad_name_route(env):
 # --- security contract: after logout, everything not explicitly open is closed --------
 # The child's own touch routes (no PIN by design).
 _CHILD_OPEN = {
+    ("POST", "/touch/api/practice/seek"), ("POST", "/touch/api/practice/section"),  # while playing
+    ("POST", "/touch/api/screen"),  # brightness, only from the Pi's own screen
     ("GET", "/touch/api/profiles"), ("POST", "/touch/api/select"), ("POST", "/touch/api/me/prefs"),
     ("GET", "/touch/api/me/favorites"), ("POST", "/touch/api/me/favorites"), ("POST", "/touch/api/me/lesson"),
     ("GET", "/touch/api/practice/state"), ("GET", "/touch/api/song_notes"), ("GET", "/touch/api/songs"),

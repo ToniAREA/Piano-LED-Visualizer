@@ -19,12 +19,18 @@
 
     {# ---------------------------------------------------------- Wi-Fi #}
     <section class="tira-body" x-show="tab === 'wifi'">
-      <p class="tira-empty red-off" x-show="wifiOff">No se ha podido buscar redes. Esta pantalla solo funciona en la Raspberry Pi; si ya lo es, sal y vuelve a entrar en un momento.</p>
+      <div class="tira-row" x-show="libraryUrl">
+        <div class="tira-text">
+          <h3 class="tira-label">Biblioteca desde el ordenador: <b class="red-addr" x-text="libraryUrl"></b></h3>
+          <p class="tira-hint">Escríbelo en el navegador de un ordenador o móvil de esta misma red y entra con el PIN. Si no va, prueba <b x-text="libraryName"></b></p>
+        </div>
+      </div>
+      <p class="tira-empty red-off" x-show="wifiOff">No se ha podido buscar redes. Esta pantalla solo funciona en el propio equipo; si ya estás en él, sal y vuelve a entrar en un momento.</p>
 
       <div class="tira-row" x-show="!wifiOff">
         <div class="tira-text">
           <h3 class="tira-label" x-text="scanned ? status() : 'Mirando la red…'"></h3>
-          <p class="tira-hint">Si cambias de red, esta pantalla sigue funcionando, pero el móvil y el Mac tendrán que volver a conectarse.</p>
+          <p class="tira-hint">Si cambias de red, esta pantalla sigue funcionando, pero el móvil y el ordenador tendrán que volver a conectarse.</p>
         </div>
         <button type="button" class="btn tira-go" :disabled="!!(scanning || busy)" @click="scan()">{{ icons.restart() }} Buscar de nuevo</button>
       </div>
@@ -34,13 +40,13 @@
       <div class="tira-row" x-show="!wifiOff && conn.state === 'wifi'">
         <div class="tira-text">
           <h3 class="tira-label">Desconectar y crear punto de acceso</h3>
-          <p class="tira-hint">La Pi deja esta red y crea su propio Wi-Fi.</p>
+          <p class="tira-hint">El equipo deja esta red y crea su propio Wi-Fi.</p>
         </div>
         <button type="button" class="btn btn-danger tira-go" :disabled="!!busy" @click="disconnect()">Desconectar</button>
       </div>
 
       <p class="tira-empty" x-show="!wifiOff && scanning && nets.length === 0">Buscando redes…</p>
-      <p class="tira-empty" x-show="!wifiOff && scanned && !scanning && nets.length === 0">No veo ninguna red. Acerca la Pi al router y busca de nuevo.</p>
+      <p class="tira-empty" x-show="!wifiOff && scanned && !scanning && nets.length === 0">No veo ninguna red. Acerca el equipo al router y busca de nuevo.</p>
       <h3 class="tira-label red-sub" x-show="!wifiOff && nets.length > 0">Redes que veo (toca una para conectar; si no tiene clave, déjala vacía)</h3>
       <template x-for="n in nets" :key="n.name">
         <button type="button" class="red-net" :class="{ 'is-on': isConnected(n) }" :disabled="!!busy" @click="pick(n)" :title="n.name">
@@ -59,16 +65,16 @@
       <p class="red-busy" x-show="busy" x-text="busy" role="status"></p>
       <div class="tira-row">
         <div class="tira-text">
-          <h3 class="tira-label">Nombre de la Pi en la red</h3>
-          <p class="tira-hint" x-show="!hostOff">Así entras desde el móvil o el Mac: <b class="red-addr" x-text="address()"></b></p>
+          <h3 class="tira-label">Nombre del equipo en la red</h3>
+          <p class="tira-hint" x-show="!hostOff">Así entras desde el móvil o el ordenador: <b class="red-addr" x-text="address()"></b></p>
           <p class="tira-hint" x-show="hostOff && hostLoaded">No disponible en este equipo.</p>
         </div>
         <button type="button" class="btn tira-go" :disabled="!!(hostOff || busy)" @click="changeHost()">Cambiar</button>
       </div>
       <div class="tira-row">
         <div class="tira-text">
-          <h3 class="tira-label">Punto de acceso de la Pi</h3>
-          <p class="tira-hint">Cuando no hay otro Wi-Fi, la Pi crea el suyo: <b class="red-addr" x-text="hotspotName()"></b></p>
+          <h3 class="tira-label">Punto de acceso del equipo</h3>
+          <p class="tira-hint">Cuando no hay otro Wi-Fi, el equipo crea el suyo: <b class="red-addr" x-text="hotspotName()"></b></p>
         </div>
       </div>
       <div class="tira-row">

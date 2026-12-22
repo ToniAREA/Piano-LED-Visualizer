@@ -88,7 +88,7 @@ test("keyboard: typing digits, brackets and ü on the symbols layer", () => {
 });
 
 test("updateHint: one plain line per check state", () => {
-  assert.equal(T.updateHint(false, {}, false), "Solo funciona en la Raspberry Pi.");
+  assert.equal(T.updateHint(false, {}, false), "No disponible en este equipo.");
   assert.equal(T.updateHint(true, {}, true), "Buscando una versión nueva…");
   assert.match(T.updateHint(true, { state: "available", commits: 1 }, false), /^Hay 1 cambio nuevo\./);
   assert.match(T.updateHint(true, { state: "available", commits: 3 }, false), /^Hay 3 cambios nuevos\./);
@@ -199,4 +199,11 @@ test("keys: disabled keys and other elements do not light up", () => {
   on.pointerdown({ target: k, pointerId: 1 });
   assert.equal(k.lit(), false);
   on.pointerdown({ target: { closest: () => null }, pointerId: 1 });
+});
+
+test("swipeAxis: brightness needs a clearly vertical movement", () => {
+  assert.equal(T.swipeAxis(3, 5), null);
+  assert.equal(T.swipeAxis(9, 4), "x");
+  assert.equal(T.swipeAxis(5, -20), "y");
+  assert.equal(T.swipeAxis(15, 16), null);
 });

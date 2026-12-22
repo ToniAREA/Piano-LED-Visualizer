@@ -146,3 +146,10 @@ test("the live view module is re-exported by practice.js", () => {
   assert.equal(P.mistakesTotal({ mistakes: [1, 2], mistakes_total: 80 }), 80);   // the list stops at 50
   assert.equal(P.mistakesTotal({ mistakes: [1, 2] }), 2);
 });
+
+test("sectionTimes: a flag only where the section does not reach the end of the song", () => {
+  const notes = [0, 1, 2, 3].map((t) => ({ i: t * 2, t, n: 60 + t, h: "R" }));
+  assert.deepEqual(P.sectionTimes(notes, 0, 8), { start: null, end: null });
+  assert.deepEqual(P.sectionTimes(notes, 2, 6), { start: 1, end: 2 });
+  assert.deepEqual(P.sectionTimes(notes, 4, 8), { start: 2, end: null });
+});

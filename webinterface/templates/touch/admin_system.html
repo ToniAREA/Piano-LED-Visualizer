@@ -39,14 +39,14 @@
       <button type="button" class="system-action" :disabled="!!waiting" @click="run('restart_rpi')">
         <span class="system-icon">{{ icons.restart() }}</span>
         <span class="system-text">
-          <span class="system-label">Reiniciar la Pi</span>
+          <span class="system-label">Reiniciar el equipo</span>
           <span class="system-hint">Si reiniciar el programa no lo arregla. Tarda un par de minutos.</span>
         </span>
       </button>
       <button type="button" class="system-action is-danger" :disabled="!!waiting" @click="run('turnoff_rpi')">
         <span class="system-icon">{{ icons.power() }}</span>
         <span class="system-text">
-          <span class="system-label">Apagar la Pi</span>
+          <span class="system-label">Apagar el equipo</span>
           <span class="system-hint">Antes de desenchufar el piano de la corriente.</span>
         </span>
       </button>
@@ -55,8 +55,8 @@
 
     {# ---------------------------------------------------------- Estado #}
     <section class="tira-body" x-show="tab === 'estado'" style="display:none">
-      <p class="tira-empty red-off" x-show="statusOff">No disponible en este equipo. Esta pantalla solo funciona en la Raspberry Pi.</p>
-      <p class="tira-empty" x-show="!statusOff && !statusLoaded">Mirando cómo va la Pi…</p>
+      <p class="tira-empty red-off" x-show="statusOff">No disponible en este equipo.</p>
+      <p class="tira-empty" x-show="!statusOff && !statusLoaded">Mirando cómo va el equipo…</p>
       <div class="sys-grid" x-show="!statusOff && cards.length > 0">
         <template x-for="c in cards" :key="c.key">
           <div class="sys-card">
@@ -106,13 +106,13 @@
           <div class="tira-row">
             <div class="tira-text">
               <h3 class="tira-label">Zona horaria: <span x-text="timezone ? tzLabel(timezone) : '—'"></span></h3>
-              <p class="tira-hint">Para que la hora y la fecha de la Pi sean las de tu casa.</p>
+              <p class="tira-hint">Para que la hora y la fecha del equipo sean las de tu casa.</p>
             </div>
             <button type="button" class="btn tira-go" @click="openTz()">Cambiar</button>
           </div>
           <div class="tira-row">
             <div class="tira-text">
-              <h3 class="tira-label">Pantallita de la Pi</h3>
+              <h3 class="tira-label">Pantallita del equipo</h3>
               <p class="tira-hint">Encenderla o apagarla. Las luces y esta pantalla siguen igual.</p>
             </div>
             <div class="tira-choices">

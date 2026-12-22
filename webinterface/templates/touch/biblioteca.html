@@ -1,0 +1,111 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Biblioteca · Piano LED{% endblock %}
+{% block body_class %}lib-page{% endblock %}
+{% block scripts %}
+<link rel="stylesheet" href="{{ url_for('static', filename='touch/biblioteca.css') }}">
+<script src="{{ url_for('static', filename='touch/biblioteca.js') }}"></script>
+{% endblock %}
+{% block body %}
+{# For a computer: mouse and keyboard, many songs at once. Titles and file names come from
+   users: only bound with x-text / x-model, never rendered as HTML. #}
+<main class="lib" x-data='libraryPage({{ {"genres": genres} | tojson }})' x-init="init()"
+      @dragover.prevent="dropping = ready" @dragleave.self="dropping = false" @drop.prevent="drop($event)"
+      @keydown.window="onKey($event)">
+  <header class="lib-head" x-show="ready" style="display:none">
+    <h1>Biblioteca</h1>
+    <input type="search" class="lib-search" placeholder="Buscar por título, compositor o archivo" aria-label="Buscar" x-model="query" @input="refresh()">
+    <label class="btn btn-accent" :class="{ busy: work }">{{ icons.plus() }} Subir canciones
+      <input type="file" class="lib-file" accept=".mid,audio/midi" multiple :disabled="!!work" @change="pickFiles($event.target)">
+    </label>
+    <button type="button" class="btn lib-backup" @click="backup()" :disabled="!!work" title="Canciones, usuarios, puntuaciones y ajustes en un ZIP">{{ icons.download() }} Copia de seguridad</button>
+    <a class="btn" href="/touch/admin">{{ icons.gear() }} Ajustes</a>
+    <button type="button" class="btn btn-ghost" @click="leave()">{{ icons.logout() }} Salir</button>
+  </header>
+
+  <div class="lib-filters" x-show="ready" style="display:none">
+    <select aria-label="Sección" x-model="section" @change="refresh()">
+      <option value="">Todo: curso y repertorio</option><option value="curso">Solo el curso</option><option value="repertorio">Solo el repertorio</option>
+    </select>
+    <select aria-label="Género" x-model="genre" @change="refresh()">
+      <option value="">Todos los géneros</option>
+      {% for g in genres %}<option value="{{ g }}">{{ g }}</option>{% endfor %}
+    </select>
+    <span class="lib-count" x-text="countText()"></span>
+    <span class="lib-work" x-show="work" x-text="work" role="status"></span>
+  </div>
+
+  <div class="lib-body" x-show="ready" style="display:none">
+    <div class="lib-table" x-ref="table">
+      <table>
+        <thead><tr>
+          <th class="c-check"><input type="checkbox" aria-label="Elegir todas las que se ven" :checked="allPicked()" @change="pickAll($event.target.checked)"></th>
+          <th class="c-play"></th>
+          {% for key, label in [("title", "Título"), ("composer", "Compositor"), ("genre", "Género"), ("level", "Nivel"), ("hands", "Manos"), ("lesson", "Lección")] %}
+          <th class="c-{{ key }}" :aria-sort="ariaSort('{{ key }}')"><button type="button" @click="sortBy('{{ key }}')">{{ label }} <span x-text="arrow('{{ key }}')"></span></button></th>
+          {% endfor %}
+        </tr></thead>
+        <tbody>
+          <template x-for="s in visible" :key="s.file">
+            <tr :class="{ picked: s._on, sounding: s.file === playing }" @click="pickOne(s, $event)">
+              <td class="c-check"><input type="checkbox" :aria-label="'Elegir ' + s.title" :checked="s._on" @click.stop @change="toggle(s)"></td>
+              <td class="c-play"><button type="button" class="lib-play" @click.stop="play(s)" :aria-label="(s.file === playing ? 'Parar ' : 'Escuchar ') + s.title" x-text="s.file === playing ? '■' : '▶'"></button></td>
+              <td class="c-title" x-text="s.title" :title="s.file"></td>
+              <td class="c-composer" x-text="s.composer"></td>
+              <td class="c-genre" x-text="s.genre"></td>
+              <td class="c-level" x-text="s._stars"></td>
+              <td class="c-hands" x-text="s._hands"></td>
+              <td class="c-lesson" x-text="s._lesson"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+      <p class="lib-empty" x-show="state === 'loading'">Cargando canciones…</p>
+      <p class="lib-empty" x-show="state === 'error'">No se han podido cargar las canciones. <button type="button" class="btn" @click="load()">Prueba otra vez</button></p>
+      <p class="lib-empty" x-show="state === 'ready' && !visible.length">Ninguna canción con esos filtros.</p>
+    </div>
+
+    <aside class="lib-side" :class="{ empty: picked.length === 0 }" aria-label="Editar">
+      <div x-show="picked.length === 0" class="lib-help">
+        <h2>Elige una canción</h2>
+        <p>Pulsa una fila para cambiar su nombre y sus datos. Marca varias casillas para cambiarlas, descargarlas o borrarlas a la vez.</p>
+        <p>También puedes arrastrar archivos MIDI a esta página para subirlos.</p>
+      </div>
+      <form x-show="picked.length > 0" @submit.prevent="save()">
+        <h2 x-text="picked.length === 1 ? 'Editar canción' : picked.length + ' canciones elegidas'"></h2>
+        <p class="lib-filename" x-show="picked.length === 1" x-text="picked[0]"></p>
+        <label x-show="picked.length === 1">Título <input type="text" maxlength="200" x-model="form.title"></label>
+        <label x-show="picked.length === 1">Compositor <input type="text" maxlength="200" x-model="form.composer"></label>
+        <label>Género
+          <select x-model="form.genre"><option value="" x-show="picked.length > 1">No cambiar</option>
+            {% for g in genres %}<option value="{{ g }}">{{ g }}</option>{% endfor %}</select></label>
+        <label>Sección
+          <select x-model="form.section"><option value="" x-show="picked.length > 1">No cambiar</option>
+            <option value="curso">Curso</option><option value="repertorio">Repertorio</option></select></label>
+        <label x-show="picked.length === 1 && form.section === 'curso'">Número de lección <input type="number" min="1" max="9999" x-model="form.lesson"></label>
+        <label class="lib-half">Nivel
+          <select x-model="form.level"><option value="" x-show="picked.length > 1">No cambiar</option>
+            <option value="none">Sin nivel</option>{% for n in range(1, 6) %}<option value="{{ n }}">{{ "★" * n }}</option>{% endfor %}</select></label>
+        <label class="lib-half">Manos
+          <select x-model="form.hands"><option value="" x-show="picked.length > 1">No cambiar</option>
+            <option value="none">Sin indicar</option><option value="1">Una mano</option><option value="2">Dos manos</option></select></label>
+        <button type="submit" class="btn btn-accent" :disabled="!!work">{{ icons.check() }} Guardar</button>
+        <div class="lib-pair">
+          <button type="button" class="btn" @click="download()" :disabled="!!work">{{ icons.download() }} Descargar</button>
+          <button type="button" class="btn btn-danger" @click="remove()" :disabled="!!work">{{ icons.trash() }} Borrar</button>
+        </div>
+      </form>
+    </aside>
+  </div>
+
+  <footer class="lib-player" x-show="playing" style="display:none">
+    <button type="button" class="btn" @click="pause()" x-text="paused ? '▶ Seguir' : '❚❚ Pausa'"></button>
+    <b class="lib-now" x-text="playingTitle"></b>
+    <input type="range" min="0" step="0.1" aria-label="Posición" :max="length" :value="position" @input="seek(Number($event.target.value))">
+    <span class="lib-time" x-text="clock(position) + ' / ' + clock(length)"></span>
+    <button type="button" class="btn btn-ghost" @click="stop()" aria-label="Parar">{{ icons.close() }}</button>
+  </footer>
+
+  <div class="lib-drop" x-show="dropping" style="display:none">Suelta aquí los archivos MIDI</div>
+</main>
+{% endblock %}

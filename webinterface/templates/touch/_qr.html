@@ -1,0 +1,18 @@
+{# The QR that opens the library on a phone, a tablet or a computer (openQr / qrBox in touch.js). #}
+{% import "touch/_icons.html" as icons %}
+{% macro qr_button() %}<button type="button" class="btn btn-accent qr-btn" onclick="openQr()">{{ icons.qr() }} Móvil u ordenador</button>{% endmacro %}
+{% macro qr_sheet() %}
+<div x-data="qrBox()" @qr-open.window="start($event.detail)">
+  <div class="overlay" x-show="open" style="display:none" @click.self="close()">
+    <div class="sheet qr-sheet" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+      <svg class="qr-code" viewBox="0 0 100 100" shape-rendering="crispEdges" role="img" aria-label="Código QR"><path :d="path" :transform="scale"></path></svg>
+      <div class="qr-text">
+        <h2 id="qr-title">Biblioteca y ajustes</h2>
+        <p>Apunta con la cámara del móvil o la tablet, conectados a esta misma Wi-Fi. Te pedirá el PIN.</p>
+        <p>En un ordenador, escribe:<br><b x-text="url"></b></p>
+        <button type="button" class="btn" @click="close()">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endmacro %}

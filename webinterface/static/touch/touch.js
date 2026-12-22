@@ -18,6 +18,8 @@
     pin_already_set: "Ya hay un PIN creado",
     not_found: "Ese usuario ya no existe",
     no_profile: "Primero elige quién va a tocar",
+    backup_failed: "No se pudo hacer la copia de seguridad",
+    not_playing: "La canción no está sonando",
     invalid_theme: "Ese tema no existe",
     invalid_avatar: "Ese avatar no existe",
     admin_required: "Hace falta el PIN de administrador",
@@ -123,6 +125,114 @@
       if (res.data.is_admin) return true;
       return requestPin();
     });
+  }
+
+  // ------------------------------------------------------------ screen brightness
+  // One finger up or down changes the light of the Pi's screen, except where that
+  // movement already does something (a list that scrolls, a slider).
+
+  /** Which way a finger moved from its start: "x", "y" or null (not enough yet). */
+  function swipeAxis(dx, dy) {
+    dx = Math.abs(dx); dy = Math.abs(dy);
+    if (dx >= 8 && dx >= dy) return "x";
+    return dy >= 16 && dy > 1.5 * dx ? "y" : null;
+  }
+
+  function usesVertical(el) {
+    for (; el && el !== document.documentElement; el = el.parentElement) {
+      if (el.matches("input, textarea, select, .song-bar")) return true;
+      var cs = getComputedStyle(el);
+      if (cs.touchAction === "none" && !el.matches(".staff-view")) return true;
+      if (/auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) return true;
+    }
+    return false;
+  }
+
+  function initBrightness() {
+    var value = document.body.getAttribute("data-light");
+    if (value === null || value === "") return;    // not the Pi's screen
+    var level = Number(value), start = null, box = null, hideTimer = 0;
+    var sending = false, wanted = null;
+
+    function push() {
+      if (sending || wanted === null) return;
+      var next = wanted;
+      wanted = null;
+      sending = true;
+      api("/touch/api/screen", { level: next }).then(function () { sending = false; push(); });
+    }
+
+    function show() {
+      if (!box) {
+        box = document.createElement("div");
+        box.className = "light-box";
+        var icon = document.createElement("span");
+        icon.textContent = "☀";
+        var bar = document.createElement("div");
+        bar.appendChild(document.createElement("i"));
+        box.appendChild(icon);
+        box.appendChild(bar);
+        document.body.appendChild(box);
+      }
+      box.querySelector("i").style.height = level + "%";
+      box.classList.add("on");
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(function () { box.classList.remove("on"); }, 900);
+    }
+
+    document.addEventListener("touchstart", function (e) {
+      var t = e.touches[0];
+      start = e.touches.length === 1 && !usesVertical(e.target)
+        ? { x: t.clientX, y: t.clientY, level: level, on: false } : null;
+    }, { passive: true, capture: true });
+
+    document.addEventListener("touchmove", function (e) {
+      if (!start) return;
+      if (e.touches.length !== 1) { start = null; return; }
+      var t = e.touches[0];
+      if (!start.on) {
+        var axis = swipeAxis(t.clientX - start.x, t.clientY - start.y);
+        if (axis === "x") start = null;
+        if (axis !== "y") return;
+        start.on = true;
+        start.y = t.clientY;       // no jump when it begins
+      }
+      if (e.cancelable) e.preventDefault();
+      level = Math.round(Math.max(0, Math.min(100,
+        start.level + (start.y - t.clientY) / (window.innerHeight * 0.6) * 100)));
+      wanted = level;
+      push();
+      show();
+    }, { passive: false, capture: true });
+
+    ["touchend", "touchcancel"].forEach(function (name) {
+      document.addEventListener(name, function () { start = null; }, { passive: true, capture: true });
+    });
+  }
+
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("DOMContentLoaded", initBrightness);
+  }
+
+  /** The QR of the library, for a phone, a tablet or a computer (_qr.html). */
+  function openQr() {
+    adminGet("/touch/api/admin/address").then(function (res) {
+      if (res.ok && res.data.qr) window.dispatchEvent(new CustomEvent("qr-open", { detail: res.data }));
+      else if (res.data.error !== "cancelled") toast(res.ok ? "No hay red. Conecta el equipo a la Wi-Fi en «Red»" : errorText(res.data.error));
+    });
+  }
+
+  function qrBox() {
+    return {
+      open: false, url: "", scale: "", path: "",
+      start: function (d) {
+        this.url = d.url;
+        this.scale = "scale(" + 100 / d.qr.size + ")";
+        this.path = d.qr.path;
+        this.open = true;
+      },
+      close: function () { this.open = false; }
+    };
   }
 
   // ---------------------------------------------------------- overlay requests
@@ -572,7 +682,7 @@
           });
         }).then(function (name) {
           if (!name) return;
-          toastNextPage("¡Hola, " + name + "! Toca tu tarjeta para empezar");
+          toastNextPage("Hola, " + name + ". Toca tu tarjeta para empezar");
           window.location.reload();
         });
       },
@@ -905,16 +1015,16 @@
       fail: "No se ha podido reiniciar el programa.", giveUpMs: 25000, deadlineMs: 180000
     },
     restart_rpi: {
-      title: "¿Reiniciar la Pi?",
+      title: "¿Reiniciar el equipo?",
       text: "Se apaga todo y vuelve a arrancar. Tarda un par de minutos.",
       ok: "Reiniciar", wait: "Reiniciando… tarda un par de minutos",
-      fail: "No se ha podido reiniciar la Pi.", giveUpMs: 90000, deadlineMs: 300000
+      fail: "No se ha podido reiniciar el equipo.", giveUpMs: 90000, deadlineMs: 300000
     },
     turnoff_rpi: {
-      title: "¿Apagar la Pi?",
+      title: "¿Apagar el equipo?",
       text: "Para volver a encenderla hay que desenchufarla y enchufarla otra vez.",
-      ok: "Apagar", wait: "Apagando… cuando se apague la luz verde de la Pi, ya puedes desenchufarla",
-      fail: "No se ha podido apagar la Pi.", giveUpMs: 90000, deadlineMs: 0  // no deadline: it stays off
+      ok: "Apagar", wait: "Apagando… cuando se apague la luz verde del equipo, ya puedes desenchufarla",
+      fail: "No se ha podido apagar el equipo.", giveUpMs: 90000, deadlineMs: 0  // no deadline: it stays off
     }
   };
   var SYSTEM_POLL_MS = 3000;
@@ -951,7 +1061,7 @@
   /** Hint under «Buscar actualización», from the last check the server made. */
   function updateHint(supported, check, busy) {
     if (busy) return "Buscando una versión nueva…";
-    if (!supported) return "Solo funciona en la Raspberry Pi.";
+    if (!supported) return "No disponible en este equipo.";
     var c = check || {};
     switch (c.state) {
       case "available":
@@ -968,7 +1078,7 @@
   /** Full-screen text while installing, from the server's install state. */
   function updateWaitText(state) {
     if (state === "updating") return "Descargando la versión nueva…";
-    if (state === "installing") return "Instalando… puede tardar unos minutos. No apagues la Pi";
+    if (state === "installing") return "Instalando… puede tardar unos minutos. No apagues el equipo";
     if (state === "finished") return "Listo. Reiniciando el programa…";
     return "Preparando la actualización…";
   }
@@ -996,7 +1106,7 @@
       },
       updateTap: function () {
         if (this.waiting || this.checking) return;
-        if (!this.update.supported) { toast("Las actualizaciones solo funcionan en la Raspberry Pi"); return; }
+        if (!this.update.supported) { toast("Las actualizaciones no están disponibles en este equipo"); return; }
         if (this.updateNew()) this.installUpdate(); else this.checkUpdate();
       },
       checkUpdate: function () {
@@ -1017,7 +1127,7 @@
         confirmAsk({
           title: "¿Instalar la versión nueva?",
           text: "Se descarga de tu GitHub, se instala y el programa se reinicia solo. Canciones, usuarios " +
-            "y ajustes no se tocan. Tarda unos minutos: no apagues la Pi mientras tanto.",
+            "y ajustes no se tocan. Tarda unos minutos: no apagues el equipo mientras tanto.",
           okLabel: "Instalar"
         }).then(function (yes) {
           if (!yes) return null;
@@ -1052,7 +1162,7 @@
         this._poll = setInterval(function () {
           if (polling || self.waiting !== "update") return;
           if (Date.now() - startedAt > UPDATE_DEADLINE_MS) {
-            done("La actualización tarda demasiado. Prueba a reiniciar la Pi.");
+            done("La actualización tarda demasiado. Prueba a reiniciar el equipo.");
             return;
           }
           polling = true;
@@ -1172,17 +1282,11 @@
   };
   var UNCLASSIFIED = "Sin clasificar";
   var SONG_TITLE_MAX = 120;          // on-screen keyboard limit (the server accepts up to 200)
-  var SONG_UPLOAD_MAX = 5 * 1024 * 1024;
   var SONG_EDIT_FIELDS = ["title", "genre", "level", "hands", "section", "lesson"];
 
   /** Lower-case text without accents, so "fur elise" finds "Für Elise". */
   function foldText(text) {
     return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  }
-
-  /** The title the catalog gives a file with no entry (lib/song_catalog.py _default_title). */
-  function defaultSongTitle(file) {
-    return file.replace(/\.[^.]*$/, "").replace(/_/g, " ").split(/\s+/).filter(Boolean).join(" ");
   }
 
   function repeatChar(ch, n) { return n > 0 ? new Array(n + 1).join(ch) : ""; }
@@ -1215,8 +1319,6 @@
       query: "",
       edit: null,         // draft copy of the song in the edit sheet
       busy: false,
-      uploading: false,
-      highlight: null,    // file of the song just uploaded
       init: function () { adminPageInit(this, this.load); },
       load: function () {
         var self = this;
@@ -1251,15 +1353,8 @@
         scrollTimer = setTimeout(function () { if (list) scrollTop = list.scrollTop; }, 150);
       },
       shortGenre: function (g) { return SONG_GENRES_SHORT[g] || g; },
-      countText: function () {
-        if (this.state !== "ready") return "";
-        var n = this.visible.length;
-        var total = this.songs.length;
-        var text = n === 1 ? "1 canción" : n + " canciones";
-        return n === total ? text : text + " de " + total;
-      },
       emptyText: function () {
-        if (this.songs.length === 0) return "Aún no hay canciones. Sube la primera con «Subir canción».";
+        if (this.songs.length === 0) return "Aún no hay canciones. Súbelas desde el móvil o el ordenador.";
         return "Ninguna canción" + (this.query ? " con «" + this.query + "»" : "") +
           (this.genre ? " en «" + this.shortGenre(this.genre) + "»" : "") + ".";
       },
@@ -1367,39 +1462,6 @@
           }
           if (res.data.error !== "cancelled") toast(errorText(res.data.error));
         });
-      },
-
-      // ---- upload (works from a phone browser: the label opens its file picker)
-      upload: function (input) {
-        var file = input.files && input.files[0];
-        input.value = "";  // choosing the same file again fires change again
-        if (!file || this.uploading) return;
-        if (file.size > SONG_UPLOAD_MAX) { toast(errorText("too_large")); return; }
-        var self = this;
-        this.uploading = true;
-        adminUpload("/touch/api/admin/songs/upload", file).then(function (res) {
-          self.uploading = false;
-          if (!res.ok) {
-            if (res.data.error !== "cancelled") toast(errorText(res.status === 413 ? "too_large" : res.data.error));
-            return;
-          }
-          // Not in the catalog yet: shown with the catalog defaults («Sin clasificar»).
-          var song = self.store(decorateSong({
-            file: res.data.song, title: defaultSongTitle(res.data.song),
-            composer: null, genre: UNCLASSIFIED, level: null, hands: null, section: "repertorio", lesson: null
-          }));
-          self.genre = null;
-          self.query = "";
-          self.highlight = song.file;
-          self.refresh();
-          toast("Canción subida");
-          self.$nextTick(function () {
-            var list = self.$refs.list;
-            var row = list && list.querySelector(".sa-row.is-new");
-            if (row) row.scrollIntoView({ block: "center" });
-          });
-          self.openEdit(song);
-        });
       }
     };
   }
@@ -1432,7 +1494,7 @@
   }
 
   if (typeof module !== "undefined") {
-    module.exports = { keyLights: keyLights, KEY_LIT_MS: KEY_LIT_MS, adminUpload: adminUpload, SYMBOL_ROWS: SYMBOL_ROWS, onScreenKeyboard: onScreenKeyboard, keyAllowed: keyAllowed,
+    module.exports = { swipeAxis: swipeAxis, keyLights: keyLights, KEY_LIT_MS: KEY_LIT_MS, adminUpload: adminUpload, SYMBOL_ROWS: SYMBOL_ROWS, onScreenKeyboard: onScreenKeyboard, keyAllowed: keyAllowed,
       MAX_NAME: MAX_NAME, updateHint: updateHint, updateWaitText: updateWaitText, adminSystem: adminSystem };
   }
   if (typeof window === "undefined") return;  // loaded by the node tests
@@ -1443,7 +1505,8 @@
     api: api, adminCall: adminCall, adminGet: adminGet, ensureAdmin: ensureAdmin, requestPin: requestPin,
     requestText: requestText, confirmAsk: confirmAsk, toast: toast, errorText: errorText,
     toggleNoteNames: toggleNoteNames, changePinFlow: changePinFlow, adminUpload: adminUpload,
-    adminPageInit: adminPageInit, lightColors: lightColors, adminText: adminText
+    adminPageInit: adminPageInit, lightColors: lightColors, adminText: adminText,
+    adminRequest: adminRequest, foldText: foldText
   };
   window.pinPad = pinPad;
   window.onScreenKeyboard = onScreenKeyboard;
@@ -1453,6 +1516,8 @@
   window.profilePage = profilePage;
   window.adminUsers = adminUsers;
   window.adminHub = adminHub;
+  window.openQr = openQr;
+  window.qrBox = qrBox;
   window.adminColors = adminColors;
   window.adminSystem = adminSystem;
   window.adminLights = adminLights;

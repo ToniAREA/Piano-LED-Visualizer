@@ -11,7 +11,7 @@
       <span class="avatar-initial head-avatar" x-show="!avatar" {% if me.avatar %}style="display:none"{% endif %}>{{ me.name[:1] | upper }}</span>
     </span>
     <div class="grow">
-      <h1 class="hello">¡Hola, {{ me.name }}!</h1>
+      <h1 class="hello">Hola, {{ me.name }}</h1>
       <p class="muted">Elige tu tema y tu avatar. Son solo tuyos.</p>
     </div>
     <a class="btn" href="{{ url_for('touch_catalog_page') }}">{{ icons.back() }} Canciones</a>

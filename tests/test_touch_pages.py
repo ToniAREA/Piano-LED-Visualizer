@@ -84,7 +84,7 @@ def test_profile_page_needs_selection_and_uses_profile_theme(env):
     assert "touch/avatars/pulpo-bateria.svg" in html
     for avatar in state.profile_manager.AVATARS:
         assert f'touch/avatars/{avatar}.svg' in html
-    assert 'aria-label="Gato con piano"' in html and 'aria-label="Pulpo con batería"' in html
+    assert 'aria-label="Piano"' in html and 'aria-label="Batería"' in html
     for theme in state.profile_manager.THEMES:
         assert f'data-theme="{theme}"' in html
 

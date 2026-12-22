@@ -100,7 +100,7 @@ def test_system_page_buttons_reference_the_three_settings(env):
     _with_pin(client)
     html = _html(client, "/touch/admin/sistema")
     for setting, label in (("restart_visualizer", "Reiniciar el programa"),
-                           ("restart_rpi", "Reiniciar la Pi"), ("turnoff_rpi", "Apagar la Pi")):
+                           ("restart_rpi", "Reiniciar el equipo"), ("turnoff_rpi", "Apagar el equipo")):
         assert f"run('{setting}')" in html
         assert label in html
 
@@ -116,7 +116,7 @@ def test_colors_and_system_texts():
     assert "/touch/api/admin/hand_colors" in sources[0]
     for phrase in ("Colores guardados", "Las dos manos tendrán el mismo color",
                    "Reiniciando… tarda menos de un minuto", "Reiniciando… tarda un par de minutos",
-                   "Apagando… cuando se apague la luz verde de la Pi, ya puedes desenchufarla"):
+                   "Apagando… cuando se apague la luz verde del equipo, ya puedes desenchufarla"):
         assert phrase in text, phrase
 
 
@@ -188,18 +188,17 @@ def test_songs_admin_page(env):
     assert "Modo adulto" in html and 'data-theme="noche"' in html
     back = re.search(r'<[^>]*aria-label="Volver"[^>]*>', html).group(0)
     assert 'href="/touch/admin"' in back
-    for text in ("Subir canción", "Editar", "Borrar", "Buscar", "Título", "Género", "Nivel", "Manos",
+    for text in ("Editar", "Borrar", "Buscar", "Título", "Género", "Nivel", "Manos",
                  "Sección", "Lección", "Curso", "Repertorio", "Guardar", "sin nivel"):
         assert text in html, text
-    file_input = re.search(r'<input[^>]*type="file"[^>]*>', html).group(0)
-    assert 'accept=".mid,audio/midi"' in file_input
+    # Uploading is done from a phone or a computer: here it would open the system's file explorer.
+    assert 'type="file"' not in html and "Subir canción" not in html and "openQr()" in html
     assert "adminSongs(" in html
     js = _touch_js()
     songs = js[js.index("function adminSongs"):]
-    for path in ("/touch/api/admin/songs/upload", "/touch/api/admin/songs/delete",
+    for path in ("/touch/api/admin/songs/delete",
                  "/touch/api/admin/songs/update"):
         assert path in songs, path
-    assert "Subiendo…" in html
     assert "Se borrará “" in songs and "” y las puntuaciones y favoritas de todos en esa canción. No se puede deshacer." in songs
     assert "FormData" in js
     assert "symbols: true" in songs and 'SONG_GONE = "Esa canción ya no existe"' in js and "toast(SONG_GONE)" in songs
@@ -354,8 +353,8 @@ def test_red_page(env):
     assert 'href="/touch/admin"' in html
     assert "touch/admin_red.js" in html and 'x-data="adminRed()"' in html
     for text in ("Wi-Fi", "Nombre y punto de acceso", "Buscar de nuevo", "Desconectar y crear punto de acceso",
-                 "Redes que veo", "No disponible en este equipo", "Nombre de la Pi en la red",
-                 "Punto de acceso de la Pi", "Clave del punto de acceso", "tendrán que volver a conectarse"):
+                 "Redes que veo", "No disponible en este equipo", "Nombre del equipo en la red",
+                 "Punto de acceso del equipo", "Clave del punto de acceso", "tendrán que volver a conectarse"):
         assert text in html, text
     assert not re.search(r"<select|type=\"(color|range)\"|innerHTML|outerHTML|insertAdjacentHTML|x-html", html)
 
@@ -406,9 +405,9 @@ def test_system_page_tabs_and_extras(env):
     html = _html(client, "/touch/admin/sistema")
     assert "touch/admin_system.js" in html and 'x-data="adminSystemFull()"' in html
     for text in ("Acciones", "Estado", "Registros", "Ajustes", "Actualizar", "últimas líneas",
-                 "Zona horaria", "Pantallita de la Pi", "Tipo de pantallita",
+                 "Zona horaria", "Pantallita del equipo", "Tipo de pantallita",
                  "Volver a los ajustes de fábrica", "Web antigua (grabar, metrónomo, secuencias)",
-                 "Buscar actualización", "Reiniciar el programa", "Reiniciar la Pi", "Apagar la Pi",
+                 "Buscar actualización", "Reiniciar el programa", "Reiniciar el equipo", "Apagar el equipo",
                  "No disponible en este equipo", "Se actualiza solo"):
         assert text in html, text
     for call in ("setTab('estado')", "setTab('registros')", "setTab('ajustes')", "factoryReset()", "openOldWeb()",

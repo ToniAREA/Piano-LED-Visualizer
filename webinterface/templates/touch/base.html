@@ -2,6 +2,7 @@
 <html lang="es" data-theme="{{ theme }}">
 <head>
   <meta charset="utf-8">
+  <meta name="color-scheme" content="dark light">
   <meta name="google" content="notranslate">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>{% block title %}Piano{% endblock %}</title>
@@ -13,8 +14,7 @@
   <script src="{{ url_for('static', filename='alpine.min.js') }}" defer></script>
 </head>
 {# data-toast: a one-time notice from the server (flash "toast"), shown by toastBox. #}
-<body class="touch {% block body_class %}{% endblock %}" data-toast="{{ (get_flashed_messages(category_filter=['toast']) or [''])[0] }}">
-  <div class="notes-bg" aria-hidden="true"><span>♪</span><span>♫</span><span>♩</span><span>♬</span><span>♪</span></div>
+<body class="touch {% block body_class %}{% endblock %}" data-light="{{ own_screen_level() }}" data-toast="{{ (get_flashed_messages(category_filter=['toast']) or [''])[0] }}">
   {% block body %}{% endblock %}
   {% include "touch/_overlays.html" %}
 </body>

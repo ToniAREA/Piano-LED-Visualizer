@@ -48,6 +48,7 @@ test("lessonPassed: curso, mode 0, >= 2 stars, whole song, all its hands", () =>
   assert.equal(ok({ hands: 1 }), false);
   assert.equal(ok({ hands: 2 }), false);
   assert.equal(ok({ lessonHands: 1, hands: 0 }), true);
+  assert.equal(ok({ moved: true }), false);
   assert.equal(ok({ lessonHands: 1, hands: 1 }), true);
   assert.equal(ok({ lessonHands: 1, hands: 2 }), false);
   assert.equal(ok({ lessonHands: null, hands: 1 }), false);

@@ -153,6 +153,7 @@ esac
 
 FLAGS=(
   --kiosk
+  --force-dark-mode
   --noerrdialogs
   --disable-infobars
   --disable-session-crashed-bubble
@@ -179,14 +180,14 @@ mark_clean_exit
 export XCURSOR_PATH="$CURSOR_DIR"
 export XCURSOR_THEME=plv-blank
 
-# --- 3. Imagen de arranque mientras carga Chromium --------------------------
+# --- 3. Animación de arranque mientras carga Chromium ----------------------
 # Sólo si install_splash.sh la ha instalado. Va en segundo plano: si falla, el
 # kiosco arranca igual (con la pantalla en negro esos segundos).
-SPLASH_IMAGE="${PLV_SPLASH:-/usr/share/plymouth/themes/piano-led/arranque.png}"
+SPLASH_DIR="${PLV_SPLASH:-/usr/share/plymouth/themes/piano-led}"
 SPLASH_VIEWER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/splash/show_splash.py"
-if [ -f "$SPLASH_IMAGE" ] && [ -f "$SPLASH_VIEWER" ] && [ -x /usr/bin/python3 ]; then
+if [ -f "$SPLASH_DIR/luz-27.png" ] && [ -f "$SPLASH_VIEWER" ] && [ -x /usr/bin/python3 ]; then
   GDK_BACKEND=wayland WAYLAND_DISPLAY=wayland-0 NO_AT_BRIDGE=1 \
-    /usr/bin/python3 "$SPLASH_VIEWER" "$SPLASH_IMAGE" 60 &
+    /usr/bin/python3 "$SPLASH_VIEWER" "$SPLASH_DIR" 60 &
 fi
 
 exec "${CMD[@]}"

@@ -2,6 +2,7 @@ import ast
 import threading
 import time
 import json
+from collections import deque
 
 import mido
 import subprocess
@@ -10,6 +11,7 @@ import os
 
 from lib.functions import clamp, fastColorWipe, find_between, get_note_position
 from lib.rpi_drivers import Color
+from lib.song_position import nonmeta_before
 
 import numpy as np
 import pickle
@@ -108,6 +110,13 @@ class LearnMIDI:
         self.delay_countR = 0
         self.delay_countL = 0
         self.awaiting_restart_loop = False
+        # Moving through the song while it plays: at most one pending request, (number, cut,
+        # wait). cut None stops the music until the next request (a finger on the score).
+        self.seeks = deque(maxlen=1)
+        self.seek_count = 0    # requests made
+        self.seek_done = 0     # last request obeyed
+        self.play_idx = None   # non-meta messages of the song behind the playing position
+        self.from_idx = 0      # play_idx where this pass began
         self.score_manager = ScoreManager()
         self.right_hand_timing = []
         self.left_hand_timing = []
@@ -139,6 +148,56 @@ class LearnMIDI:
             self.t.join()
             self.t = threading.Thread(target=self.learn_midi)
             self.t.start()
+
+    def seek(self, cut, wait=0.0):
+        """Play from song_tracks[cut], after wait seconds of song; cut None: hold."""
+        self.seek_count += 1
+        self.seeks.append((self.seek_count, cut, wait))
+        return self.seek_count
+
+    def _next_seek(self):
+        """The pending request, or None. A hold waits here for the next one."""
+        place = None
+        while self.is_started_midi:
+            if self.seeks:
+                place = self.seeks.pop()
+                if place[1] is not None:
+                    return place
+                self.seek_done = place[0]
+            elif place is None:
+                return None
+            else:
+                time.sleep(0.02)
+        return None
+
+    def _pause(self, seconds):
+        """time.sleep that ends early when the music is stopped or moved."""
+        until = time.monotonic() + seconds
+        while self.is_started_midi and not self.seeks:
+            left = until - time.monotonic()
+            if left <= 0:
+                return
+            time.sleep(min(left, 0.05))
+
+    def _end_cut(self):
+        return int(self.end_point * len(self.song_tracks) / 100)
+
+    def _silence(self, cut):
+        """Release what the software was playing when it leaves the song at cut."""
+        sounding = {}
+        for msg in self.song_tracks[:cut]:
+            if msg.type in ("note_on", "note_off"):
+                if msg.type == "note_on" and msg.velocity > 0:
+                    sounding[(msg.channel, msg.note)] = True
+                else:
+                    sounding.pop((msg.channel, msg.note), None)
+        self.pending_software_notes.clear()
+        for channel, note in sounding:
+            if self.practice == 2 or (self.hands and channel != self.hands):
+                self.midiports.playport.send(mido.Message("note_off", channel=channel, note=note, velocity=0))
+        if self.practice == 2 and cut < len(self.song_tracks):
+            for channel in (1, 2):
+                self.midiports.playport.send(mido.Message("control_change", channel=channel, control=64, value=0))
 
     def restart_loop(self):
         self.awaiting_restart_loop = True
@@ -218,6 +277,8 @@ class LearnMIDI:
         except Exception:
             self.current_song_name = song_path
         self.loading = 1  # 1 = Load..
+        self.play_idx = None
+        self.from_idx = 0
         # Update learning settings for current song
         try:
             profile_id = getattr(app_state, 'current_profile_id', None)
@@ -439,9 +500,14 @@ class LearnMIDI:
         hand_hint_notesL = []
         hand_hint_notesR = []
 
+        self.seeks.clear()
         keep_looping = True
         while keep_looping:
-            time.sleep(1)
+            place = self._next_seek()
+            if place is None:
+                self._pause(1)
+                if self.seeks:
+                    continue
             self.score_manager.reset()
             self.right_hand_timing.clear()
             self.left_hand_timing.clear()
@@ -465,15 +531,26 @@ class LearnMIDI:
                 notes_to_press = []
 
                 start_idx = int(self.start_point * len(self.song_tracks) / 100)
-                end_idx = int(self.end_point * len(self.song_tracks) / 100)
+                if place is not None:
+                    start_idx = place[1]
 
                 # self.current_idx does not count meta messages (used for sheet music sync in web interface)
                 # absolute_idx counts all messages (used for predicting messages)
 
                 self.current_idx = start_idx
                 absolute_idx = start_idx
+                self.play_idx = self.from_idx = nonmeta_before(self.song_tracks, start_idx)
+                if place is not None:
+                    self.seek_done = place[0]
 
-                for msg in self.song_tracks[start_idx:end_idx]:
+                for msg in self.song_tracks[start_idx:]:
+                    # The section can change while it plays. Music that began after its end
+                    # goes on to the end of the song.
+                    end_idx = self._end_cut()
+                    if start_idx < end_idx <= absolute_idx:
+                        break
+                    if start_idx >= end_idx:
+                        end_idx = len(self.song_tracks)
                     self.midiports.last_activity = time.time()
                     # Exit thread if learning is stopped
                     if not self.is_started_midi:
@@ -481,6 +558,8 @@ class LearnMIDI:
 
                     # Get time delay
                     tDelay = mido.tick2second(msg.time, self.ticks_per_beat, self.song_tempo * 100 / self.set_tempo)
+                    if place is not None and absolute_idx == start_idx:
+                        tDelay = place[2] * 100 / self.set_tempo
 
                     # Check notes to press
                     if not msg.is_meta:
@@ -490,6 +569,7 @@ class LearnMIDI:
                             logger.warning(e)
 
                         self.current_idx += 1
+                        self.play_idx += 1
 
                         if tDelay > 0 and (
                                 msg.type == 'note_on' or msg.type == 'note_off') and notes_to_press and self.practice == 0:
@@ -503,7 +583,7 @@ class LearnMIDI:
                             midi_time += tDelay
 
                             while not set(notes_to_press).issubset(notes_pressed) and self.is_started_midi:
-                                if self.awaiting_restart_loop:
+                                if self.awaiting_restart_loop or self.seeks:
                                     break
                                 deferred = []
                                 while self.midiports.midi_queue:
@@ -613,7 +693,9 @@ class LearnMIDI:
                     # Realize time delay, consider also the time lost during computation
                     delay = max(0, tDelay - (
                             time.time() - time_prev) - 0.003)  # 0.003 sec calibratable to account for extra time loss
-                    time.sleep(delay)
+                    self._pause(delay)
+                    if self.seeks or not self.is_started_midi:
+                        break
                     time_prev = time.time()
 
                     # Light-up LEDs with the notes to press
@@ -690,6 +772,9 @@ class LearnMIDI:
                         self.awaiting_restart_loop = False
                         break
 
+                self._silence(absolute_idx)
+                if self.seeks and self.is_started_midi:
+                    continue
 
             except Exception as e:
                 logger.warning(e)

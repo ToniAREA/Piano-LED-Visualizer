@@ -228,6 +228,19 @@ journalctl -u plv-kiosk -b --no-pager | tail -n 50
 - `visualizer` tiene que estar «active (running)».
 - Si quieres ayuda, copia lo que salga y pásaselo a Claude.
 
+## La animación de arranque
+
+Para ver la tira LED animada mientras la Pi arranca, en lugar de las pantallas de Raspberry Pi
+(🍓 En la Pi; tarda alrededor de un minuto y se ve en el siguiente arranque):
+
+```
+sudo bash /home/Piano-LED-Visualizer/scripts/kiosk/install_splash.sh
+sudo reboot
+```
+
+Hay que repetirlo si cambia algo en `scripts/kiosk/splash`. Con `--uninstall` vuelve el arranque
+anterior.
+
 ## La pantalla sale del revés
 
 Si la pantalla está montada al revés (o de lado), se le dice al kiosco que gire la imagen con

@@ -66,7 +66,7 @@ icono de la mano dice si es para una mano o para las dos.
 
 ## 4. Mi perfil
 
-Cada usuario elige su **tema** (6 colores) y su **avatar** (20 dibujos), y puede activar o
+Cada usuario elige su **tema** (6 colores) y su **avatar** (20 dibujos de instrumentos), y puede activar o
 quitar los **nombres de notas** (Do, Re, Mi…) dentro de la partitura. No hace falta PIN y solo
 cambia lo suyo.
 
@@ -83,7 +83,9 @@ cambia lo suyo.
   - **Seguir el ritmo**: la canción avanza sola.
   - **Escuchar**: el piano toca la canción.
 - **Velocidad**: de 10 % a 200 %. Para aprender, mejor empezar despacio.
-- **Tramo**: para repetir solo una parte. **Bucle** la repite sin parar.
+- **Tramo**: para repetir solo una parte. Se marca mientras suena, con las banderitas **Inicio** y
+  **Fin**. **Bucle** lo repite sin parar.
+- **Moverse**: con la canción sonando, arrastra la partitura o la barra fina de debajo del teclado.
 - **Ayudas**: notas falladas en rojo, notas siguientes en las luces y nombres de notas.
 
 | Opciones | Ayudas |
@@ -200,4 +202,4 @@ Detalles que quizá quieras cambiar después de verlos en la Pi:
   para verla. Se podría abrir el curso ya colocado en la siguiente lección.
 - **Nombres de los géneros**: el catálogo usa los largos («Tradicional e infantil») y
   Administración los cortos («Infantil»). Son los mismos géneros con otro nombre.
-- **Temas y avatares**: los 6 temas y los 20 avatares, para ver si a Dani le gustan.
+- **Temas y avatares**: los 6 temas y los 20 avatares.

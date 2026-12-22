@@ -154,8 +154,7 @@ def test_practice_uses_only_open_settings():
     names |= set(re.findall(r"""\bchange\(\s*["'][A-Za-z]+["']\s*,[^,]+,\s*["']([a-z_]+)["']""", js))
     names |= set(re.findall(r"setting_name=([a-z_]+)", js))
     assert {"learning_load_song", "start_learning_song", "stop_learning_song", "change_hands",
-            "change_practice", "change_tempo", "set_current_time_as_start_point",
-            "set_current_time_as_end_point", "learning_start_point", "learning_end_point",
+            "change_practice", "change_tempo", "learning_start_point", "learning_end_point",
             "change_learning_loop", "change_wrong_notes", "change_future_notes"} <= names
     assert names <= OPEN_SETTINGS, names - OPEN_SETTINGS
 
@@ -207,3 +206,13 @@ def test_practice_seg_style_not_overridden():
     css = _read("touch.css")
     assert len(re.findall(r"^\.seg\s*\{", css, re.M)) == 1
     assert "repeat(3, minmax(0, 1fr))" in css.split(".seg {", 1)[1].split("}", 1)[0]
+
+
+def test_the_playing_view_moves_and_marks():
+    path = os.path.join(os.path.dirname(__file__), "..", "webinterface/templates/touch/practice.html")
+    with open(path, encoding="utf-8") as f:
+        html = f.read()
+    for mark in ("start", "end", "clear"):
+        assert "flag('%s')" % mark in html
+    assert "drag('down', $event, true)" in html and 'x-ref="band"' in html
+    assert "markStart" not in html and "hasPlayed" not in html

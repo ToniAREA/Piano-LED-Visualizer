@@ -116,6 +116,8 @@
       hostOff: false,
       host: "",               // «pianoled»
       hostLoaded: false,
+      libraryUrl: "",         // the library for a computer, by IP and by name
+      libraryName: "",
       hotspotPw: "",
       showPw: false,
       _timer: null,
@@ -152,6 +154,10 @@
           }
           self.hostLoaded = true;
         });
+        T.adminGet("/touch/api/admin/address").then(function (res) {
+          self.libraryUrl = (res.ok && res.data.url) || "";
+          self.libraryName = (res.ok && res.data.name_url) || "";
+        });
         // Guarded read: the password is never in the open get_settings
         T.adminGet("/api/get_hotspot_password").then(function (res) {
           self.hotspotPw = res.ok && typeof res.data.hotspot_password === "string" ? res.data.hotspot_password : "";
@@ -163,7 +169,7 @@
       status: function () {
         var c = this.conn;
         if (c.state === "wifi") return "Conectado a: " + c.name;
-        if (c.state === "hotspot") return "Sin Wi-Fi: la Pi tiene su propio punto de acceso «" + c.name + "»";
+        if (c.state === "hotspot") return "Sin Wi-Fi: el equipo tiene su propio punto de acceso «" + c.name + "»";
         if (c.state === "wired") return "Conectado por cable";
         return "Sin Wi-Fi";
       },
@@ -186,7 +192,7 @@
           if (pw === null) return;
           return T.confirmAsk({
             title: "¿Conectar a «" + shortName(n.name, 28) + "»?",
-            text: "Esta pantalla seguirá funcionando, pero el móvil y el Mac se quedarán sin conexión con la Pi: tendrán que conectarse a la misma red. Puede tardar un minuto.",
+            text: "Esta pantalla seguirá funcionando, pero el móvil y el ordenador se quedarán sin conexión con el equipo: tendrán que conectarse a la misma red. Puede tardar un minuto.",
             okLabel: "Conectar"
           }).then(function (yes) { if (yes) self.connect(n, pw); });
         });
@@ -202,7 +208,7 @@
           } else if (!res.ok && res.data.error === "cancelled") {
             return;
           } else {
-            T.toast("No se ha podido conectar. Mira la clave. La Pi vuelve a crear su punto de acceso.");
+            T.toast("No se ha podido conectar. Mira la clave. El equipo vuelve a crear su punto de acceso.");
           }
           return self.scan();
         });
@@ -212,7 +218,7 @@
         if (this.busy) return;
         T.confirmAsk({
           title: "¿Dejar el Wi-Fi?",
-          text: "La Pi dejará esta red y creará su propio punto de acceso «" + HOTSPOT_NAME + "». Esta pantalla seguirá funcionando, pero el móvil y el Mac tendrán que conectarse a ese punto de acceso.",
+          text: "El equipo dejará esta red y creará su propio punto de acceso «" + HOTSPOT_NAME + "». Esta pantalla seguirá funcionando, pero el móvil y el ordenador tendrán que conectarse a ese punto de acceso.",
           okLabel: "Desconectar", danger: true
         }).then(function (yes) {
           if (!yes) return;
@@ -231,7 +237,7 @@
         var self = this;
         T.requestText({
           plain: true,
-          title: "Nombre de la Pi (sin .local)",
+          title: "Nombre del equipo (sin .local)",
           symbols: true, max: HOST_MAX, value: this.host,
           submit: validateHostName
         }).then(function (name) {
@@ -270,7 +276,7 @@
           var leaving = self.conn.state === "wifi";
           return T.confirmAsk({
             title: "¿Cambiar la clave?",
-            text: "La Pi apaga y vuelve a encender su punto de acceso «" + HOTSPOT_NAME + "»." +
+            text: "El equipo apaga y vuelve a encender su punto de acceso «" + HOTSPOT_NAME + "»." +
                   (leaving ? " Si ahora está en un Wi-Fi, puede dejarlo." : "") +
                   " El móvil y el Mac tendrán que conectarse con la clave nueva.",
             okLabel: "Cambiar", danger: true

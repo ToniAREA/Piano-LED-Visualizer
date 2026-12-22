@@ -41,7 +41,7 @@
       { key: "cpu", label: "Procesador", big: pctText(d.cpu_usage), pct: percent(d.cpu_usage), sub: cpuSub.join(" · ") },
       { key: "ram", label: "Memoria", big: pctText(d.memory_usage_percent), pct: percent(d.memory_usage_percent),
         sub: formatBytes(d.memory_usage_used) + " de " + formatBytes(d.memory_usage_total) },
-      { key: "disk", label: "Tarjeta de la Pi", big: pctText(d.card_space_percent), pct: percent(d.card_space_percent),
+      { key: "disk", label: "Tarjeta del equipo", big: pctText(d.card_space_percent), pct: percent(d.card_space_percent),
         sub: formatBytes(d.card_space_used) + " de " + formatBytes(d.card_space_total) },
       { key: "net", label: "Red desde el arranque", big: "↓ " + formatBytes(d.download), pct: -1, sub: "↑ " + formatBytes(d.upload) + " enviados" },
       { key: "proc", label: "Este programa", big: pctText(d.cpu_pid), pct: percent(d.cpu_pid), sub: formatBytes(d.memory_pid) + " de memoria" }
@@ -248,7 +248,7 @@
         if (id === this.lcd) return;
         T.confirmAsk({
           title: "¿Cambiar el tipo de pantalla?",
-          text: "Pon la medida que lleva la pantallita de la Pi. Si no coincide, se verá mal. El programa se reinicia solo y tarda menos de un minuto.",
+          text: "Pon la medida que lleva la pantallita del equipo. Si no coincide, se verá mal. El programa se reinicia solo y tarda menos de un minuto.",
           okLabel: "Cambiar"
         }).then(function (yes) {
           if (!yes) return null;

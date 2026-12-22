@@ -23,6 +23,7 @@
   var LOAD_TIMEOUT_MS = 20000;   // loading stuck in 1-3 for longer than this -> error
   var STOP_TIMEOUT_MS = 5000;    // the engine thread must end within this after a stop
   var NO_START_MS = 3000;        // after EMPEZAR, the engine must be running within this
+  var DRAG_PX = 8;               // less than this is a tap, not a drag
   var TEMPO_MIN = 10;
   var TEMPO_MAX = 200;
   var TEMPO_STEP = 10;
@@ -72,9 +73,10 @@
   /** A course lesson counts as passed when played in full and with all its hands: mode 0
       («Esperar mis notas»), >= 2 stars, the whole song (start <= 0, end >= 100), and
       hands «Ambas» (0) — or «Derecha» (1) for a one-handed lesson (catalog hands == 1).
-      run: {lesson, lessonHands, practice, hands, start, end, stars}. */
+      moved: the last stretch began somewhere else (the player moved through the song).
+      run: {lesson, lessonHands, practice, hands, start, end, stars, moved}. */
   function lessonPassed(run) {
-    if (!run || run.lesson !== true || run.practice !== 0 || !(run.stars >= 2)) return false;
+    if (!run || run.lesson !== true || run.practice !== 0 || !(run.stars >= 2) || run.moved) return false;
     if (!(Number(run.start) <= 0 && Number(run.end) >= 100)) return false;
     return run.hands === 0 || (run.lessonHands === 1 && run.hands === 1);
   }
@@ -102,6 +104,7 @@
     var begunAt = 0;            // when the live view began polling a run
     var idleTimer = null;
     var notesReady = Promise.resolve();  // settles when song_notes has answered
+    var finger = null;          // {id, x, bar, on} while a finger is on the score or the song bar
 
     return {
       phase: "loading",         // loading | error | setup | playing | summary | review
@@ -115,7 +118,6 @@
       noteNames: config.noteNames !== false,
       startPoint: 0,
       endPoint: 100,
-      hasPlayed: false,         // "Marcar inicio / fin" need a position in the song
       moreOpen: false,
       starting: false,
       stopping: false,          // after a stop, until the engine thread has ended
@@ -263,19 +265,6 @@
 
       rangeText: function () { return rangeText(this.startPoint, this.endPoint); },
       isWholeSong: function () { return this.startPoint <= 0 && this.endPoint >= 100; },
-      markStart: function () {
-        if (this.hasPlayed) this.marked(this.setting("set_current_time_as_start_point"), "Inicio marcado");
-      },
-      markEnd: function () {
-        if (this.hasPlayed) this.marked(this.setting("set_current_time_as_end_point"), "Fin marcado");
-      },
-      marked: function (request, done) {
-        var self = this;
-        request.then(function (res) {
-          if (!res.ok) { T.toast(T.errorText(res.data.error)); return; }
-          return self.refreshStatus().then(function () { T.toast(done + ": " + self.rangeText().toLowerCase() + "."); });
-        });
-      },
       wholeSong: function () {
         var self = this;
         if (this.isWholeSong()) return;
@@ -320,7 +309,6 @@
         var self = this;
         running = true;
         seenRunning = false;
-        this.hasPlayed = true;
         this.score = 0;
         this.phase = "playing";
         T.api("/touch/api/songs").then(function (res) {
@@ -346,7 +334,7 @@
       liveRefs: function () {
         var r = this.$refs;
         return { clefs: r.clefs, staffView: r.staffView, fx: r.fx, keys: r.keys,
-          progress: r.progress, score: r.liveScore, combo: r.combo };
+          progress: r.progress, band: r.band, score: r.liveScore, combo: r.combo };
       },
 
       pollPlaying: function () {
@@ -381,6 +369,7 @@
       /** The song ended by itself: stars, score and the record. */
       finished: function (st) {
         clearTimeout(pollTimer);
+        finger = null;
         live.finish();
         if (DEBUG) window.__plvFps = live.stats();   // ?debug=1: rAF timing of the run
         var waited = st.practice === 0;
@@ -399,7 +388,8 @@
         this.phase = "summary";
         // Course progress (✓ in the catalog): silent on failure, the summary is unchanged.
         if (lessonPassed({ lesson: config.lesson, lessonHands: config.lessonHands, practice: st.practice,
-          hands: st.hands, start: startPoint, end: endPoint, stars: this.sumStars })) {
+          hands: st.hands, start: startPoint, end: endPoint, stars: this.sumStars,
+          moved: st.from_idx !== undefined && st.from_idx !== st.start_idx })) {
           T.api("/touch/api/me/lesson", { song: config.song, stars: this.sumStars })
             .then(function () {}, function () {});
         }
@@ -419,6 +409,7 @@
 
       stopPlaying: function () {
         clearTimeout(pollTimer);
+        finger = null;
         if (live) live.halt();
         this.phase = "setup";
         this.waitIdle();
@@ -436,8 +427,70 @@
         requestAnimationFrame(function () { if (live) live.review(); });
       },
       backToSummary: function () { this.phase = "summary"; },
-      drag: function (type, e) {
-        if (live && this.phase === "review") live.drag(type, e.clientX);
+      /** For the unit tests: they have no page to draw on. */
+      useLive: function (view) { live = view; },
+
+      /** Fingers on the score, or on the bar with the whole song (bar: true). */
+      drag: function (type, e, bar) {
+        if (!live) return;
+        if (this.phase === "review") { if (!bar) live.drag(type, e.clientX); return; }
+        if (this.phase !== "playing" || this.staffError) return;
+        if (type === "down") {
+          if (finger) return;
+          finger = { id: e.pointerId, x: e.clientX, y: e.clientY, bar: !!bar, on: false };
+          if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
+          finger.box = bar ? e.currentTarget.getBoundingClientRect() : null;
+          if (!bar) return;
+        }
+        if (!finger || finger.id !== e.pointerId) return;
+        if (type === "up") {
+          var moved = finger.on;
+          finger = null;
+          if (moved) this.seekTo(live.drop());
+          return;
+        }
+        if (!finger.on) {
+          if (!bar) {
+            var dx = Math.abs(e.clientX - finger.x), dy = Math.abs(e.clientY - finger.y);
+            if (dy >= 16 && dy > 1.5 * dx) { finger = null; return; }   // up or down: the brightness
+            if (dx < DRAG_PX || dx < dy) return;
+          }
+          finger.on = true;
+          live.grab();
+          this.post("seek", { hold: true });
+        }
+        if (finger.bar) live.moveTo((e.clientX - finger.box.left) / finger.box.width * live.songSeconds());
+        else live.moveBy(e.clientX - finger.x);
+        finger.x = e.clientX;
+      },
+
+      /** POST to the engine, in order with the settings. */
+      post: function (what, body) {
+        queue = queue.then(function () { return T.api("/touch/api/practice/" + what, body); });
+        return queue;
+      },
+
+      seekTo: function (pos) {
+        var self = this;
+        this.post("seek", { pos: pos }).then(function (res) {
+          live.seekSent(res.ok ? res.data.seek : 0);
+          if (!res.ok && self.phase === "playing") T.toast(T.errorText(res.data.error));
+        });
+      },
+
+      /** The flags: "start" and "end" on the note at the line, "clear" for the whole song. */
+      flag: function (mark) {
+        var self = this;
+        if (!live || this.phase !== "playing") return;
+        this.post("section", { mark: mark, pos: live.position() }).then(function (res) {
+          if (!res.ok) { if (self.phase === "playing") T.toast(T.errorText(res.data.error)); return; }
+          self.startPoint = res.data.start_point;
+          self.endPoint = res.data.end_point;
+          self.loop = res.data.loop;
+          live.setSection(res.data.start_idx, res.data.end_idx);
+          T.toast(mark === "clear" ? "Bucle quitado." : mark === "end" ? "Fin marcado: este trozo se repite."
+            : self.endPoint >= 100 ? "Inicio marcado. Ahora marca el fin." : "Inicio marcado.");
+        });
       },
       sumDetailText: function () {
         return countText(this.sumHits, "nota", "notas") + " · " + countText(this.sumMisses, "fallo", "fallos");

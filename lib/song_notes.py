@@ -101,7 +101,7 @@ def extract_notes(midi_path: str) -> dict:
         time_passed += msg.time
         if msg.type == 'note_on' and msg.velocity > 0:
             hand = {1: "R", 2: "L"}.get(msg.channel)  # remapped channel, as the LEDs
-            note = {"t": time_passed, "d": None, "n": msg.note, "h": hand, "i": idx}
+            note = {"t": time_passed, "d": None, "n": msg.note, "h": hand, "i": idx, "v": msg.velocity}
             notes.append(note)
             open_notes.setdefault((msg.channel, msg.note), []).append(note)
         elif msg.type in ('note_on', 'note_off'):  # note_on with velocity 0 is an off

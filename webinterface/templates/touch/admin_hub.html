@@ -1,5 +1,6 @@
 {% extends "touch/base.html" %}
 {% import "touch/_icons.html" as icons %}
+{% from "touch/_qr.html" import qr_button, qr_sheet %}
 {% block title %}Administración{% endblock %}
 {% macro tile(href, label, hint, icon, tone, ready=True, news=None) %}
   {% if ready %}
@@ -18,8 +19,13 @@
 {% block body %}
 <main class="screen admin-hub" x-data="adminHub()" x-init="init()">
   <header class="topbar">
+    {% if own_screen %}
     <button type="button" class="btn btn-round btn-ghost" @click="logout()" aria-label="Salir de administración">{{ icons.back() }}</button>
+    {% else %}{# a computer or a phone: it came from the library #}
+    <a class="btn btn-round btn-ghost" href="{{ url_for('touch_library_page') }}" aria-label="Volver a la biblioteca">{{ icons.back() }}</a>
+    {% endif %}
     <div class="grow"><h1 class="hello">Administración</h1></div>
+    {% if own_screen %}{{ qr_button() }}{% endif %}
     <span class="admin-badge">{{ icons.lock() }} Modo adulto</span>
   </header>
 
@@ -27,7 +33,7 @@
     {{ tile("/touch/admin/usuarios", "Usuarios", "Crear, renombrar, borrar", icons.users(), "a") }}
     {{ tile("/touch/admin/colores", "Colores de manos", "Un color por mano", icons.palette(), "b") }}
     {{ tile("/touch/admin/luces", "Luces", "Encender y elegir color", icons.bulb(), "a", ready.luces) }}
-    {{ tile("/touch/admin/canciones", "Canciones", "Subir, editar y borrar", icons.music(), "b", ready.canciones) }}
+    {{ tile("/touch/admin/canciones" if own_screen else url_for("touch_library_page"), "Canciones", "Editar y borrar" if own_screen else "Subir, editar y borrar", icons.music(), "b", ready.canciones) }}
     {{ tile("/touch/admin/tira", "Tira LED", "Montaje y alineado", icons.strip(), "a") }}
     {{ tile("/touch/admin/midi", "MIDI", "Conexión con el piano", icons.midi(), "b") }}
     {{ tile("/touch/admin/red", "Red", "Wi-Fi y nombre", icons.wifi(), "a") }}
@@ -38,5 +44,7 @@
     <button type="button" class="btn" @click="changePin()">{{ icons.key() }} Cambiar PIN</button>
     <button type="button" class="btn btn-ghost" @click="logout()">{{ icons.logout() }} Salir de administración</button>
   </footer>
+
+  {% if own_screen %}{{ qr_sheet() }}{% endif %}
 </main>
 {% endblock %}

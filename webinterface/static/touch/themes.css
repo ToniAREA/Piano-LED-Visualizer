@@ -4,63 +4,63 @@
    (--bg-2, --surface-2, --accent-2) only add depth to gradients and borders. */
 
 [data-theme="noche"] {
-  --bg: #141a36;
-  --bg-2: #26326b;
-  --surface: #222c5e;
-  --surface-2: #2f3c78;
-  --text: #f5f6ff;
-  --text-muted: #b4bce6;
-  --accent: #ffcb47;
-  --accent-2: #ff8fb1;
-  --on-accent: #241a00;
+  --bg: #0f1218;
+  --bg-2: #1c2433;
+  --surface: #1d2431;
+  --surface-2: #323c4f;
+  --text: #f2efe8;
+  --text-muted: #a9b1c1;
+  --accent: #f5b942;
+  --accent-2: #6fb7e9;
+  --on-accent: #231800;
 }
 
 [data-theme="oceano"] {
-  --bg: #04283b;
-  --bg-2: #0a5170;
-  --surface: #0c3d56;
-  --surface-2: #125272;
-  --text: #ecfbff;
-  --text-muted: #a4d6e6;
-  --accent: #3fe0cc;
-  --accent-2: #8fd3ff;
-  --on-accent: #022a2a;
+  --bg: #0a1c28;
+  --bg-2: #123549;
+  --surface: #132c3b;
+  --surface-2: #214559;
+  --text: #eaf4f8;
+  --text-muted: #a2bfcc;
+  --accent: #4cc9c0;
+  --accent-2: #8fc7ee;
+  --on-accent: #04221f;
 }
 
 [data-theme="bosque"] {
-  --bg: #0f2a1c;
-  --bg-2: #22553a;
-  --surface: #1b3d2a;
-  --surface-2: #275238;
-  --text: #f1fcef;
-  --text-muted: #b0d6b8;
-  --accent: #a6e35f;
-  --accent-2: #ffd36b;
-  --on-accent: #142406;
+  --bg: #111d17;
+  --bg-2: #1f3a2c;
+  --surface: #1b2d23;
+  --surface-2: #2b4637;
+  --text: #eef4ec;
+  --text-muted: #abc2b2;
+  --accent: #94cc6b;
+  --accent-2: #e6c274;
+  --on-accent: #13210a;
 }
 
 [data-theme="atardecer"] {
-  --bg: #2c1530;
-  --bg-2: #6b2647;
-  --surface: #42203f;
-  --surface-2: #5a2a50;
-  --text: #fff3ec;
-  --text-muted: #f0c2c8;
-  --accent: #ff9a52;
-  --accent-2: #ffd166;
-  --on-accent: #2e1205;
+  --bg: #20161b;
+  --bg-2: #44242c;
+  --surface: #33212a;
+  --surface-2: #4d323c;
+  --text: #f8efe9;
+  --text-muted: #d3b6b4;
+  --accent: #ee9058;
+  --accent-2: #ecc777;
+  --on-accent: #2a1105;
 }
 
 [data-theme="caramelo"] {
-  --bg: #3a1342;
-  --bg-2: #6e2170;
-  --surface: #521b5a;
-  --surface-2: #6a2674;
-  --text: #fff0fa;
-  --text-muted: #f2bfe2;
-  --accent: #ff7cc3;
-  --accent-2: #8ce8ff;
-  --on-accent: #33051f;
+  --bg: #1a1624;
+  --bg-2: #352a50;
+  --surface: #2a2339;
+  --surface-2: #423759;
+  --text: #f2eef8;
+  --text-muted: #bdb2d2;
+  --accent: #b79cf0;
+  --accent-2: #8fd0e6;
+  --on-accent: #1d1035;
 }
 
 [data-theme="clasico"] {

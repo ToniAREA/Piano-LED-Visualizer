@@ -21,8 +21,8 @@ http://<ip-de-la-pi>/touch
   si hay lecciones), filtros de género, nivel y manos, y «Buscar…» con el teclado de la
   pantalla. ♡/♥ marca una favorita; tocar la tarjeta abre la canción. El avatar de la
   cabecera abre «Mi perfil».
-- **Mi perfil** (sin PIN): 6 temas (Noche, Océano, Bosque, Atardecer, Caramelo y Clásico)
-  y 20 avatares. Cada usuario cambia solo los suyos.
+- **Mi perfil** (sin PIN): 6 temas (Noche, Océano, Bosque, Atardecer, Violeta y Clásico)
+  y 20 avatares (instrumentos y símbolos). Cada usuario cambia solo los suyos.
 - **⚙ Ajustes** (con PIN): abre el menú «Administración» (usuarios, colores de manos, luces,
   canciones, tira LED, MIDI, red y sistema), con «Cambiar PIN» y «Salir de administración». Ver
   [Administración](#administración).
@@ -77,14 +77,10 @@ Lista de todas las canciones, con «Buscar…» (teclado de la pantalla) y filtr
   curso, el número de **lección**. Se guarda con «Guardar».
 - **Borrar**: quita la canción **y también las puntuaciones, las favoritas y el progreso del curso
   de todos los usuarios** en esa canción. **No se puede deshacer.** Una canción que se está tocando en ese momento no se puede borrar.
-- **Subir canción**: solo archivos **`.mid`**, de **5 MB como máximo**. El nombre del archivo no
-  puede llevar `& # % + ' "`: si los lleva, cambia el nombre antes de subirlo.
-  - Desde la pantalla: «Subir canción» y elige el archivo.
-  - **Desde el móvil** (lo más cómodo): con el móvil en la **misma Wi-Fi** que la Pi, abre
-    `http://pianoledvisualizer.local/touch/admin/canciones` o
-    `http://<ip-de-la-pi>/touch/admin/canciones`, escribe el PIN y toca «Subir canción»: se
-    abre el selector de archivos del móvil. En algunos móviles Android la dirección `.local` no
-    funciona: usa entonces la de la IP.
+- **Subir canciones** se hace desde un móvil, una tablet o un ordenador (la pantalla no lo ofrece,
+  porque abriría el explorador de archivos del sistema): toca **Móvil u ordenador** y apunta con la
+  cámara al **código QR**. Ver «Biblioteca desde el ordenador». Solo archivos **`.mid`**, de **5 MB
+  como máximo**; el nombre no puede llevar `& # % + ' "`.
 - Las canciones nuevas salen como **«Sin clasificar»** hasta que las edites.
 
 ### Sistema
@@ -293,16 +289,30 @@ opciones y después se toca.
   - **Seguir el ritmo**: la canción avanza sola y tú tocas al compás.
   - **Escuchar**: el piano toca la canción para que la oigas.
 - **Velocidad**: botones − y + (de 10 en 10, entre 10 % y 200 %). Para aprender, empieza despacio.
-- **Tramo**: para practicar solo una parte.
-  - **Marcar inicio** y **Marcar fin** guardan el punto donde va la canción en ese momento. Se
-    activan cuando ya has tocado un rato (empieza, párala y vuelve aquí).
+- **Tramo**: dice qué parte se toca. Se marca con las banderitas mientras suena (ver abajo).
   - **Toda la canción** quita el tramo.
-  - **Bucle** repite el tramo sin parar.
+  - **Bucle** repite sin parar el tramo, o la canción entera si no hay tramo.
 - **Ayudas**:
   - **Notas falladas**: si pulsas una tecla equivocada, se enciende en rojo.
   - **Notas siguientes**: las luces enseñan también las notas que vienen.
   - **Nombres de notas**: Do, Re, Mi… escritos dentro de cada nota de la partitura.
 - **▶ EMPEZAR** arranca la canción.
+
+Mientras suena la canción:
+
+- **Moverse**: arrastra la partitura con el dedo hacia atrás o hacia delante. La música se calla y
+  sigue desde donde la sueltes. Para saltos largos, toca o arrastra la barra fina que hay debajo
+  del teclado: es la canción entera.
+- **Repetir un trozo**: lleva el principio del trozo a la línea y pulsa la banderita **Inicio**.
+  Lleva el final a la línea y pulsa **Fin**: el trozo se repite sin parar. Las dos banderitas se ven
+  en la partitura y el trozo queda marcado en la barra. Para cambiar una, vuelve a marcarla en otro
+  sitio. **Quitar** borra las dos.
+
+### Brillo de la pantalla
+
+Desliza un dedo hacia arriba para subir el brillo y hacia abajo para bajarlo, también encima de la
+partitura. Sale un indicador con un sol. En las listas que se desplazan (canciones, por ejemplo) el
+gesto mueve la lista: hazlo en la parte de arriba. Solo funciona en la pantalla de la Pi.
 
 ### Mientras tocas
 
@@ -401,3 +411,23 @@ del propio repositorio (carpeta ignorada por git).
 
 Tests: `.venv/bin/pytest` (los de estas pantallas están en `tests/test_touch_pages.py`; los
 del catálogo, en `tests/test_song_catalog.py`).
+
+## Biblioteca desde el ordenador
+
+En **Administración** y en **Canciones**, el botón **Móvil u ordenador** muestra un código QR y la
+dirección, por ejemplo `http://192.168.1.50/biblioteca` (también está en **Red**). Ábrela en un móvil,
+una tablet o un ordenador conectado a la misma red y entra con el PIN de administrador.
+
+- **Subir**: botón **Subir canciones** o arrastra los archivos `.mid` a la página (varios a la vez).
+- **Escuchar**: ▶ en cada fila. Suena en el ordenador, no en el piano, con
+  grabaciones de un piano de cola (Salamander Grand Piano, de Alexander Holm, licencia CC BY 3.0).
+- **Cambiar**: pulsa una fila y edita título, compositor, género, sección, lección, nivel o manos. Con
+  varias casillas marcadas, el cambio se hace en todas.
+- **Descargar** y **Borrar**: una o varias. Varias se descargan en un ZIP.
+- **Ordenar**: pulsa el título de una columna.
+- **Copia de seguridad** descarga un ZIP con canciones, usuarios, puntuaciones y ajustes. No lleva el
+  PIN ni la clave del punto de acceso. Dentro hay un `LEEME.txt` que explica cómo recuperarla.
+- **Ajustes** abre el resto de la administración (luces, tira LED, MIDI, red).
+
+La sesión se cierra sola tras 10 minutos sin uso. Una canción que está sonando en el piano no se puede
+borrar.
