@@ -3,7 +3,7 @@
 {% block title %}¿Quién va a tocar?{% endblock %}
 {% block body_class %}picker-page{% endblock %}
 {% block body %}
-<main class="screen" x-data="pickerPage()">
+<main class="screen" x-data='pickerPage({{ ambient | tojson }})'>
   <header class="picker-head">
     <p class="brand" aria-hidden="true">Piano <strong>LED</strong></p>
     <div class="led-line" aria-hidden="true"></div>
@@ -29,7 +29,7 @@
     </button>
   </section>
 
-  <footer class="picker-foot" x-data='ambientLights({{ ambient | tojson }})'>
+  <footer class="picker-foot">
     <button type="button" class="btn amb-btn" :class="{ on: effect }" @click="open = true">{{ icons.bulb() }} <span x-text="effect ? names[effect] : 'Luces'">Luces</span></button>
     <button type="button" class="btn btn-round" x-show="effect" style="display:none" @click="set(null)" aria-label="Apagar las luces">{{ icons.power() }}</button>
     <p class="hint muted" x-show="!effect">
@@ -41,6 +41,7 @@
       <div class="sheet amb-sheet" role="dialog" aria-modal="true" aria-labelledby="amb-title">
         <div class="amb-head">
           <h2 id="amb-title">Luces de ambiente</h2>
+          <button type="button" class="btn amb-off" @click="set(null)" :disabled="!effect">{{ icons.power() }} Apagar</button>
           <button type="button" class="btn btn-round btn-ghost" @click="open = false" aria-label="Cerrar">{{ icons.close() }}</button>
         </div>
         <div class="amb-grid">
@@ -54,9 +55,12 @@
         <div class="amb-row">
           <span class="amb-label">Velocidad</span>
           <button type="button" class="btn btn-round" @click="faster(-1)" :disabled="speed <= 1" aria-label="Más despacio">{{ icons.minus() }}</button>
-          <span class="amb-speed" role="img" :aria-label="speed + ' de 5'">{% for n in range(1, 6) %}<i :class="{ on: speed >= {{ n }} }"></i>{% endfor %}</span>
-          <button type="button" class="btn btn-round" @click="faster(1)" :disabled="speed >= 5" aria-label="Más deprisa">{{ icons.plus() }}</button>
-          <button type="button" class="btn amb-off" @click="set(null)" :disabled="!effect">{{ icons.power() }} Apagar</button>
+          <span class="amb-speed" role="img" :aria-label="speed + ' de 10'">{% for n in range(1, 11) %}<i :class="{ on: speed >= {{ n }} }"></i>{% endfor %}</span>
+          <button type="button" class="btn btn-round" @click="faster(1)" :disabled="speed >= 10" aria-label="Más deprisa">{{ icons.plus() }}</button>
+          <span class="amb-label amb-second">Brillo</span>
+          <button type="button" class="btn btn-round" @click="brighter(-10)" :disabled="brightness <= 10" aria-label="Menos brillo">{{ icons.minus() }}</button>
+          <span class="amb-percent"><span x-text="brightness"></span> %</span>
+          <button type="button" class="btn btn-round" @click="brighter(10)" :disabled="brightness >= 100" aria-label="Más brillo">{{ icons.plus() }}</button>
         </div>
       </div>
     </div>

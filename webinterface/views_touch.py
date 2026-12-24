@@ -559,7 +559,7 @@ def touch_home():
     ambient.speed = _ambient_speed()
     effects = [{"id": k, "name": v[0], "colors": v[2]} for k, v in AMBIENT_EFFECTS.items()]
     return render_template("touch/picker.html", theme=PICKER_THEME, profiles=profiles, effects=effects,
-                           ambient={"effect": ambient.running() if ambient.running() in AMBIENT_EFFECTS else None, "speed": ambient.speed,
+                           ambient={"effect": ambient.running() if ambient.running() in AMBIENT_EFFECTS else None, "speed": ambient.speed, "brightness": _ambient_brightness(),
                                     "names": {e["id"]: e["name"] for e in effects}})
 
 
@@ -581,6 +581,13 @@ def touch_admin_strip_test():
     return jsonify({"success": True, "seconds": TEST_SECONDS})
 
 
+def _ambient_brightness():
+    try:
+        return int(app_state.ledsettings.led_animation_brightness_percent)
+    except (AttributeError, TypeError, ValueError):
+        return 50
+
+
 def _ambient_speed():
     settings = getattr(app_state, "usersettings", None)
     try:
@@ -593,16 +600,25 @@ def _ambient_speed():
 @webinterface.route("/touch/api/ambient", methods=["POST"])
 def touch_ambient():
     """Lights while nobody plays: {"effect": id} starts or changes it, {"effect": null} turns it
-    off, {"speed": 1..5} changes its speed. No PIN: it is on the user picker."""
+    off, {"speed": 1..10} and {"brightness": 10..100} change how it looks. No PIN: it is on the user picker."""
     data = _json_body() or {}
-    if not data or set(data) - {"effect", "speed"}:
+    if not data or set(data) - {"effect", "speed", "brightness"}:
         return _error("bad_request")
     if "speed" in data:
         speed = data["speed"]
         if isinstance(speed, bool) or not isinstance(speed, int) or not 1 <= speed <= len(AMBIENT_SPEEDS):
             return _error("bad_request")
+    if "brightness" in data:
+        level = data["brightness"]
+        if isinstance(level, bool) or not isinstance(level, int) or not 10 <= level <= 100:
+            return _error("bad_request")
+    settings = getattr(app_state, "usersettings", None)
+    if "brightness" in data:
+        app_state.ledsettings.led_animation_brightness_percent = level       # the next frame uses it
+        if settings is not None:
+            settings.change_setting_value("led_animation_brightness_percent", level)
+    if "speed" in data:
         ambient.speed = speed
-        settings = getattr(app_state, "usersettings", None)
         if settings is not None:
             settings.change_setting_value("ambient_speed", speed)
     if "effect" in data:
@@ -615,7 +631,8 @@ def touch_ambient():
             return _error("busy")
         else:
             ambient.start(effect, app_state)
-    return jsonify({"success": True, "effect": ambient.running(), "speed": ambient.speed})
+    return jsonify({"success": True, "effect": ambient.running(), "speed": ambient.speed,
+                    "brightness": _ambient_brightness()})
 
 
 @webinterface.route("/touch/primer-pin")

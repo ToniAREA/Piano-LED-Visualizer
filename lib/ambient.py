@@ -12,8 +12,8 @@ from lib.functions import calculate_brightness, check_if_led_can_be_overwrite, f
 from lib.log_setup import logger
 from lib.rpi_drivers import Color
 
-SPEEDS = (0.25, 0.5, 1.0, 2.0, 4.0)       # speed 1 to 5
-DEFAULT_SPEED = 3
+SPEEDS = (0.5, 0.7, 1.0, 1.4, 2.0, 2.8, 4.0, 5.6, 8.0, 11.0)       # speed 1 to 10
+DEFAULT_SPEED = 5
 FRAME = 0.035
 
 TAU = 2 * math.pi
@@ -54,7 +54,7 @@ def rainbow(p, n):
 
 
 def breathing(p, n):
-    level = 0.12 + 0.88 * (0.5 - 0.5 * math.cos(TAU * p / 6))
+    level = 0.15 + 0.85 * (0.5 - 0.5 * math.cos(TAU * p / 10))
     return [_scale(_cycle(RAINBOW, p / 90), level)] * n
 
 

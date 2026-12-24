@@ -68,12 +68,12 @@ def test_there_are_ten():
 
 
 def test_start_change_speed_and_off(env):
-    assert env.post(effect="calida").get_json() == {"success": True, "effect": "calida", "speed": 3}
+    assert env.post(effect="calida").get_json() == {"success": True, "effect": "calida", "speed": 5, "brightness": 50}
     _until(lambda: env.strip.shown)
     assert env.strip.shown[-1][0] == (127 << 16) + (67 << 8) + 20        # at the brightness of the settings
     thread = amb.ambient._thread
-    assert env.post(effect="aurora", speed=5).get_json()["effect"] == "aurora"
-    assert amb.ambient._thread is thread and env.saved["ambient_speed"] == 5
+    assert env.post(effect="aurora", speed=10).get_json()["effect"] == "aurora"
+    assert amb.ambient._thread is thread and env.saved["ambient_speed"] == 10
     assert env.post(effect=None).get_json()["effect"] is None
     assert not any(env.strip.shown[-1]) and not env.state.menu.is_animation_running
 
@@ -104,15 +104,23 @@ def test_the_old_menu_stops_it_like_its_own_animations(env):
 
 
 def test_bad_requests(env):
-    for body in ({}, {"effect": "x"}, {"effect": 3}, {"speed": 0}, {"speed": 6}, {"speed": True}, {"speed": "2"}, {"other": 1}):
+    for body in ({}, {"effect": "x"}, {"effect": 3}, {"speed": 0}, {"speed": 11}, {"speed": True}, {"speed": "2"}, {"brightness": 0}, {"brightness": 101}, {"brightness": True}, {"speed": 11, "brightness": 90}, {"speed": 2, "brightness": 5}, {"other": 1}):
         assert env.post(**body).status_code == 400
-    assert amb.ambient.running() is None
+    assert amb.ambient.running() is None and not env.saved
+
+
+def test_brightness_changes_at_once_and_is_saved(env):
+    env.post(effect="calida")
+    assert env.post(brightness=100).get_json()["brightness"] == 100
+    _until(lambda: env.strip.shown and env.strip.shown[-1][0] == (255 << 16) + (135 << 8) + 40)
+    assert env.saved["led_animation_brightness_percent"] == 100
 
 
 def test_the_picker_offers_them(env):
     env.state.admin_auth.set_first_pin("4826")
     html = env.client.get("/touch").data.decode()
     assert html.count('class="amb-tile"') == 10 and "Luces de ambiente" in html
+    assert html.count("x-data='") + html.count('x-data="pick') == 1      # a nested one would break «Ajustes»
 
 
 def test_the_strip_test_shows_pure_colours_on_every_led():

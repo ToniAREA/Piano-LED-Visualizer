@@ -419,8 +419,8 @@ del catálogo, en `tests/test_song_catalog.py`).
 ## Luces de ambiente
 
 En la pantalla de elegir usuario, el botón **Luces** abre diez efectos para la tira cuando nadie toca, con
-cinco velocidades (se guarda la última). Se apagan solas al elegir un usuario o al empezar una canción.
-Usan el brillo de animaciones de los ajustes. Los efectos están en `lib/ambient.py`.
+diez velocidades y brillo del 10 al 100 % (se guardan los últimos). Se apagan solas al elegir un usuario o al empezar una canción.
+El brillo es el mismo que el de animaciones de los ajustes. Los efectos están en `lib/ambient.py`.
 
 ## Escuchar desde la lista
 
