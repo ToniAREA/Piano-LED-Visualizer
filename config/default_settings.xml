@@ -137,6 +137,7 @@
 	<end_point>100</end_point>
 	<set_tempo>100</set_tempo>
 	<song_volume>40</song_volume>
+	<ambient_speed>3</ambient_speed>
 	<!-- Hand color palette: Green, Blue, Orange, Yellow, Cyan, Magenta, Red, White, None -->
 	<hand_colorList>[[0, 255, 0], [0, 0, 255], [255, 128, 0], [255, 255, 0], [0, 255, 255], [255, 0, 255], [255, 0, 0], [255, 255, 255], [0, 0, 0]]</hand_colorList>
 	<hand_colorR>0</hand_colorR>

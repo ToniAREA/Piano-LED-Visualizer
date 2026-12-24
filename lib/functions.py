@@ -295,7 +295,7 @@ def manage_idle_animation(ledstrip, ledsettings, menu, midiports, state_manager=
     from lib.led_animations import get_registry
     
     animation_delay_minutes = int(menu.led_animation_delay)
-    if animation_delay_minutes == 0:
+    if animation_delay_minutes == 0 or menu.is_animation_running:   # one chosen by hand goes on
         return
 
     # Check schedule

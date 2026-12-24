@@ -29,11 +29,37 @@
     </button>
   </section>
 
-  <footer class="picker-foot">
-    <p class="hint muted">
+  <footer class="picker-foot" x-data='ambientLights({{ ambient | tojson }})'>
+    <button type="button" class="btn amb-btn" :class="{ on: effect }" @click="open = true">{{ icons.bulb() }} <span x-text="effect ? names[effect] : 'Luces'">Luces</span></button>
+    <button type="button" class="btn btn-round" x-show="effect" style="display:none" @click="set(null)" aria-label="Apagar las luces">{{ icons.power() }}</button>
+    <p class="hint muted" x-show="!effect">
       {% if profiles %}Toca tu tarjeta para entrar.{% else %}Toca «+ Nuevo» para crear el primer usuario.{% endif %}
     </p>
     <button type="button" class="btn btn-ghost" @click="settings()">{{ icons.gear() }} Ajustes</button>
+
+    <div class="overlay" x-show="open" style="display:none" @click.self="open = false">
+      <div class="sheet amb-sheet" role="dialog" aria-modal="true" aria-labelledby="amb-title">
+        <div class="amb-head">
+          <h2 id="amb-title">Luces de ambiente</h2>
+          <button type="button" class="btn btn-round btn-ghost" @click="open = false" aria-label="Cerrar">{{ icons.close() }}</button>
+        </div>
+        <div class="amb-grid">
+          {% for e in effects %}
+          <button type="button" class="amb-tile" :class="{ on: effect === '{{ e.id }}' }" @click="set('{{ e.id }}')"
+                  :aria-pressed="effect === '{{ e.id }}' ? 'true' : 'false'">
+            <span class="amb-strip" style="background: linear-gradient(90deg, {{ e.colors }})"></span>{{ e.name }}
+          </button>
+          {% endfor %}
+        </div>
+        <div class="amb-row">
+          <span class="amb-label">Velocidad</span>
+          <button type="button" class="btn btn-round" @click="faster(-1)" :disabled="speed <= 1" aria-label="Más despacio">{{ icons.minus() }}</button>
+          <span class="amb-speed" role="img" :aria-label="speed + ' de 5'">{% for n in range(1, 6) %}<i :class="{ on: speed >= {{ n }} }"></i>{% endfor %}</span>
+          <button type="button" class="btn btn-round" @click="faster(1)" :disabled="speed >= 5" aria-label="Más deprisa">{{ icons.plus() }}</button>
+          <button type="button" class="btn amb-off" @click="set(null)" :disabled="!effect">{{ icons.power() }} Apagar</button>
+        </div>
+      </div>
+    </div>
   </footer>
 </main>
 {% endblock %}

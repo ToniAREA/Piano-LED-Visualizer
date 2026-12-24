@@ -254,7 +254,30 @@ h1, h2, h3, p { margin: 0; }
   justify-content: space-between;
   min-height: 66px;
 }
-.picker-foot .hint { font-size: 17px; }
+.picker-foot .hint { flex: 1; font-size: 17px; text-align: center; }
+.picker-foot { gap: 12px; }
+.picker-foot > .btn-ghost { margin-left: auto; }
+/* Ambient lights: ten effects, speed and off. */
+.amb-btn.on { background: var(--accent); color: var(--on-accent); }
+.amb-sheet { display: flex; flex-direction: column; gap: 14px; width: 752px; max-width: calc(100vw - 16px); max-height: calc(100vh - 12px); padding: 14px 18px 18px; overflow-y: auto; }
+.amb-head { display: flex; align-items: center; justify-content: space-between; }
+.amb-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.amb-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 92px; padding: 8px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--surface-2); color: var(--text); font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+.amb-tile:active { transform: translateY(1px); }
+.amb-tile.on { box-shadow: inset 0 0 0 3px var(--accent); color: var(--accent); }
+.amb-strip { width: 100%; height: 22px; border-radius: 11px; }
+.amb-row { display: flex; align-items: center; gap: 12px; }
+.amb-label { font-size: 18px; font-weight: 700; color: var(--text-muted); }
+.amb-speed { display: flex; gap: 6px; }
+.amb-speed i { width: 26px; height: 12px; border-radius: 6px; background: var(--surface-2); }
+.amb-speed i.on { background: var(--accent); }
+.amb-off { margin-left: auto; }
+@media (max-width: 600px) {
+  .amb-grid { grid-template-columns: 1fr 1fr; }
+  .amb-row { flex-wrap: wrap; justify-content: space-between; }
+  .amb-label, .amb-off { width: 100%; margin: 0; }
+  .picker-foot .hint { display: none; }
+}
 
 /* ---------- screen: my profile ---------- */
 .profile-body {

@@ -111,6 +111,10 @@ consumo estimado y «Limpiar la tira». Cada ajuste lleva debajo una línea que 
 sirve. Los cambios se aplican al momento; si el programa rechaza un valor, la pantalla avisa y
 vuelve a mostrar el valor real.
 
+**Probar la tira** (en «Tamaño y posición») pasa una ola de luz de un lado a otro, acelerando y frenando
+y cambiando de color en cada pasada, para ver todas las luces y todos los colores. Se para sola en menos
+de un minuto o al salir de la página.
+
 ### MIDI
 
 Los puertos MIDI que ve la Pi (entrada, salida y reproducción), el **modo** y el botón «Reiniciar
@@ -411,6 +415,12 @@ del propio repositorio (carpeta ignorada por git).
 
 Tests: `.venv/bin/pytest` (los de estas pantallas están en `tests/test_touch_pages.py`; los
 del catálogo, en `tests/test_song_catalog.py`).
+
+## Luces de ambiente
+
+En la pantalla de elegir usuario, el botón **Luces** abre diez efectos para la tira cuando nadie toca, con
+cinco velocidades (se guarda la última). Se apagan solas al elegir un usuario o al empezar una canción.
+Usan el brillo de animaciones de los ajustes. Los efectos están en `lib/ambient.py`.
 
 ## Escuchar desde la lista
 

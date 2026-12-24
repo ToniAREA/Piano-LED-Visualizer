@@ -205,6 +205,8 @@
       power: null,
       _powerRead: false,
       restarting: false,
+      testing: false,
+      _testTimer: null,
       wiz: { open: false, stage: "intro", status: null, busy: false },
       _q: Promise.resolve(),
       _sent: {},
@@ -214,6 +216,22 @@
       init: function () {
         this.colors = T.lightColors(this.$el);
         T.adminPageInit(this, this.load);
+        var self = this;
+        root.addEventListener("pagehide", function () {     // leaving the page ends the test
+          if (self.testing && root.navigator.sendBeacon) {
+            root.navigator.sendBeacon("/touch/api/admin/strip_test", new Blob(['{"on":false}'], { type: "application/json" }));
+          }
+        });
+      },
+      /** «Probar la tira»: a wave of every colour over the whole strip; it ends by itself. */
+      testStrip: function (on) {
+        var self = this;
+        clearTimeout(this._testTimer);
+        return T.adminCall("/touch/api/admin/strip_test", { on: on }).then(function (res) {
+          self.testing = on && res.ok;
+          if (self.testing) self._testTimer = setTimeout(function () { self.testing = false; }, res.data.seconds * 1000);
+          if (!res.ok && res.data.error !== "cancelled") T.toast(T.errorText(res.data.error));
+        });
       },
 
       // ------------------------------------------------------------ loading
@@ -471,6 +489,8 @@
         return T.adminGet("/api/led_calibration?action=" + action);
       },
       startWizard: function () {
+        clearTimeout(this._testTimer);
+        this.testing = false;
         var self = this;
         this.wiz.busy = true;
         this.calib("start").then(function (res) {

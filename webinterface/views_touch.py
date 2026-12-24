@@ -16,6 +16,7 @@ from lib.log_setup import logger
 from lib.song_admin import (MAX_UPLOAD_BYTES, SongAdminError, delete_song, rename_entry, safe_song_path,
                             save_upload, songs_root, update_entry)
 from lib import backup, net_address, qr, screen_light, song_position, song_preview, song_volume
+from lib.ambient import EFFECTS as AMBIENT_EFFECTS, TEST as STRIP_TEST, TEST_SECONDS, SPEEDS as AMBIENT_SPEEDS, ambient
 from lib.song_catalog import GENRES, load_catalog
 from webinterface import webinterface, app_state
 
@@ -85,6 +86,7 @@ def touch_select():
         if loaded is not None and hasattr(loaded, "clear"):
             loaded.clear()
     app_state.current_profile_id = pid
+    ambient.stop(app_state)      # somebody is going to play
     return jsonify({"success": True, "current_profile_id": pid})
 
 
@@ -554,7 +556,66 @@ def touch_home():
     if _needs_first_pin():
         return redirect(url_for("touch_first_pin_page"))
     profiles = app_state.profile_manager.get_profiles_with_prefs()
-    return render_template("touch/picker.html", theme=PICKER_THEME, profiles=profiles)
+    ambient.speed = _ambient_speed()
+    effects = [{"id": k, "name": v[0], "colors": v[2]} for k, v in AMBIENT_EFFECTS.items()]
+    return render_template("touch/picker.html", theme=PICKER_THEME, profiles=profiles, effects=effects,
+                           ambient={"effect": ambient.running() if ambient.running() in AMBIENT_EFFECTS else None, "speed": ambient.speed,
+                                    "names": {e["id"]: e["name"] for e in effects}})
+
+
+@webinterface.route("/touch/api/admin/strip_test", methods=["POST"])
+def touch_admin_strip_test():
+    """{"on": true} runs the test wave over the whole strip (it ends by itself), {"on": false} stops it."""
+    on = (_json_body() or {}).get("on")
+    if not isinstance(on, bool):
+        return _error("bad_request")
+    if not on:
+        if ambient.running() == STRIP_TEST:
+            ambient.stop(app_state)
+        return jsonify({"success": True})
+    calibration = getattr(app_state, "led_calibration", None)
+    if getattr(getattr(app_state, "learning", None), "is_started_midi", False) \
+            or (calibration is not None and calibration.is_listening()):
+        return _error("busy")
+    ambient.start(STRIP_TEST, app_state)
+    return jsonify({"success": True, "seconds": TEST_SECONDS})
+
+
+def _ambient_speed():
+    settings = getattr(app_state, "usersettings", None)
+    try:
+        speed = int(settings.get_setting_value("ambient_speed"))
+    except (AttributeError, TypeError, ValueError):
+        return ambient.speed
+    return speed if 1 <= speed <= len(AMBIENT_SPEEDS) else ambient.speed
+
+
+@webinterface.route("/touch/api/ambient", methods=["POST"])
+def touch_ambient():
+    """Lights while nobody plays: {"effect": id} starts or changes it, {"effect": null} turns it
+    off, {"speed": 1..5} changes its speed. No PIN: it is on the user picker."""
+    data = _json_body() or {}
+    if not data or set(data) - {"effect", "speed"}:
+        return _error("bad_request")
+    if "speed" in data:
+        speed = data["speed"]
+        if isinstance(speed, bool) or not isinstance(speed, int) or not 1 <= speed <= len(AMBIENT_SPEEDS):
+            return _error("bad_request")
+        ambient.speed = speed
+        settings = getattr(app_state, "usersettings", None)
+        if settings is not None:
+            settings.change_setting_value("ambient_speed", speed)
+    if "effect" in data:
+        effect = data["effect"]
+        if effect is None:
+            ambient.stop(app_state)
+        elif not isinstance(effect, str) or effect not in AMBIENT_EFFECTS:
+            return _error("bad_request")
+        elif getattr(getattr(app_state, "learning", None), "is_started_midi", False):
+            return _error("busy")
+        else:
+            ambient.start(effect, app_state)
+    return jsonify({"success": True, "effect": ambient.running(), "speed": ambient.speed})
 
 
 @webinterface.route("/touch/primer-pin")
@@ -595,6 +656,7 @@ def touch_catalog_page():
 
 @webinterface.route("/touch/practica")
 def touch_practice_page():
+    ambient.stop(app_state)
     song_preview.stop()
     if _needs_first_pin():
         return redirect(url_for("touch_first_pin_page"))
@@ -675,6 +737,7 @@ def touch_admin_system_page():
 
 @webinterface.route("/touch/admin/tira")
 def touch_admin_strip_page():
+    ambient.stop(app_state)      # aligning the strip needs it dark
     if _needs_first_pin():
         return redirect(url_for("touch_first_pin_page"))
     return render_template("touch/admin_tira.html", theme=PICKER_THEME, palette=_hand_palette())

@@ -695,6 +695,29 @@
     };
   }
 
+  /** «Luces» on the picker: effects for the strip while nobody plays (lib/ambient.py). */
+  function ambientLights(config) {
+    var asked = 0;            // only the answer to the last tap counts
+    return {
+      effect: config.effect, speed: config.speed, names: config.names, open: false,
+      send: function (body) {
+        var self = this, turn = ++asked, before = { effect: this.effect, speed: this.speed };
+        Object.keys(body).forEach(function (k) { self[k] = body[k]; });
+        return api("/touch/api/ambient", body).then(function (res) {
+          if (turn !== asked) return;
+          self.effect = res.ok ? res.data.effect : before.effect;
+          self.speed = res.ok ? res.data.speed : before.speed;
+          if (!res.ok) toast(errorText(res.data.error));
+        });
+      },
+      set: function (effect) { return this.send({ effect: effect }); },
+      faster: function (delta) {
+        var next = Math.max(1, Math.min(5, this.speed + delta));
+        if (next !== this.speed) return this.send({ speed: next });
+      }
+    };
+  }
+
   function profilePage(initial) {
     return {
       theme: initial.theme,
@@ -1517,6 +1540,7 @@
   window.profilePage = profilePage;
   window.adminUsers = adminUsers;
   window.adminHub = adminHub;
+  window.ambientLights = ambientLights;
   window.openQr = openQr;
   window.qrBox = qrBox;
   window.adminColors = adminColors;

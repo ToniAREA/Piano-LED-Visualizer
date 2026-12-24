@@ -211,12 +211,14 @@ class VisualizerApp:
         if (now - midiports.last_activity) > 120:
             if not self.backlight_cleared:
                 ledsettings.backlight_stopped = True
-                fastColorWipe(ledstrip.strip, True, ledsettings)
+                if not self.ci.menu.is_animation_running:  # it would blink
+                    fastColorWipe(ledstrip.strip, True, ledsettings)
                 self.backlight_cleared = True
         else:
             if self.backlight_cleared:
                 ledsettings.backlight_stopped = False
-                fastColorWipe(ledstrip.strip, True, ledsettings)
+                if not self.ci.menu.is_animation_running:  # it would blink
+                    fastColorWipe(ledstrip.strip, True, ledsettings)
                 self.backlight_cleared = False
 
     def update_display(self, elapsed_time, menu):

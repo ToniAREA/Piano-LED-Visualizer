@@ -69,6 +69,14 @@
     {# ---------------------------------------------------------- Tamaño y posición #}
     <section class="tira-body" x-show="tab === 'size'">
       <h2 class="tira-title">Tamaño y posición</h2>
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">Probar la tira</h3>
+          <p class="tira-hint">Una ola de luz va y vuelve por toda la tira, cada vez más deprisa y en otro color. Así ves si falla alguna luz.</p>
+        </div>
+        <button type="button" class="btn btn-accent tira-go" x-show="!testing" @click="testStrip(true)">Probar</button>
+        <button type="button" class="btn tira-go" x-show="testing" style="display:none" @click="testStrip(false)">{{ icons.stop() }} Parar</button>
+      </div>
 {{ num('led_count', 'Cantidad de luces', 'Cuántas luces tiene la tira entera. Después de cambiarla, toca Aplicar.') }}
       <div class="tira-apply" x-show="countDirty()" style="display:none">
         <button type="button" class="btn btn-accent" @click="applyCount()">Aplicar</button>
