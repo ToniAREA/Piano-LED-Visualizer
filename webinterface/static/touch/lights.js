@@ -2,14 +2,14 @@
 (function (root) {
   "use strict";
 
-  var MIN_BRIGHTNESS = 10;
+  var MIN_BRIGHTNESS = 5;
   var MAX_BRIGHTNESS = 100;
 
   function clampBrightness(n) { return Math.max(MIN_BRIGHTNESS, Math.min(MAX_BRIGHTNESS, n)); }
 
-  /** Next brightness one step (±10) from the exact server value: lands on a multiple of 10. */
+  /** Next brightness one step (±5) from the exact server value: lands on a multiple of 5. */
   function stepBrightness(current, delta) {
-    var next = delta > 0 ? Math.floor(current / 10) * 10 + 10 : Math.ceil(current / 10) * 10 - 10;
+    var next = delta > 0 ? Math.floor(current / 5) * 5 + 5 : Math.ceil(current / 5) * 5 - 5;
     return clampBrightness(next);
   }
 

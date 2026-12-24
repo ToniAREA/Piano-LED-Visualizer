@@ -32,11 +32,11 @@ test("serial sender: a failure drops the queue and calls onFail", async () => {
 });
 
 test("stepping rounds to tens and stays within 10..100", () => {
-  assert.equal(L.stepBrightness(55, 10), 60);
-  assert.equal(L.stepBrightness(55, -10), 50);
-  assert.equal(L.stepBrightness(50, 10), 60);
-  assert.equal(L.stepBrightness(10, -10), 10);
-  assert.equal(L.stepBrightness(95, 10), 100);
+  assert.equal(L.stepBrightness(52, 5), 55);
+  assert.equal(L.stepBrightness(52, -5), 50);
+  assert.equal(L.stepBrightness(50, 5), 55);
+  assert.equal(L.stepBrightness(5, -5), 5);
+  assert.equal(L.stepBrightness(98, 5), 100);
 });
 
 test("preselect maps get_settings; exact brightness, colour, mode, backlight", () => {
@@ -46,6 +46,6 @@ test("preselect maps get_settings; exact brightness, colour, mode, backlight", (
   assert.equal(L.preselect({ color_mode: "Rainbow" }, HEXES).color, "rainbow");
   assert.equal(L.preselect({ color_mode: "Single", led_color: "#123456" }, HEXES).color, null);
   assert.deepEqual(L.preselect({}, HEXES), { brightness: 50, color: null, lightMode: null, backlight: 0 });
-  assert.equal(L.preselect({ brightness: 0 }, HEXES).brightness, 10);
+  assert.equal(L.preselect({ brightness: 0 }, HEXES).brightness, 5);
   assert.equal(L.preselect({ light_mode: "Velocity" }, HEXES).lightMode, null);
 });

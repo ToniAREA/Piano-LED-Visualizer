@@ -58,9 +58,9 @@
           <span class="amb-speed" role="img" :aria-label="speed + ' de 10'">{% for n in range(1, 11) %}<i :class="{ on: speed >= {{ n }} }"></i>{% endfor %}</span>
           <button type="button" class="btn btn-round" @click="faster(1)" :disabled="speed >= 10" aria-label="Más deprisa">{{ icons.plus() }}</button>
           <span class="amb-label amb-second">Brillo</span>
-          <button type="button" class="btn btn-round" @click="brighter(-10)" :disabled="brightness <= 10" aria-label="Menos brillo">{{ icons.minus() }}</button>
+          <button type="button" class="btn btn-round" @click="brighter(-5)" :disabled="brightness <= 5" aria-label="Menos brillo">{{ icons.minus() }}</button>
           <span class="amb-percent"><span x-text="brightness"></span> %</span>
-          <button type="button" class="btn btn-round" @click="brighter(10)" :disabled="brightness >= 100" aria-label="Más brillo">{{ icons.plus() }}</button>
+          <button type="button" class="btn btn-round" @click="brighter(5)" :disabled="brightness >= 100" aria-label="Más brillo">{{ icons.plus() }}</button>
         </div>
       </div>
     </div>

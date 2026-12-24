@@ -59,7 +59,9 @@ de «Izquierda» o «Derecha» de ese usuario y elige un color de la paleta.
 
 ### Luces
 
-- **Brillo**: un solo control para las teclas y las animaciones, de 10 % a 100 % (− y + de 10 en 10).
+- **Brillo**: un solo control para las teclas y las animaciones, de 5 % a 100 % (− y + de 5 en 5). La tira
+  está cerca de los ojos: el 100 % es solo el 20 % de lo que pueden dar las luces. Ese tope es fijo
+  (`MAX_OUTPUT` en `lib/ledstrip.py`), no hay ajuste que lo cambie.
 - **Color de las teclas**: el color con el que se encienden las teclas al tocarlas. Al elegirlo se
   **para cualquier animación** que esté en marcha. «Arcoíris» es el último círculo.
 - **Al pulsar teclas**: **Normal** o **Se desvanece** (la luz de la tecla se apaga poco a poco).
@@ -419,8 +421,10 @@ del catálogo, en `tests/test_song_catalog.py`).
 ## Luces de ambiente
 
 En la pantalla de elegir usuario, el botón **Luces** abre diez efectos para la tira cuando nadie toca, con
-diez velocidades y brillo del 10 al 100 % (se guardan los últimos). Se apagan solas al elegir un usuario o al empezar una canción.
+diez velocidades y brillo del 5 al 100 % (se guardan los últimos). Se apagan solas al elegir un usuario o al empezar una canción.
 El brillo es el mismo que el de animaciones de los ajustes. Los efectos están en `lib/ambient.py`.
+
+Al encender el piano, una ola con todos los colores recorre la tira hacia la derecha y vuelve, una vez.
 
 ## Escuchar desde la lista
 

@@ -20,9 +20,9 @@
       <section class="lights-card">
         <h2 class="lights-title">Brillo</h2>
         <div class="bright-row">
-          <button type="button" class="btn btn-round" @click="step(-10)" :disabled="brightness <= 10" aria-label="Menos brillo">{{ icons.minus() }}</button>
+          <button type="button" class="btn btn-round" @click="step(-5)" :disabled="brightness <= 5" aria-label="Menos brillo">{{ icons.minus() }}</button>
           <span class="bright-value"><span x-text="brightness"></span> %</span>
-          <button type="button" class="btn btn-round" @click="step(10)" :disabled="brightness >= 100" aria-label="Más brillo">{{ icons.plus() }}</button>
+          <button type="button" class="btn btn-round" @click="step(5)" :disabled="brightness >= 100" aria-label="Más brillo">{{ icons.plus() }}</button>
         </div>
       </section>
       <section class="lights-card">

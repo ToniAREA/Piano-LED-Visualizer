@@ -3,7 +3,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from lib import colormaps as cmap
-from lib.functions import startup_animation, fastColorWipe
+from lib.ambient import startup_sweep
+from lib.functions import fastColorWipe
 from lib.learnmidi import LearnMIDI
 from lib.ledsettings import LedSettings
 from lib.ledstrip import LedStrip
@@ -101,7 +102,7 @@ class ComponentInitializer:
         
         cmap.update_multicolor(self.ledsettings.multicolor_range, self.ledsettings.multicolor)
 
-        t = threading.Thread(target=startup_animation, args=(self.ledstrip, self.ledsettings))
+        t = threading.Thread(target=startup_sweep, args=(self.ledstrip, self.ledsettings, self.menu), daemon=True)
         t.start()
 
         self.midiports.add_instance(self.menu)

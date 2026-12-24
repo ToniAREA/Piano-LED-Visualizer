@@ -104,7 +104,7 @@ def test_the_old_menu_stops_it_like_its_own_animations(env):
 
 
 def test_bad_requests(env):
-    for body in ({}, {"effect": "x"}, {"effect": 3}, {"speed": 0}, {"speed": 11}, {"speed": True}, {"speed": "2"}, {"brightness": 0}, {"brightness": 101}, {"brightness": True}, {"speed": 11, "brightness": 90}, {"speed": 2, "brightness": 5}, {"other": 1}):
+    for body in ({}, {"effect": "x"}, {"effect": 3}, {"speed": 0}, {"speed": 11}, {"speed": True}, {"speed": "2"}, {"brightness": 0}, {"brightness": 101}, {"brightness": True}, {"speed": 11, "brightness": 90}, {"speed": 2, "brightness": 4}, {"other": 1}):
         assert env.post(**body).status_code == 400
     assert amb.ambient.running() is None and not env.saved
 
@@ -155,3 +155,25 @@ def test_strip_test_from_the_settings(env, monkeypatch):
     assert not any(env.strip.shown[-1])                                     # ends by itself, dark
     env.state.learning.is_started_midi = True
     assert call(True).get_json()["error"] == "busy"
+
+
+def test_the_greeting_goes_right_and_back_through_every_colour():
+    frames = [amb.sweep(k / 200, COUNT) for k in range(200)]
+    assert all(0 <= c <= 255.01 for f in frames for p in f for c in p)
+    heads = [max(range(COUNT), key=lambda i: sum(f[i])) for f in frames if any(map(any, f))]
+    assert heads[0] < 15 and heads[-1] < 15 and max(heads) > COUNT - 15
+    for half in (frames[:100], frames[100:]):
+        assert all(max(max(f[i]) for f in half) > 150 for i in range(COUNT))         # every LED lights
+        for r, g, b in amb.RAINBOW:                                                  # and every colour shows
+            assert any(abs(p[0] - r) + abs(p[1] - g) + abs(p[2] - b) < 40 for f in half for p in f)
+
+
+def test_the_greeting_ends_dark_and_gives_way(env, monkeypatch):
+    monkeypatch.setattr(amb, "SWEEP_SECONDS", 0.3)
+    menu = types.SimpleNamespace(is_animation_running=False, is_idle_animation_running=False)
+    amb.startup_sweep(env.state.ledstrip, env.state.ledsettings, menu)
+    assert any(map(any, env.strip.shown)) and not any(env.strip.shown[-1])
+    menu.is_animation_running = True
+    shown = len(env.strip.shown)
+    amb.startup_sweep(env.state.ledstrip, env.state.ledsettings, menu)
+    assert len(env.strip.shown) == shown

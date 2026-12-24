@@ -932,7 +932,7 @@ class MenuLCD:
         if self.current_location == "Brightness":
 
             # Compute the current draw
-            miliamps = int(self.ledstrip.led_number) * (60 / (100 / float(self.ledstrip.brightness_percent)))
+            miliamps = int(self.ledstrip.led_number) * (60 * self.ledstrip.brightness / 255)
             amps = round(float(miliamps) / 1000.0, 2)
 
             # Render the text on three lines at (10, 50)

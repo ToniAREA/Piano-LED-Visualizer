@@ -600,7 +600,7 @@ def _ambient_speed():
 @webinterface.route("/touch/api/ambient", methods=["POST"])
 def touch_ambient():
     """Lights while nobody plays: {"effect": id} starts or changes it, {"effect": null} turns it
-    off, {"speed": 1..10} and {"brightness": 10..100} change how it looks. No PIN: it is on the user picker."""
+    off, {"speed": 1..10} and {"brightness": 5..100} change how it looks. No PIN: it is on the user picker."""
     data = _json_body() or {}
     if not data or set(data) - {"effect", "speed", "brightness"}:
         return _error("bad_request")
@@ -610,7 +610,7 @@ def touch_ambient():
             return _error("bad_request")
     if "brightness" in data:
         level = data["brightness"]
-        if isinstance(level, bool) or not isinstance(level, int) or not 10 <= level <= 100:
+        if isinstance(level, bool) or not isinstance(level, int) or not 5 <= level <= 100:
             return _error("bad_request")
     settings = getattr(app_state, "usersettings", None)
     if "brightness" in data:

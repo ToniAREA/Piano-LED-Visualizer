@@ -682,7 +682,7 @@
         if (next !== this.speed) return this.send({ speed: next });
       },
       brighter: function (delta) {
-        var next = Math.max(10, Math.min(100, Math.round((this.brightness + delta) / 10) * 10));
+        var next = Math.max(5, Math.min(100, Math.round((this.brightness + delta) / 5) * 5));
         if (next !== this.brightness) return this.send({ brightness: next });
       }
     };

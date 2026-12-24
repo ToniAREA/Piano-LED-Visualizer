@@ -5,6 +5,7 @@ from lib.functions import (get_last_logs, find_between, fastColorWipe, play_midi
                            HAT_DISABLED, read_cover_open)
 from lib.led_animations import get_registry
 from lib.led_calibration import LedCalibration
+from lib.ledstrip import MAX_OUTPUT
 import lib.colormaps as cmap
 import psutil
 import threading
@@ -105,7 +106,7 @@ def estimate_led_power():
 
     lit_ma = (subpixel_sum / 255.0) * ma_per_channel * (brightness / 255.0)
     current_a = (n * idle_ma + lit_ma) / 1000.0
-    max_a = (n * idle_ma + n * 3 * ma_per_channel) / 1000.0
+    max_a = (n * idle_ma + n * 3 * ma_per_channel * MAX_OUTPUT) / 1000.0
     return {
         "led_current_a": round(current_a, 2),
         "led_power_w": round(current_a * voltage, 1),

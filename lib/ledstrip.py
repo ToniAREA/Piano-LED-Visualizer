@@ -4,6 +4,16 @@ from lib.rpi_drivers import PixelStrip, ws
 from lib.LED_drivers import PixelStrip_Emu
 from lib.log_setup import logger
 
+# The strip is close to the player's eyes: 100 % in the settings is this part of what the LEDs can
+# give. Everything the strip shows goes through strip_brightness(); on purpose, no setting changes it.
+MAX_OUTPUT = 0.20
+
+
+def strip_brightness(percent):
+    """Brightness for the LED driver (0-255) for a percentage of the settings."""
+    return max(1, int(255 * MAX_OUTPUT * clamp(percent, 1, 100) / 100))
+
+
 class LedStrip:
     def __init__(self, usersettings, ledsettings, driver="rpi_ws281x"):
         self.usersettings = usersettings
@@ -16,7 +26,7 @@ class LedStrip:
         self.shift = int(self.usersettings.get_setting_value("shift"))
         self.reverse = int(self.usersettings.get_setting_value("reverse"))
 
-        self.brightness = 255 * self.brightness_percent / 100
+        self.brightness = strip_brightness(self.brightness_percent)
         self.led_gamma = float(usersettings.get_setting_value("led_gamma"))
 
         # Hold individual led state information, initialized in init_strip()
@@ -100,7 +110,7 @@ class LedStrip:
         else:
             self.brightness_percent += value
         self.brightness_percent = clamp(self.brightness_percent, 1, 100)
-        self.brightness = 255 * self.brightness_percent / 100
+        self.brightness = strip_brightness(self.brightness_percent)
 
         self.usersettings.change_setting_value("brightness_percent", self.brightness_percent)
 

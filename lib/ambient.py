@@ -167,6 +167,48 @@ def strip_test(p, n):
     return out if crossing % 2 == 0 else out[::-1]
 
 
+SWEEP_SECONDS = 6.0
+
+
+def sweep(t, n):
+    """The greeting when the piano is switched on, t from 0 to 1: a wave goes to the right and comes
+    back once, through every colour of the rainbow each way."""
+    reach = max(12, n // 4)
+    way, back = (t * 2, False) if t < 0.5 else (t * 2 - 1, True)
+    way = way * way * (3 - 2 * way)                       # soft start and end
+    head = way * (n - 1 + 2 * reach) - reach
+    out = []
+    for i in range(n):
+        near = max(0.0, 1 - abs(head - i) / reach)
+        out.append(_scale(_cycle(RAINBOW, i / n), near * near * (3 - 2 * near)))
+    return out[::-1] if back else out
+
+
+def startup_sweep(ledstrip, ledsettings, menu):
+    strip, start = ledstrip.strip, time.monotonic()
+    while not (menu.is_animation_running or menu.is_idle_animation_running):
+        t = (time.monotonic() - start) / SWEEP_SECONDS
+        if t >= 1:
+            break
+        colors = sweep(t, strip.numPixels())
+        if getattr(ledstrip, "reverse", 0):
+            colors.reverse()
+        _show(ledstrip, ledsettings, colors)
+        time.sleep(FRAME)
+    else:
+        return                                            # another effect has the strip now
+    _show(ledstrip, ledsettings, [(0, 0, 0)] * strip.numPixels())
+
+
+def _show(ledstrip, ledsettings, colors):
+    strip = ledstrip.strip
+    level = calculate_brightness(ledsettings)
+    for i, (r, g, b) in enumerate(colors):
+        if check_if_led_can_be_overwrite(i, ledstrip, ledsettings):         # keys being played win
+            strip.setPixelColor(i, Color(int(r * level), int(g * level), int(b * level)))
+    strip.show()
+
+
 class Ambient:
     def __init__(self):
         self.effect = None                 # id of the effect that is running
@@ -227,19 +269,14 @@ class Ambient:
             logger.warning("ambient lights: %s", e)
 
     def _draw(self, ledstrip, ledsettings, phase):
-        strip = ledstrip.strip
-        level = calculate_brightness(ledsettings)
-        effect = self.effect
+        effect, count = self.effect, ledstrip.strip.numPixels()
         if effect == TEST:
-            colors = strip_test(phase, strip.numPixels())
+            colors = strip_test(phase, count)
             if getattr(ledstrip, "reverse", 0):
                 colors.reverse()           # it starts at the left of the piano
         else:
-            colors = EFFECTS[effect][1](phase, strip.numPixels())
-        for i, (r, g, b) in enumerate(colors):
-            if check_if_led_can_be_overwrite(i, ledstrip, ledsettings):     # keys being played win
-                strip.setPixelColor(i, Color(int(r * level), int(g * level), int(b * level)))
-        strip.show()
+            colors = EFFECTS[effect][1](phase, count)
+        _show(ledstrip, ledsettings, colors)
 
 
 ambient = Ambient()
