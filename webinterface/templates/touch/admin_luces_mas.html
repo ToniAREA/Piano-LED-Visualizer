@@ -21,8 +21,8 @@
 {% endmacro %}
 
 {# A colour: tap the chip to pick from the palette. #}
-{% macro colorRow(key, label, hint) %}
-      <div class="tira-row" x-show="showParam('{{ key }}')">
+{% macro colorRow(key, label, hint, when=None) %}
+      <div class="tira-row" x-show="{{ when or "showParam('" ~ key ~ "')" }}">
         <div class="tira-text">
           <h3 class="tira-label">{{ label }}</h3>
           <p class="tira-hint">{{ hint }}</p>
@@ -55,9 +55,8 @@
 {% block body %}
 <main class="screen tira luz" x-data="adminLucesMas()" x-init="init()">
   <header class="topbar">
-    <a class="btn btn-round btn-ghost" href="/touch/admin" aria-label="Volver">{{ icons.back() }}</a>
+    <a class="btn btn-round btn-ghost" href="/touch/admin/luces" aria-label="Volver a Luces">{{ icons.back() }}</a>
     <div class="grow"><h1 class="hello">Luces avanzadas</h1></div>
-    <a class="btn btn-ghost luz-back" href="/touch/admin/luces">Luces básicas</a>
     <span class="admin-badge">{{ icons.lock() }} Modo adulto</span>
   </header>
 
@@ -65,7 +64,8 @@
     <nav class="tira-tabs" aria-label="Secciones">
       <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'color' }" @click="setTab('color')" :aria-pressed="tab === 'color' ? 'true' : 'false'">Color</button>
       <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'press' }" @click="setTab('press')" :aria-pressed="tab === 'press' ? 'true' : 'false'">Al pulsar</button>
-      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'anim' }" @click="setTab('anim')" :aria-pressed="tab === 'anim' ? 'true' : 'false'">Animaciones</button>
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'around' }" @click="setTab('around')" :aria-pressed="tab === 'around' ? 'true' : 'false'">Fondo y lados</button>
+      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'anim' }" @click="setTab('anim')" :aria-pressed="tab === 'anim' ? 'true' : 'false'">Sin tocar</button>
       <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'presets' }" @click="setTab('presets')" :aria-pressed="tab === 'presets' ? 'true' : 'false'">Presets</button>
     </nav>
 
@@ -214,23 +214,37 @@
       </div>
     </section>
 
-    {# ---------------------------------------------------------- Animaciones #}
-    <section class="tira-body" x-show="tab === 'anim'" style="display:none">
-      <div class="tira-row tira-col">
+    {# ---------------------------------------------------------- Fondo y lados #}
+    <section class="tira-body" x-show="tab === 'around'" style="display:none">
+{{ num('backlight_brightness', 'Luz de fondo', 'Un brillo suave con todas las teclas encendidas. 0 es apagada.') }}
+{{ colorRow('backlightColor', 'Color de la luz de fondo', 'Se ve cuando la luz de fondo está encendida.', 'v.backlight_brightness > 0') }}
+      <div class="tira-row" x-show="v.backlight_brightness > 0">
         <div class="tira-text">
-          <h3 class="tira-label">Velocidad de las animaciones</h3>
-          <p class="tira-hint">Vale para todas, también las que se ponen desde la pantalla de Luces. Ahora: <b x-text="speedText()"></b>.</p>
+          <h3 class="tira-label">Apagar al estar quieto</h3>
+          <p class="tira-hint">La luz de fondo se apaga cuando nadie toca el piano.</p>
         </div>
         <div class="tira-choices">
-          <template x-for="p in speedPresets" :key="p.id">
-            <button type="button" class="seg-btn" :class="{ 'is-on': v.animSpeed === p.id }" @click="setSpeed(p.id)"
-                    :aria-pressed="v.animSpeed === p.id ? 'true' : 'false'" x-text="p.label"></button>
-          </template>
-          <button type="button" class="seg-btn" :class="{ 'is-on': v.animSpeed === 'custom' }" @click="customSpeed()"
-                  :aria-pressed="v.animSpeed === 'custom' ? 'true' : 'false'">Otra…</button>
+          <button type="button" class="seg-btn" :class="{ 'is-on': v.idleOff }" @click="setIdleOff(true)" :aria-pressed="v.idleOff ? 'true' : 'false'">Sí</button>
+          <button type="button" class="seg-btn" :class="{ 'is-on': !v.idleOff }" @click="setIdleOff(false)" :aria-pressed="!v.idleOff ? 'true' : 'false'">No</button>
         </div>
       </div>
+      <div class="tira-row">
+        <div class="tira-text">
+          <h3 class="tira-label">Luces de los lados</h3>
+          <p class="tira-hint">Las luces junto a la tecla que pulsas. Pueden ir apagadas, del mismo color o de otro.</p>
+        </div>
+        <div class="tira-choices">
+          {% for value, text in [('Off', 'Apagadas'), ('Main', 'Mismo color'), ('RGB', 'Otro color')] %}
+          <button type="button" class="seg-btn" :class="{ 'is-on': v.sidesMode === '{{ value }}' }" @click="setSides('{{ value }}')"
+                  :aria-pressed="v.sidesMode === '{{ value }}' ? 'true' : 'false'">{{ text }}</button>
+          {% endfor %}
+        </div>
+      </div>
+{{ colorRow('sidesColor', 'Color de las luces de los lados', 'El color de las dos luces vecinas.', "v.sidesMode === 'RGB'") }}
+    </section>
 
+    {# ---------------------------------------------------------- Sin tocar #}
+    <section class="tira-body" x-show="tab === 'anim'" style="display:none">
       <h2 class="tira-title">Animación cuando nadie toca</h2>
 {{ num('animation_delay', 'Empezar tras', 'Los minutos sin tocar antes de que salga la animación. 0 es no ponerla nunca.') }}
       <div class="tira-row tira-col">
@@ -244,7 +258,20 @@
           </template>
         </div>
       </div>
-{{ num('led_animation_brightness_percent', 'Brillo de la animación', 'Lo fuerte que brillan las luces durante la animación.') }}
+      <div class="tira-row tira-col">
+        <div class="tira-text">
+          <h3 class="tira-label">Velocidad de esta animación</h3>
+          <p class="tira-hint">Ahora: <b x-text="speedText()"></b>. El brillo es el mismo que el de las animaciones de la pantalla de inicio.</p>
+        </div>
+        <div class="tira-choices">
+          <template x-for="p in speedPresets" :key="p.id">
+            <button type="button" class="seg-btn" :class="{ 'is-on': v.animSpeed === p.id }" @click="setSpeed(p.id)"
+                    :aria-pressed="v.animSpeed === p.id ? 'true' : 'false'" x-text="p.label"></button>
+          </template>
+          <button type="button" class="seg-btn" :class="{ 'is-on': v.animSpeed === 'custom' }" @click="customSpeed()"
+                  :aria-pressed="v.animSpeed === 'custom' ? 'true' : 'false'">Otra…</button>
+        </div>
+      </div>
 
       <h2 class="tira-title">Horario de la animación</h2>
       <p class="tira-hint luz-note-line">Si pones horarios, la animación solo sale dentro de ellos. Sin horarios sale a cualquier hora.</p>
@@ -308,7 +335,7 @@
 
     {# ---------------------------------------------------------- Presets #}
     <section class="tira-body luz-presets" x-show="tab === 'presets'" style="display:none">
-      <p class="tira-hint luz-note-line">Un preset guarda el color, el efecto al pulsar y las animaciones. Para pasar presets a otro piano o bajarlos como archivo, usa la web antigua desde el ordenador.</p>
+      <p class="tira-hint luz-note-line">Un preset guarda el color, el efecto al pulsar y las animaciones. Para pasar presets a otro piano o bajarlos como archivo, usa la web antigua (Sistema → Ajustes).</p>
       <div class="luz-preset-actions">
         <button type="button" class="btn btn-accent" :disabled="!selected" @click="loadPreset()">Cargar</button>
         <button type="button" class="btn" :disabled="!selected" @click="overwritePreset()">Guardar encima</button>

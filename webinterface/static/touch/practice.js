@@ -23,6 +23,7 @@
   var LOAD_TIMEOUT_MS = 20000;   // loading stuck in 1-3 for longer than this -> error
   var STOP_TIMEOUT_MS = 5000;    // the engine thread must end within this after a stop
   var NO_START_MS = 3000;        // after EMPEZAR, the engine must be running within this
+  var CONTROLS_MS = 2000;        // the buttons go away this long after the last touch
   var DRAG_PX = 8;               // less than this is a tap, not a drag
   var TEMPO_MIN = 10;
   var TEMPO_MAX = 200;
@@ -104,6 +105,8 @@
     var begunAt = 0;            // when the live view began polling a run
     var idleTimer = null;
     var notesReady = Promise.resolve();  // settles when song_notes has answered
+    var controlsTimer = null;
+    var dragged = false;        // the click that ends a drag is not a tap
     var finger = null;          // {id, x, bar, on} while a finger is on the score or the song bar
 
     return {
@@ -120,6 +123,7 @@
       startPoint: 0,
       endPoint: 100,
       moreOpen: false,
+      controls: false,          // the buttons over the keyboard while playing
       starting: false,
       stopping: false,          // after a stop, until the engine thread has ended
       lengthText: "",           // song length, "2:35"
@@ -132,6 +136,8 @@
       sumMisses: 0,
       sumRecord: false,
       sumWaited: false,         // mode 0: hits and misses mean something
+      sumBest: 0,               // the record, this run included
+      sumStats: null,           // /touch/api/me/run: {plays, today, last_accuracy}
 
       // ------------------------------------------------------------ start-up
       init: function () {
@@ -184,8 +190,18 @@
       loaded: function () {
         var self = this;
         Promise.all([this.refreshStatus(), notesReady]).then(function () {
+          self.fitHands();
           if (self.phase === "loading") self.phase = "setup";
         });
+      },
+
+      /** The usual hand may have nothing to play in this song: both hands then, this time only. */
+      fitHands: function () {
+        var hand = this.hands;
+        if (!hand || !song || !(song.notes || []).length) return;
+        if (song.notes.some(function (n) { return Live.forHand(n, hand); })) return;
+        this.hands = 0;
+        queue = queue.then(function () { return T.api(settingUrl("change_hands", 0) + "&once=1"); });
       },
 
       /** Per-user, per-song values (the server reads them from the profile database). */
@@ -197,11 +213,11 @@
           self.hands = [0, 1, 2].indexOf(s.hands) >= 0 ? s.hands : 0;
           self.practice = [0, 1, 2].indexOf(s.practice) >= 0 ? s.practice : 0;
           self.tempo = clampTempo(s.set_tempo);
-          self.loop = !!Number(s.is_loop_active);
           self.wrongNotes = !!Number(s.show_wrong_notes);
           self.futureNotes = !!Number(s.show_future_notes);
           self.startPoint = Number(s.start_point) || 0;
           self.endPoint = s.end_point === undefined ? 100 : Number(s.end_point);
+          self.loop = !!Number(s.is_loop_active) && !self.isWholeSong();   // only a section repeats
         });
       },
 
@@ -285,7 +301,7 @@
           return first.then(function (res) {
             var failed = !res.ok ? res : !second.ok ? second : null;
             if (failed) T.toast(T.errorText(failed.data.error));  // one toast for both
-            return self.refreshStatus();
+            return self.refreshStatus().then(function () { self.fitHands(); });
           });
         });
       },
@@ -297,11 +313,15 @@
         this.starting = true;
         // Never start while an old engine thread is alive: it would play next to the new one.
         T.api(config.stateUrl).then(function (st) {
+          // Another screen (a tablet, the piano's own) has loaded its song meanwhile.
+          if (st.ok && st.data.song && st.data.song !== config.song) { window.location.reload(); return null; }
           if (!st.ok || st.data.busy) {
             self.starting = false;
             if (st.ok) self.waitIdle(); else T.toast(T.errorText("network"));
             return null;
           }
+          // The whole song ends, with its summary; only a section goes round and round.
+          if (self.isWholeSong()) self.setting("change_learning_loop", "false");
           // learn_midi returns at the natural end of the song with is_started_midi still
           // set, and start_learning_song would then do nothing: clear it first (the
           // thread is known to be gone, busy was false).
@@ -323,6 +343,7 @@
         seenRunning = false;
         this.score = 0;
         this.phase = "playing";
+        this.showControls();         // for a moment, to know they are there
         T.api("/touch/api/songs").then(function (res) {
           var mine = res.ok && (res.data.songs || []).filter(function (x) { return x.file === config.song; })[0];
           best = mine && mine.best ? Number(mine.best) || 0 : 0;
@@ -362,7 +383,7 @@
             // The engine stops at the end of the song (without loop), or from elsewhere
             // (another screen, an error): then back to the controls without a summary.
             if (seenRunning && !st.running) {
-              if ((st.idx || 0) >= (st.end_idx || 0) - 3) { self.finished(st); return; }
+              if (st.ended || (st.idx || 0) >= (st.end_idx || 0) - 3) { self.finished(st); return; }
               T.toast("La canción se ha parado.");
               self.stop();
               return;
@@ -397,11 +418,21 @@
         this.sumStars = stars(hits, waited ? misses : 0);
         this.sumScore = this.score;
         this.sumRecord = waited && this.score > 0 && this.score > best;
+        this.sumBest = Math.max(best, waited ? this.score : 0);
+        this.sumStats = null;
         this.phase = "summary";
+        var moved = st.from_idx !== undefined && st.from_idx !== st.start_idx;
+        if (st.practice !== 2) {     // listening is not playing
+          var self = this, run = { song: config.song, whole: startPoint <= 0 && endPoint >= 100 && !moved };
+          if (waited) { run.score = this.score; run.notes = hits; run.misses = misses; }
+          T.api("/touch/api/me/run", run).then(function (res) {
+            if (res.ok) self.sumStats = res.data;
+          }, function () { /* the summary goes without them */ });
+        }
         // Course progress (✓ in the catalog): silent on failure, the summary is unchanged.
         if (lessonPassed({ lesson: config.lesson, lessonHands: config.lessonHands, practice: st.practice,
           hands: st.hands, start: startPoint, end: endPoint, stars: this.sumStars,
-          moved: st.from_idx !== undefined && st.from_idx !== st.start_idx })) {
+          moved: moved })) {
           T.api("/touch/api/me/lesson", { song: config.song, stars: this.sumStars })
             .then(function () {}, function () {});
         }
@@ -411,7 +442,7 @@
         this.waitIdle();
       },
 
-      /** ■ Parar, or the engine stopped by itself mid-song: stop it and go back to the
+      /** ← and ■, or the engine stopped by itself mid-song: stop it and go back to the
           controls (no summary). */
       stop: function () {
         this.setting("stop_learning_song");
@@ -442,6 +473,23 @@
       /** For the unit tests: they have no page to draw on. */
       useLive: function (view) { live = view; },
 
+      // ------------------------------------------------------------ buttons
+      /** Show the buttons; they go away by themselves unless a finger is on them (hold). */
+      showControls: function (hold) {
+        var self = this;
+        clearTimeout(controlsTimer);
+        this.controls = true;
+        if (!hold) controlsTimer = setTimeout(function () { self.controls = false; }, CONTROLS_MS);
+      },
+      /** A tap on the score or the keyboard. */
+      tapScreen: function () {
+        if (dragged) { dragged = false; return; }
+        if (this.phase !== "playing") return;
+        if (!this.controls) { this.showControls(); return; }
+        clearTimeout(controlsTimer);
+        this.controls = false;
+      },
+
       /** Fingers on the score, or on the bar with the whole song (bar: true). */
       drag: function (type, e, bar) {
         if (!live) return;
@@ -449,6 +497,7 @@
         if (this.phase !== "playing" || this.staffError) return;
         if (type === "down") {
           if (finger) return;
+          dragged = false;
           finger = { id: e.pointerId, x: e.clientX, y: e.clientY, bar: !!bar, on: false };
           if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
           finger.box = bar ? e.currentTarget.getBoundingClientRect() : null;
@@ -464,10 +513,11 @@
         if (!finger.on) {
           if (!bar) {
             var dx = Math.abs(e.clientX - finger.x), dy = Math.abs(e.clientY - finger.y);
-            if (dy >= 16 && dy > 1.5 * dx) { finger = null; return; }   // up or down: the brightness
+            if (dy >= 16 && dy > 1.5 * dx) { finger = null; dragged = true; return; }   // up or down: the brightness
             if (dx < DRAG_PX || dx < dy) return;
           }
           finger.on = true;
+          dragged = !bar;
           live.grab();
           this.post("seek", { hold: true });
         }
@@ -507,6 +557,15 @@
       sumDetailText: function () {
         return countText(this.sumHits, "nota", "notas") + " · " + countText(this.sumMisses, "fallo", "fallos");
       },
+      accuracy: function () {
+        var total = this.sumHits + this.sumMisses;
+        return total ? Math.round(100 * this.sumHits / total) : 0;
+      },
+      lastTimeText: function () {
+        var last = this.sumStats && this.sumStats.last_accuracy;
+        return typeof last === "number" ? "La última vez: " + last + " %" : "Acierto";
+      },
+      bestText: function () { return formatScore(this.sumBest); },
       starText: function (k) { return k <= this.sumStars ? "★" : "☆"; },
       sumScoreText: function () { return formatScore(this.sumScore); },
 

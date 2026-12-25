@@ -23,20 +23,20 @@ http://<ip-de-la-pi>/touch
   cabecera abre «Mi perfil».
 - **Mi perfil** (sin PIN): 6 temas (Noche, Océano, Bosque, Atardecer, Violeta y Clásico)
   y 20 avatares (instrumentos y símbolos). Cada usuario cambia solo los suyos.
-- **⚙ Ajustes** (con PIN): abre el menú «Administración» (usuarios, colores de manos, luces,
+- **⚙ Ajustes** (con PIN): abre el menú «Administración» (usuarios, luces,
   canciones, tira LED, MIDI, red y sistema), con «Cambiar PIN» y «Salir de administración». Ver
   [Administración](#administración).
 
 ## Administración
 
-Zona de adultos de la pantalla: usuarios, colores de las manos, luces, canciones, tira LED,
+Zona de adultos de la pantalla: usuarios, luces, canciones, tira LED,
 MIDI, red y sistema. Los niños no pueden entrar sin el PIN.
 
 ### Cómo entrar y salir
 
 1. En «¿Quién va a tocar?», toca el ⚙ (Ajustes).
 2. Escribe el PIN.
-3. Aparece el menú «Administración» con ocho botones grandes: **Usuarios**, **Colores de manos**,
+3. Aparece el menú «Administración» con siete botones grandes: **Usuarios**,
    **Luces**, **Canciones**, **Tira LED**, **MIDI**, **Red** y **Sistema**. Abajo hay «Cambiar PIN» y
    «Salir de administración».
 
@@ -46,6 +46,8 @@ flecha ← del menú). Al reiniciar el programa o la Pi la sesión también se c
 el PIN.
 
 ### Colores de manos
+
+Están dentro de **Luces**, en «Color de cada mano».
 
 Cada usuario tiene su color para la mano izquierda y otro para la derecha. Toca el círculo
 de «Izquierda» o «Derecha» de ese usuario y elige un color de la paleta.
@@ -62,11 +64,11 @@ de «Izquierda» o «Derecha» de ese usuario y elige un color de la paleta.
 - **Brillo**: un solo control para las teclas y las animaciones, de 5 % a 100 % (− y + de 5 en 5). La tira
   está cerca de los ojos: el 100 % es solo el 20 % de lo que pueden dar las luces. Ese tope es fijo
   (`MAX_OUTPUT` en `lib/ledstrip.py`), no hay ajuste que lo cambie.
-- **Color de las teclas**: el color con el que se encienden las teclas al tocarlas. Al elegirlo se
-  **para cualquier animación** que esté en marcha. «Arcoíris» es el último círculo.
-- **Al pulsar teclas**: **Normal** o **Se desvanece** (la luz de la tecla se apaga poco a poco).
-- **Animaciones**: Arcoíris, Respirar, Fuegos artificiales, Aurora y Chimenea. «Parar animación»
-  la detiene.
+- **Color de cada mano**: los colores de cada usuario al practicar (ver «Colores de manos»).
+- **Color al tocar libremente**: el de las teclas cuando no hay ninguna canción. «Arcoíris» es el último
+  círculo. Al elegirlo se para cualquier animación.
+- **Al soltar la tecla**: **Normal** o **Se desvanece** (la luz se apaga poco a poco).
+- Las **animaciones** están en un solo sitio: el botón **Luces** de la pantalla de inicio.
 - **Apagar luces**: para las animaciones y apaga la tira. Si tienes configurada la luz de fondo,
   esa **sigue encendida**.
 
@@ -108,7 +110,7 @@ Cada botón pide confirmación. Si algo falla, un mensaje lo dice en pantalla.
 ### Tira LED
 
 Cómo está montada la tira: sentido de la tira, **alineado con las teclas** (automático, con
-asistente paso a paso, y ajustes por tecla), luz de fondo y luces de los lados, pin de datos,
+asistente paso a paso, y ajustes por tecla), pin de datos,
 consumo estimado y «Limpiar la tira». Cada ajuste lleva debajo una línea que explica para qué
 sirve. Los cambios se aplican al momento; si el programa rechaza un valor, la pantalla avisa y
 vuelve a mostrar el valor real.
@@ -131,9 +133,9 @@ disponible» en lugar de fallar.
 
 ### Luces avanzadas («Más opciones»)
 
-En **Luces**, el botón «Más opciones» abre los ajustes que antes solo estaban en la web antigua:
-cómo se colorean las luces (colores y zonas, escala), qué hace la luz al pulsar, velocidad de las
-animaciones, la animación de cuando nadie toca (con horarios) y el ahorro de pantalla.
+En **Luces**, el botón «Más opciones» abre lo que casi nunca hace falta, en cinco pestañas: **Color**
+(zonas, escala…), **Al pulsar**, **Fondo y lados** (luz de fondo y luces de los lados), **Sin tocar** (la
+animación de cuando nadie toca, sus horarios y el ahorro de pantalla) y **Presets**.
 
 ### Sistema
 
@@ -148,7 +150,8 @@ La pantalla Sistema tiene cuatro pestañas:
 
 ### La web antigua está escondida
 
-La interfaz web original ya **no se ve** para los niños: cualquier dirección suya (`/`, `/home`,
+La interfaz web original ya **no se ve**: la dirección del piano (`/`) abre siempre estas pantallas. Para los
+niños, cualquier otra dirección suya (`/home`,
 `/songs`…) sin sesión de adulto vuelve a «¿Quién va a tocar?» (o a crear el PIN si aún no hay).
 Solo se llega desde **Administración → Sistema → Ajustes → Web antigua → Abrir**, con el PIN. Allí
 solo quedan lo que no está en la pantalla táctil: **grabar, metrónomo, secuencias**, importar y
@@ -297,13 +300,18 @@ opciones y después se toca.
 - **Velocidad**: botones − y + (de 10 en 10, entre 10 % y 200 %). Para aprender, empieza despacio.
 - **Tramo**: dice qué parte se toca. Se marca con las banderitas mientras suena (ver abajo).
   - **Toda la canción** quita el tramo.
-  - **Bucle** repite sin parar el tramo, o la canción entera si no hay tramo.
+  - **Bucle** repite sin parar el tramo marcado. La canción entera no se repite sola: al acabar
+    sale el resumen.
 - **Ayudas**:
   - **Notas falladas**: si pulsas una tecla equivocada, se enciende en rojo.
   - **Notas siguientes**: las notas que vienen aparecen poco a poco, en la pantalla y en la tira, con el
     color de su mano pero más suaves. Las de ahora se ven a plena luz.
   - **Nombres de notas**: Do, Re, Mi… escritos dentro de cada nota de la partitura.
 - **▶ EMPEZAR** arranca la canción.
+
+La mano, el modo, las notas falladas, las notas siguientes y los nombres de notas se guardan para cada
+usuario y valen para **todas las canciones**: se eligen una vez. La velocidad y el tramo son de cada
+canción. Si una canción no tiene notas para la mano elegida, esa vez se abre con «Ambas».
 
 Mientras suena la canción:
 
@@ -314,6 +322,24 @@ Mientras suena la canción:
   Lleva el final a la línea y pulsa **Fin**: el trozo se repite sin parar. Las dos banderitas se ven
   en la partitura y el trozo queda marcado en la barra. Para cambiar una, vuelve a marcarla en otro
   sitio. **Quitar** borra las dos.
+
+Mientras tocas, la partitura ocupa toda la pantalla y las notas salen lo más grandes que permite la
+canción. **Toca una vez la pantalla** para ver los botones (parar, velocidad, banderitas…), que tapan el
+teclado y no la partitura. Se van solos a los 2 segundos sin tocarlos, o con otro toque.
+
+### Música: el piano toca solo
+
+En la pantalla de inicio, el botón **Música** abre el reproductor. Elige **Todas**, un género o una de
+tus listas y toca **Reproducir**: el piano las toca una tras otra. Abajo están pausa, anterior,
+siguiente, **aleatorio**, **repetir** y el volumen. Para hacer una lista, toca **+** en una canción. Las
+listas son de todos los usuarios. La música sigue al salir de esa pantalla (también con las luces de
+ambiente) y se para cuando alguien abre una canción para practicar.
+
+### Una tablet como pantalla
+
+Desde un móvil, tablet u ordenador, la biblioteca tiene el botón **Tocar aquí** (y **Tocar esta canción
+aquí** al elegir una): se abren las mismas pantallas del piano en ese aparato, sin PIN. Usa una sola
+pantalla a la vez para practicar: el piano solo puede llevar una canción.
 
 ### Brillo de la pantalla
 
@@ -328,17 +354,19 @@ gesto mueve la lista: hazlo en la parte de arriba. Solo funciona en la pantalla 
   de lectura**. Las notas tienen el color de su mano, igual que las luces; las que aciertas se
   ponen en verde y las que fallas en rojo.
 - **Mini-teclado** debajo, para ver qué teclas hay que pulsar.
-- **Barra inferior**: **■ Parar**, **←** (salir a las canciones; también para la canción),
+- **Botones** (salen al tocar la pantalla una vez): **■ Parar**, **←** (para y vuelve a los ajustes de la canción),
   velocidad (− y +), progreso, puntos y **combo** (aciertos seguidos).
 - Si la partitura no se puede dibujar, la pantalla avisa y puedes seguir con las luces del piano.
 
 ### Al terminar
 
 Sale un resumen con hasta 3 estrellas, los puntos, las notas acertadas y los fallos, y a veces
-«¡Nuevo récord!». Botones:
+«¡Nuevo récord!». Debajo, las estadísticas: el acierto (y el de la última vez), tu récord, las veces que
+has tocado la canción entera y las canciones que llevas hoy. Si solo escuchas, no cuenta. Botones:
 
 - **Otra vez**: vuelve a empezar la canción.
 - **Elegir otra**: vuelve al catálogo.
+- **Cambiar ajustes**: vuelve a los ajustes de esta canción.
 - **Ver mis fallos**: enseña la partitura con una ✕ en cada fallo; arrástrala con el dedo para
   recorrerla. Se desactiva si no hubo fallos.
 

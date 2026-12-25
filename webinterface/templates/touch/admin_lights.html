@@ -1,10 +1,6 @@
 {% extends "touch/base.html" %}
 {% import "touch/_icons.html" as icons %}
 {% block title %}Administración · Luces{% endblock %}
-{% macro anim(id, label) %}
-        <button type="button" class="light-tile" :class="{ 'is-on': animation === '{{ id }}' }"
-                @click="animate('{{ id }}')" :aria-pressed="animation === '{{ id }}' ? 'true' : 'false'">{{ label }}</button>
-{% endmacro %}
 {% block body %}
 <script src="{{ url_for('static', filename='touch/lights.js') }}"></script>
 <main class="screen lights" x-data="adminLights()" data-palette="{{ palette|tojson|forceescape }}" x-init="init()">
@@ -18,7 +14,7 @@
   <div class="lights-body" x-show="ready" style="display:none">
     <div class="lights-row two">
       <section class="lights-card">
-        <h2 class="lights-title">Brillo</h2>
+        <h2 class="lights-title">Brillo al tocar</h2>
         <div class="bright-row">
           <button type="button" class="btn btn-round" @click="step(-5)" :disabled="brightness <= 5" aria-label="Menos brillo">{{ icons.minus() }}</button>
           <span class="bright-value"><span x-text="brightness"></span> %</span>
@@ -26,16 +22,13 @@
         </div>
       </section>
       <section class="lights-card">
-        <h2 class="lights-title">Al pulsar teclas</h2>
-        <div class="mode-pair">
-          <button type="button" class="seg-btn" :class="{ 'is-on': lightMode === 'Normal' }" @click="setMode('Normal')">Normal</button>
-          <button type="button" class="seg-btn" :class="{ 'is-on': lightMode === 'Fading' }" @click="setMode('Fading')">Se desvanece</button>
-        </div>
+        <h2 class="lights-title">Al practicar canciones</h2>
+        <a class="btn lights-hands" href="/touch/admin/colores">{{ icons.palette() }} Color de cada mano</a>
       </section>
     </div>
 
     <section class="lights-card">
-      <h2 class="lights-title">Color de las teclas</h2>
+      <h2 class="lights-title">Color al tocar libremente</h2>
       <div class="swatch-grid">
         <template x-for="c in colors" :key="c.hex">
           <button type="button" class="swatch" :class="{ 'is-current': color === c.hex }"
@@ -51,20 +44,17 @@
       </div>
     </section>
 
-    <div class="lights-row bottom">
-    <section class="lights-card">
-      <h2 class="lights-title">Animaciones</h2>
-      <div class="light-grid">
-{{ anim('rainbow', 'Arcoíris') }}
-{{ anim('breathing', 'Respirar') }}
-{{ anim('fireworks', 'Fuegos artificiales') }}
-{{ anim('aurora', 'Aurora') }}
-{{ anim('fireplace', 'Chimenea') }}
-        <button type="button" class="light-tile is-stop" @click="animate('stop')">{{ icons.stop() }} Parar animación</button>
-      </div>
-    </section>
-    <button type="button" class="lights-off" @click="lightsOff()">{{ icons.power() }} <span>Apagar luces</span></button>
+    <div class="lights-row two">
+      <section class="lights-card">
+        <h2 class="lights-title">Al soltar la tecla</h2>
+        <div class="mode-pair">
+          <button type="button" class="seg-btn" :class="{ 'is-on': lightMode === 'Normal' }" @click="setMode('Normal')">Normal</button>
+          <button type="button" class="seg-btn" :class="{ 'is-on': lightMode === 'Fading' }" @click="setMode('Fading')">Se desvanece</button>
+        </div>
+      </section>
+      <button type="button" class="lights-off" @click="lightsOff()">{{ icons.power() }} <span>Apagar luces</span></button>
     </div>
+    <p class="lights-note">Las animaciones, con su velocidad y su brillo, están en la pantalla de inicio, en el botón «Luces».</p>
   </div>
 </main>
 {% endblock %}

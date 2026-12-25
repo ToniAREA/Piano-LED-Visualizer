@@ -34,6 +34,11 @@
     invalid_field: "Algún dato no es válido",
     catalog_error: "No se pudo guardar el catálogo",
     bad_name: "Cambia el nombre del archivo: no puede llevar & # % + ' \"",
+    list_exists: "Ya hay una lista con ese nombre",
+    list_limit: "Ya hay demasiadas listas. Borra alguna",
+    no_list: "Esa lista ya no existe",
+    no_songs: "Aquí no hay canciones todavía",
+    busy: "Alguien está practicando ahora",
     network: "No hay conexión con el piano. Prueba otra vez"
   };
 
@@ -698,7 +703,14 @@
         el.classList.add("is-chosen");
         var self = this;
         api("/touch/api/select", { profile_id: id }).then(function (res) {
-          if (res.ok) { setTimeout(function () { window.location.href = "/touch/canciones"; }, 260); return; }
+          if (res.ok) {
+            // ?cancion=…: the library sent us here to play that song
+            var song = new URLSearchParams(window.location.search).get("cancion");
+            setTimeout(function () {
+              window.location.href = song ? "/touch/practica?song=" + encodeURIComponent(song) : "/touch/canciones";
+            }, 260);
+            return;
+          }
           self.busy = false;
           el.classList.remove("is-chosen");
           if (res.data.error === "not_found") { window.location.reload(); return; }
@@ -953,16 +965,13 @@
       brightness: 50,
       color: null,       // "RRGGBB", "rainbow" or null (nothing chosen / unknown)
       lightMode: null,   // "Normal" | "Fading" | null
-      animation: null,   // id of the animation started from this page
       backlight: 0,      // backlight_brightness: what "Apagar luces" leaves lit
       _bright: null,
       init: function () {
         var self = this;
         this.colors = lightColors(this.$el);
         this._bright = PLVLights.serialSender(function (v) {
-          return self.setting("brightness", v).then(function (ok) {
-            return ok ? self.setting("led_animation_brightness_percent", v) : false;
-          });
+          return self.setting("brightness", v);     // the animations have their own, on the home screen
         }, function () { self.load(); });
         adminPageInit(this, this.load);
       },
@@ -990,11 +999,7 @@
         return this.send("/api/change_setting?setting_name=" + name + "&value=" + encodeURIComponent(value));
       },
       stopAnimation: function () {
-        var self = this;
-        return this.send("/api/start_animation?name=stop").then(function (ok) {
-          if (ok) self.animation = null;
-          return ok;
-        });
+        return this.send("/api/start_animation?name=stop");
       },
       step: function (delta) {
         var next = PLVLights.stepBrightness(this.brightness, delta);
@@ -1018,12 +1023,6 @@
       setMode: function (mode) {
         var self = this;
         this.setting("light_mode", mode).then(function (ok) { if (ok) self.lightMode = mode; });
-      },
-      animate: function (id) {
-        var self = this;
-        this.send("/api/start_animation?name=" + encodeURIComponent(id)).then(function (ok) {
-          if (ok) self.animation = id === "stop" ? null : id;
-        });
       },
       lightsOff: function () {
         var self = this;

@@ -125,7 +125,7 @@ test("readSettings validates and reads every part", () => {
     led_color: "ff8000", rainbow_colormap: "Pastel", fadingspeed: "2000", velocity_speed: "3000",
     pedal_speed: "4000"
   }, { led_animation: "Aurora", led_animation_speed: "250", led_animation_delay: "5",
-       led_animation_brightness_percent: 70, idle_timeout_minutes: "10",
+        idle_timeout_minutes: "10",
        idle_animation_schedule: [{ startTime: "20:00", endTime: "22:00", days: [0] }] });
   assert.equal(s.colorMode, "Multicolor");
   assert.equal(s.lightMode, "Pulse");
@@ -143,7 +143,6 @@ test("readSettings validates and reads every part", () => {
   assert.equal(s.animSpeed, "custom");
   assert.equal(s.animSpeedMs, 250);
   assert.equal(s.animation_delay, 5);
-  assert.equal(s.led_animation_brightness_percent, 70);
   assert.equal(s.schedule.length, 1);
   assert.equal(L.speedLabel(s), "Personalizada (250 ms)");
 });
@@ -164,4 +163,12 @@ test("every palette entry is a valid colour", () => {
   for (const c of L.PALETTE) assert.equal(L.hexOf(c.hex), c.hex);
   assert.equal(L.inkFor("FFFFFF"), "#14182e");
   assert.equal(L.inkFor("0000FF"), "#ffffff");
+});
+
+test("background light and side lights are read here", () => {
+  const s = L.readSettings({ backlight_brightness: "40", backlight_color: "#FFaa00", disable_backlight_on_idle: "1",
+    sides_color_mode: "RGB", sides_color: "#00ff00" }, {});
+  assert.deepEqual([s.backlight_brightness, s.backlightColor, s.idleOff, s.sidesMode, s.sidesColor],
+    [40, "FFAA00", true, "RGB", "00FF00"]);
+  assert.equal(L.readSettings({}, {}).sidesMode, "Off");
 });

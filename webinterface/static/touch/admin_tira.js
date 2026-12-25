@@ -9,7 +9,6 @@
     leds_per_meter: { setting: "leds_per_meter", min: 1,    max: 255,  dec: 0, step: 1,   big: 10 },
     shift:          { setting: "shift",          min: -255, max: 255,  dec: 0, step: 1,   big: 10 },
     gamma:          { setting: "led_gamma",      min: 0.1,  max: 10,   dec: 1, step: 0.1, big: 1 },
-    backlight:      { setting: "backlight_brightness", min: 0, max: 100, dec: 0, step: 5, big: 20 },
     // Power estimate (read from /api/get_led_power). The backend only checks «is a number»; these ranges are sensible limits.
     ma_per_channel: { setting: "led_ma_per_channel", min: 1, max: 60, dec: 0, step: 1,   big: 0, power: true },
     idle_ma:        { setting: "led_idle_ma",        min: 0, max: 10, dec: 1, step: 0.5, big: 0, power: true },
@@ -88,7 +87,6 @@
   function readSettings(d) {
     d = d || {};
     var skipped = ["None", "Normal", "Finger-based"].indexOf(d.skipped_notes) >= 0 ? d.skipped_notes : "None";
-    var sides = ["Off", "Main", "RGB"].indexOf(d.sides_color_mode) >= 0 ? d.sides_color_mode : "Off";
     var pin = PINS.indexOf(String(d.led_pin)) >= 0 ? String(d.led_pin) : "";
     return {
       led_count: clamp(toInt(d.led_count, 176), FIELDS.led_count.min, FIELDS.led_count.max),
@@ -96,11 +94,6 @@
       shift: clamp(toInt(d.led_shift, 0), FIELDS.shift.min, FIELDS.shift.max),
       reverse: toInt(d.led_reverse, 0) === 1 ? 1 : 0,
       gamma: clamp(round(toFloat(d.led_gamma, 1), 1), FIELDS.gamma.min, FIELDS.gamma.max),
-      backlight: clamp(toInt(d.backlight_brightness, 0), 0, 100),
-      backlightColor: hexOf(d.backlight_color),
-      idleOff: String(d.disable_backlight_on_idle) === "1",
-      sidesMode: sides,
-      sidesColor: hexOf(d.sides_color),
       skipped: skipped,
       pin: pin,
       offsets: parseOffsets(d.note_offsets),
@@ -365,13 +358,6 @@
         this.queue(function () { return self.setting(setting, value); }).then(function (ok) {
           if (!ok) { self.v[key] = before; self.failed(); }
         });
-      },
-      setIdleOff: function (on) {
-        var self = this;
-        if (this.v.idleOff === on) return;
-        this.v.idleOff = on;
-        this.queue(function () { return self.setting("disable_backlight_on_idle", on ? "true" : "false"); })
-          .then(function (ok) { if (!ok) self.failed(); });
       },
       pickColor: function (key, setting, c) {
         var self = this;

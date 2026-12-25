@@ -14,7 +14,15 @@ class ProfileManager:
         favorites(profile_id INTEGER, song_name TEXT, UNIQUE(profile_id, song_name))
         lesson_progress(profile_id INTEGER, song_name TEXT, stars INTEGER, passed_at TEXT,
                         UNIQUE(profile_id, song_name))
+        practice_defaults(profile_id PK, practice, hands, wrong_notes, future_notes): the settings
+                        a user keeps from song to song; NULL until chosen for the first time
+        playlists(id, name), playlist_songs(playlist_id, song_name): lists of the music player, the
+                        same for everybody
+        practice_runs(profile_id, song_name, played_at, score, notes, misses): whole songs played
     """
+
+    # Chosen in one song, used in all of them. Speed and section stay with each song.
+    SHARED_SETTINGS = ("practice", "hands", "wrong_notes", "future_notes")
 
     THEMES = ('noche', 'oceano', 'bosque', 'atardecer', 'caramelo', 'clasico')
     AVATARS = (
@@ -141,6 +149,38 @@ class ProfileManager:
                 )
                 """
             )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS practice_defaults (
+                    profile_id INTEGER PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+                    practice INTEGER, hands INTEGER, wrong_notes INTEGER, future_notes INTEGER
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS practice_runs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+                    song_name TEXT NOT NULL,
+                    played_at TEXT NOT NULL,
+                    score INTEGER, notes INTEGER, misses INTEGER
+                )
+                """
+            )
+            cur.execute("CREATE TABLE IF NOT EXISTS playlists "
+                        "(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)")
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS playlist_songs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+                    song_name TEXT NOT NULL,
+                    UNIQUE(playlist_id, song_name)
+                )
+                """
+            )
+            cur.execute("CREATE INDEX IF NOT EXISTS practice_runs_song ON practice_runs(profile_id, song_name)")
             # Migration: note names in the note heads, on by default (Phase 2)
             cur.execute("PRAGMA table_info(profile_prefs)")
             if "note_names" not in {r[1] for r in cur.fetchall()}:
@@ -302,6 +342,80 @@ class ProfileManager:
             cur.execute("SELECT song_name, stars FROM lesson_progress WHERE profile_id=?", (profile_id,))
             return {r[0]: int(r[1]) for r in cur.fetchall()}
 
+    # --------------- Lists of the music player ---------------
+    MAX_PLAYLISTS = 30
+
+    def get_playlists(self) -> List[Dict]:
+        with self._lock, self._connect() as conn:
+            cur = conn.cursor()
+            lists = [{"id": r[0], "name": r[1], "songs": []} for r in cur.execute(
+                "SELECT id, name FROM playlists ORDER BY name COLLATE NOCASE").fetchall()]
+            by_id = {p["id"]: p for p in lists}
+            for pid, song in cur.execute("SELECT playlist_id, song_name FROM playlist_songs ORDER BY id"):
+                by_id[pid]["songs"].append(song)
+        return lists
+
+    def save_playlist(self, name: str, playlist_id: Optional[int] = None) -> int:
+        """A new list, or a new name for one. ValueError: empty, too_long, list_exists, list_limit, no_list."""
+        name = " ".join((name or "").split())
+        if not name:
+            raise ValueError("empty")
+        if len(name) > self.MAX_NAME_LENGTH:
+            raise ValueError("too_long")
+        with self._lock, self._connect() as conn:
+            cur = conn.cursor()
+            rows = cur.execute("SELECT id, name FROM playlists").fetchall()
+            if any(r[1].casefold() == name.casefold() and r[0] != playlist_id for r in rows):
+                raise ValueError("list_exists")
+            if playlist_id is None:
+                if len(rows) >= self.MAX_PLAYLISTS:
+                    raise ValueError("list_limit")
+                cur.execute("INSERT INTO playlists(name) VALUES(?)", (name,))
+                playlist_id = cur.lastrowid
+            elif playlist_id not in {r[0] for r in rows}:
+                raise ValueError("no_list")
+            else:
+                cur.execute("UPDATE playlists SET name=? WHERE id=?", (name, playlist_id))
+            conn.commit()
+        return playlist_id
+
+    def delete_playlist(self, playlist_id: int) -> None:
+        with self._lock, self._connect() as conn:
+            conn.execute("DELETE FROM playlists WHERE id=?", (playlist_id,))
+            conn.commit()
+
+    def set_in_playlist(self, playlist_id: int, song_name: str, on: bool) -> None:
+        with self._lock, self._connect() as conn:
+            if not conn.execute("SELECT 1 FROM playlists WHERE id=?", (playlist_id,)).fetchone():
+                raise ValueError("no_list")
+            if on:
+                conn.execute("INSERT OR IGNORE INTO playlist_songs(playlist_id, song_name) VALUES(?,?)",
+                             (playlist_id, song_name))
+            else:
+                conn.execute("DELETE FROM playlist_songs WHERE playlist_id=? AND song_name=?",
+                             (playlist_id, song_name))
+            conn.commit()
+
+    def add_run(self, profile_id: int, song_name: str, score=None, notes=None, misses=None) -> None:
+        """A whole song played to its end; score, notes and misses only where they are counted."""
+        with self._lock, self._connect() as conn:
+            conn.execute("INSERT INTO practice_runs(profile_id, song_name, played_at, score, notes, misses) "
+                         "VALUES(?,?,datetime('now'),?,?,?)", (profile_id, song_name, score, notes, misses))
+            conn.commit()
+
+    def get_run_stats(self, profile_id: int, song_name: str) -> Dict:
+        """plays of this song, songs played today, and the accuracy (0-100) of the last counted run."""
+        with self._lock, self._connect() as conn:
+            cur = conn.cursor()
+            plays = cur.execute("SELECT COUNT(*) FROM practice_runs WHERE profile_id=? AND song_name=?",
+                                (profile_id, song_name)).fetchone()[0]
+            today = cur.execute("SELECT COUNT(*) FROM practice_runs WHERE profile_id=? AND "
+                                "date(played_at,'localtime')=date('now','localtime')", (profile_id,)).fetchone()[0]
+            last = cur.execute("SELECT notes, misses FROM practice_runs WHERE profile_id=? AND song_name=? "
+                               "AND notes > 0 ORDER BY id DESC LIMIT 1", (profile_id, song_name)).fetchone()
+        return {"plays": plays, "today": today,
+                "last_accuracy": round(100 * last[0] / (last[0] + last[1])) if last else None}
+
     def get_profiles(self) -> List[Dict]:
         with self._lock, self._connect() as conn:
             cur = conn.cursor()
@@ -409,12 +523,17 @@ class ProfileManager:
                 "SELECT loop, practice, tempo, hands, mute_hands, wrong_notes, future_notes, mistakes, start, end, lh_color, rh_color, prev_lh_color, prev_rh_color, lh_active, rh_active FROM learning_settings WHERE profile_id=? AND song_name=?",
                 (profile_id, song_name)
             )
-        row = cur.fetchone()
+            row = cur.fetchone()
+            shared = cur.execute("SELECT practice, hands, wrong_notes, future_notes FROM practice_defaults "
+                                 "WHERE profile_id=?", (profile_id,)).fetchone()
         if row:
             ret_dict = {"loop": row[0], "practice": row[1], "tempo": row[2], "hands": row[3], "mute_hands": row[4], "wrong_notes": row[5], "future_notes": row[6], "mistakes": row[7], "start": row[8], "end": row[9], "lh_color": row[10], "rh_color": row[11], "prev_lh_color": row[12], "prev_rh_color": row[13], "lh_active": row[14], "rh_active": row[15]}
         else:
             logger.warning(f"No learning section found for profile {profile_id} and song {song_name}. Returning defaults.")
             ret_dict = {"loop": 1, "practice": 0, "tempo": 100, "hands": 0, "mute_hands": 0, "wrong_notes": 1, "future_notes": 0, "mistakes": 0, "start": 0, "end": 100, "lh_color": 5, "rh_color": 0, "prev_lh_color": 0, "prev_lh_color": 0, "lh_active": 1, "rh_active": 1}
+        for key, value in zip(self.SHARED_SETTINGS, shared or ()):
+            if value is not None:
+                ret_dict[key] = value
         return ret_dict
 
     def update_learning_setting(self, profile_id: int, song_name: str, key: str, val: int) -> bool:
@@ -436,6 +555,9 @@ class ProfileManager:
                 (val, profile_id, song_name)
             )
             changed = cur.rowcount > 0
+            if key in self.SHARED_SETTINGS:
+                cur.execute(f"INSERT INTO practice_defaults(profile_id, {key}) VALUES(?,?) "
+                            f"ON CONFLICT(profile_id) DO UPDATE SET {key}=excluded.{key}", (profile_id, val))
             conn.commit()
         return changed
 
@@ -444,7 +566,8 @@ class ProfileManager:
         lesson progress)."""
         with self._lock, self._connect() as conn:
             cur = conn.cursor()
-            for table in ("highscores", "learning_settings", "favorites", "lesson_progress"):
+            for table in ("highscores", "learning_settings", "favorites", "lesson_progress",
+                          "practice_runs", "playlist_songs"):
                 cur.execute(f"DELETE FROM {table} WHERE song_name=?", (song_name,))
             conn.commit()
 
@@ -455,7 +578,8 @@ class ProfileManager:
             cur = conn.cursor()
             cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
             tables = {r[0] for r in cur.fetchall()}
-            for table in ("highscores", "learning_settings", "favorites", "lesson_progress"):
+            for table in ("highscores", "learning_settings", "favorites", "lesson_progress",
+                          "practice_runs", "playlist_songs"):
                 if table not in tables:  # lesson_progress arrives with a later phase
                     continue
                 cur.execute(f"PRAGMA table_info({table})")

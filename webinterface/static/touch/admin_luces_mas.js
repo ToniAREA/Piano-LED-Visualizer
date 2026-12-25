@@ -1,6 +1,6 @@
 /* Admin «Luces avanzadas» page (/touch/admin/luces/mas). Pure helpers first
    (tests/js/admin_luces_mas.test.mjs), then the Alpine component adminLucesMas(), which needs
-   window.Touch from touch.js. Sections: Color · Al pulsar · Animaciones · Presets. */
+   window.Touch from touch.js. Sections: Color · Al pulsar · Fondo y lados · Sin tocar · Presets. */
 (function (root) {
   "use strict";
 
@@ -99,7 +99,9 @@
     gradStart:  { setting: "gradient_start_color",   from: "gradient_start_color",   label: "Color del principio" },
     gradEnd:    { setting: "gradient_end_color",     from: "gradient_end_color",     label: "Color del final" },
     inScale:    { setting: "key_in_scale_color",     from: "key_in_scale_color",     label: "Color de las teclas de la escala" },
-    notInScale: { setting: "key_not_in_scale_color", from: "key_not_in_scale_color", label: "Color de las demás teclas" }
+    notInScale: { setting: "key_not_in_scale_color", from: "key_not_in_scale_color", label: "Color de las demás teclas" },
+    backlightColor: { setting: "backlight_color", from: "backlight_color", label: "Color de la luz de fondo" },
+    sidesColor: { setting: "sides_color",          from: "sides_color",            label: "Color de las luces de los lados" }
   };
 
   // Numbers. `unit` is how it is shown; `to(v)` makes the value the server wants, `fromRaw(raw)`
@@ -125,7 +127,7 @@
     pulse_flicker_speed: { min: 0.1, max: 20, dec: 1, step: 0.1, big: 1, unit: "Hz",
       fromRaw: function (raw) { return round(Number(raw) / TWO_PI, 1); },
       to: function (v) { return round(v * TWO_PI, 4); } },
-    led_animation_brightness_percent: { min: 1, max: 100, dec: 0, step: 5, big: 20, unit: "%" },
+    backlight_brightness: { min: 0, max: 100, dec: 0, step: 5, big: 20, unit: "%" },
     animation_delay: { min: 0, max: 9999, dec: 0, step: 1, big: 10, unit: "min" },
     idle_timeout_minutes: { min: 1, max: 9999, dec: 0, step: 1, big: 10, unit: "min" },
     screensaver_delay: { min: 0, max: 9999, dec: 0, step: 1, big: 10, unit: "min" },
@@ -137,7 +139,7 @@
     speed_max_notes: 18, speed_period_in_seconds: 0.8,
     fading_speed: 1000, velocity_speed: 1000, pedal_speed: 1000, pulse_animation_speed: 1000,
     pulse_animation_distance: 10, pulse_flicker_strength: 5, pulse_flicker_speed: 30,
-    led_animation_brightness_percent: 50, animation_delay: 0, idle_timeout_minutes: 10,
+    backlight_brightness: 0, animation_delay: 0, idle_timeout_minutes: 10,
     screensaver_delay: 10, screen_off_delay: 60
   };
   // Name of the field in /api/get_settings (or /api/get_idle_animation_settings) when it differs.
@@ -344,6 +346,8 @@
       multicolor: readMulticolor(d.multicolor, d.multicolor_range),
       iteration: String(d.multicolor_iteration) === "1" || d.multicolor_iteration === true,
       scaleKey: clamp(parseInt(d.scale_key, 10) || 0, 0, 23),
+      sidesMode: ["Off", "Main", "RGB"].indexOf(d.sides_color_mode) >= 0 ? d.sides_color_mode : "Off",
+      idleOff: String(d.disable_backlight_on_idle) === "1" || d.disable_backlight_on_idle === true,
       idleType: "Rainbow", animSpeed: "Medium", animSpeedMs: null, schedule: []
     };
     Object.keys(COLOR_FIELDS).forEach(function (k) { v[k] = hexOf(d[COLOR_FIELDS[k].from]) || "FFFFFF"; });
@@ -353,7 +357,6 @@
     Object.keys(FIELDS).forEach(function (k) {
       var raw = d[RAW_NAME[k] || k];
       if (raw === undefined) raw = idle[RAW_NAME[k] || k];
-      if (raw === undefined && k === "led_animation_brightness_percent") raw = idle.led_animation_brightness_percent;
       v[k] = fieldValue(k, raw);
     });
     var type = idle.led_animation;
@@ -460,6 +463,14 @@
 
       // ------------------------------------------------------------ choices
       showParam: function (id) { return visibleParams(this.v.colorMode).indexOf(id) >= 0; },
+      setSides: function (id) { this.choose("sidesMode", "sides_color_mode", id); },
+      setIdleOff: function (on) {
+        var self = this;
+        if (this.v.idleOff === on) return;
+        this.v.idleOff = on;
+        this.queue(function () { return self.setting("disable_backlight_on_idle", on ? "true" : "false"); })
+          .then(function (ok) { if (!ok) self.failed(); });
+      },
       showLight: function (id) { return lightParams(this.v.lightMode).indexOf(id) >= 0; },
       modeText: function () { return MODE_TEXT[this.v.colorMode]; },
       lightText: function () { return LIGHT_TEXT[this.v.lightMode]; },

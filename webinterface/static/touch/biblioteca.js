@@ -409,6 +409,13 @@
       onKey: function (e) {
         if (e.key === "Escape" && !e.defaultPrevented && !this.work) this.choose([]);
       },
+      /** Play here: this tablet or computer becomes the screen of the piano. The adult session ends. */
+      playHere: function (file) {
+        this.stop();
+        T.api("/touch/api/admin/logout", {}).then(function () {
+          window.location.href = "/touch" + (file ? "?cancion=" + encodeURIComponent(file) : "");
+        });
+      },
       leave: function () {
         this.stop();
         T.api("/touch/api/admin/logout", {}).then(function () { window.location.reload(); });  // asks for the PIN

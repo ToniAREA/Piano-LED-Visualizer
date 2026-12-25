@@ -1506,6 +1506,8 @@ def change_setting():
         value = int(value)
         app_state.learning.hands = value
         app_state.learning.hands = clamp(app_state.learning.hands, 0, len(app_state.learning.handsList) - 1)
+        if request.args.get("once"):     # this song has nothing for the usual hand: not a choice
+            return jsonify(success=True)
         # Update tempo for current song
         try:
             profile_id = getattr(app_state, 'current_profile_id', None)

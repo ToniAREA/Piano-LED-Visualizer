@@ -1,0 +1,75 @@
+{% extends "touch/base.html" %}
+{% import "touch/_icons.html" as icons %}
+{% block title %}Música{% endblock %}
+{% block body_class %}player-page{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='touch/player.js') }}"></script>{% endblock %}
+{% block body %}
+{# Titles, composers and list names come from users: only bound with x-text. #}
+<main class="screen player" x-data='playerPage({{ cfg | tojson }})' x-init="init()">
+  <header class="topbar">
+    <a class="btn btn-round btn-ghost" href="{{ url_for('touch_home') }}" aria-label="Volver">{{ icons.back() }}</a>
+    <div class="grow"><h1 class="hello">Música</h1></div>
+    <button type="button" class="btn" @click="newList()">{{ icons.plus() }} Nueva lista</button>
+  </header>
+
+  <div class="mus-body">
+    <nav class="mus-sources" aria-label="Qué escuchar">
+      <template x-for="s in sources" :key="s.key">
+        <button type="button" class="mus-source" :class="{ on: s.key === picked, own: s.kind === 'list' }" @click="pick(s.key)"
+                :aria-pressed="s.key === picked ? 'true' : 'false'"><span x-text="s.name"></span><small x-text="s.count"></small></button>
+      </template>
+    </nav>
+    <section class="mus-songs">
+      <div class="mus-actions" x-show="state === 'ready'" style="display:none">
+        <button type="button" class="btn btn-accent mus-go" @click="play(null)" :disabled="!visible.length">{{ icons.play() }} Reproducir</button>
+        <button type="button" class="btn btn-round" x-show="isList()" @click="renameList()" aria-label="Cambiar el nombre de la lista">{{ icons.pencil() }}</button>
+        <button type="button" class="btn btn-round btn-danger" x-show="isList()" @click="deleteList()" aria-label="Borrar la lista">{{ icons.trash() }}</button>
+      </div>
+      <div class="mus-list" x-ref="list">
+        <p class="list-note" x-show="state === 'loading'">Cargando canciones…</p>
+        <div class="empty-note" x-show="state === 'error'" style="display:none"><p>No se han podido cargar las canciones.</p>
+          <button type="button" class="btn btn-accent" @click="load()">Prueba otra vez</button></div>
+        <p class="list-note" x-show="state === 'ready' && !visible.length" style="display:none" x-text="isList() ? 'Esta lista está vacía. Toca + en una canción para añadirla.' : 'Aquí no hay canciones todavía.'"></p>
+        <template x-for="s in visible" :key="s.file">
+          <div class="mus-row" :class="{ on: playing === s.file }">
+            <button type="button" class="mus-song" @click="play(s.file)"><b x-text="s.title"></b><small x-text="s.composer"></small></button>
+            <button type="button" class="btn btn-round btn-ghost" x-show="!isList()" @click="adding = s" :aria-label="'Añadir a una lista: ' + s.title">{{ icons.plus() }}</button>
+            <button type="button" class="btn btn-round btn-ghost" x-show="isList()" @click="setIn(listId(), s.file, false)" :aria-label="'Quitar de la lista: ' + s.title">{{ icons.close() }}</button>
+          </div>
+        </template>
+      </div>
+    </section>
+  </div>
+
+  <footer class="mus-bar">
+    <button type="button" class="btn btn-round mus-prev" @click="send('prev')" :disabled="!playing" aria-label="Anterior">{{ icons.skip() }}</button>
+    <button type="button" class="btn btn-round btn-accent" @click="toggle()" :disabled="!playing && !visible.length" :aria-label="playing && !paused ? 'Pausa' : 'Reproducir'"><span x-show="!playing || paused">{{ icons.play() }}</span><span x-show="playing && !paused" style="display:none">{{ icons.pause() }}</span></button>
+    <button type="button" class="btn btn-round" @click="send('next')" :disabled="!playing" aria-label="Siguiente">{{ icons.skip() }}</button>
+    <button type="button" class="btn btn-round" @click="send('stop')" :disabled="!playing" aria-label="Parar">{{ icons.stop() }}</button>
+    <div class="mus-now"><b x-text="nowTitle()"></b><span class="mus-track"><i x-ref="done"></i></span></div>
+    <button type="button" class="btn btn-round mus-switch" :class="{ on: shuffle }" @click="turn('shuffle')" :aria-pressed="shuffle ? 'true' : 'false'" aria-label="Aleatorio">{{ icons.shuffle() }}</button>
+    <button type="button" class="btn btn-round mus-switch" :class="{ on: repeat }" @click="turn('repeat')" :aria-pressed="repeat ? 'true' : 'false'" aria-label="Repetir">{{ icons.repeat() }}</button>
+    <div class="mus-volume" role="group" aria-label="Volumen">
+      <button type="button" class="btn btn-round" @click="volumeBy(-10)" :disabled="volume <= 10" aria-label="Más bajo">{{ icons.minus() }}</button>
+      <b>{{ icons.sound() }}<span x-text="volume + ' %'"></span></b>
+      <button type="button" class="btn btn-round" @click="volumeBy(10)" :disabled="volume >= 100" aria-label="Más alto">{{ icons.plus() }}</button>
+    </div>
+  </footer>
+
+  <div class="overlay" x-show="adding" style="display:none" @click.self="adding = null">
+    <div class="sheet filter-sheet" role="dialog" aria-modal="true" aria-labelledby="add-title">
+      <div class="filter-head">
+        <h2 id="add-title">Añadir a una lista</h2>
+        <button type="button" class="btn btn-round btn-ghost" @click="adding = null" aria-label="Cerrar">{{ icons.close() }}</button>
+      </div>
+      <div class="filter-options">
+        <template x-for="l in lists" :key="l.id">
+          <button type="button" class="btn opt" :class="{ on: has(l) }" @click="setIn(l.id, adding.file, !has(l))"
+                  :aria-pressed="has(l) ? 'true' : 'false'" x-text="l.name"></button>
+        </template>
+        <button type="button" class="btn opt" @click="newList(adding.file)">{{ icons.plus() }} Nueva lista</button>
+      </div>
+    </div>
+  </div>
+</main>
+{% endblock %}

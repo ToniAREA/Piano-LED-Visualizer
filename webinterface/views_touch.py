@@ -17,6 +17,7 @@ from lib.song_admin import (MAX_UPLOAD_BYTES, SongAdminError, delete_song, renam
                             save_upload, songs_root, update_entry)
 from lib import backup, net_address, qr, screen_light, song_position, song_preview, song_volume
 from lib.ambient import EFFECTS as AMBIENT_EFFECTS, TEST as STRIP_TEST, TEST_SECONDS, SPEEDS as AMBIENT_SPEEDS, ambient
+from lib.jukebox import jukebox
 from lib.song_catalog import GENRES, load_catalog
 from webinterface import webinterface, app_state
 
@@ -28,7 +29,7 @@ _STATUS = {
     "exists": 409, "not_midi": 400, "too_large": 400, "invalid_field": 400,
     "song_in_use": 409, "catalog_error": 500, "bad_name": 400,
     "unsupported": 400, "busy": 409, "not_playing": 409, "backup_failed": 500,
-    "no_piano": 409,
+    "no_piano": 409, "list_exists": 409, "list_limit": 409, "no_list": 404, "no_songs": 400,
 }
 
 
@@ -155,6 +156,33 @@ def touch_me_lesson():
     except sqlite3.IntegrityError:
         return _error("not_found")
     return jsonify({"success": True})
+
+
+@webinterface.route("/touch/api/me/run", methods=["POST"])
+def touch_me_run():
+    """A song that has just ended: {"song", "whole", "score", "notes", "misses"}. A whole song is
+    recorded (the counts are left out where nothing is scored); a section only gets the statistics.
+    last_accuracy is the time before this one."""
+    data = _json_body() or {}
+    song, whole = data.get("song"), data.get("whole")
+    counts = [data.get(k) for k in ("score", "notes", "misses")]
+    if (not isinstance(song, str) or not isinstance(whole, bool)
+            or any(v is not None and (isinstance(v, bool) or not isinstance(v, int) or not 0 <= v < 10**9)
+                   for v in counts)):
+        return _error("bad_request")
+    pid = _current_profile_id()
+    if pid is None:
+        return _error("no_profile")
+    if not any(s["file"] == song for s in load_catalog(_songs_root())):
+        return _error("invalid_song")
+    pm = app_state.profile_manager
+    last = pm.get_run_stats(pid, song)["last_accuracy"]
+    if whole:
+        try:
+            pm.add_run(pid, song, *(counts if None not in counts else ()))
+        except sqlite3.IntegrityError:
+            return _error("not_found")
+    return jsonify({"success": True, **pm.get_run_stats(pid, song), "last_accuracy": last})
 
 
 # --- admin status / login (unguarded) ---------------------------------------
@@ -558,7 +586,7 @@ def touch_home():
     profiles = app_state.profile_manager.get_profiles_with_prefs()
     ambient.speed = _ambient_speed()
     effects = [{"id": k, "name": v[0], "colors": v[2]} for k, v in AMBIENT_EFFECTS.items()]
-    return render_template("touch/picker.html", theme=PICKER_THEME, profiles=profiles, effects=effects,
+    return render_template("touch/picker.html", theme=PICKER_THEME, profiles=profiles, effects=effects, music=jukebox.state() is not None,
                            ambient={"effect": ambient.running() if ambient.running() in AMBIENT_EFFECTS else None, "speed": ambient.speed, "brightness": _ambient_brightness(),
                                     "names": {e["id"]: e["name"] for e in effects}})
 
@@ -674,7 +702,7 @@ def touch_catalog_page():
 @webinterface.route("/touch/practica")
 def touch_practice_page():
     ambient.stop(app_state)
-    song_preview.stop()
+    _stop_music()
     if _needs_first_pin():
         return redirect(url_for("touch_first_pin_page"))
     pid = _current_profile_id()
@@ -998,6 +1026,8 @@ def touch_practice_state():
         "song": getattr(learning, "current_song_name", None),
         "loading": int(getattr(learning, "loading", 0) or 0),
         "running": running,
+        # The song came to its end by itself: a stop or an error clears is_started_midi.
+        "ended": bool(not learn_busy and getattr(learning, "is_started_midi", False)),
         "preview": song_preview.playing(),
         "busy": busy,
         "idx": idx,
@@ -1077,6 +1107,127 @@ def touch_practice_seek():
     return jsonify({"success": True, "seek": learning.seek(cut, wait)})
 
 
+def _stop_music():
+    jukebox.stop()
+    song_preview.stop()
+
+
+def _music_blocked():
+    """Why the piano cannot play by itself now (an error response), or None."""
+    if getattr(getattr(app_state, "learning", None), "is_started_midi", False):
+        return _error("busy")
+    if getattr(getattr(app_state, "midiports", None), "playport", None) is None:
+        return _error("no_piano")
+    return None
+
+
+def _play_on_piano(song, root=None):
+    """Start a song on the piano; returns its player. Raises when the file cannot be read."""
+    learning = getattr(app_state, "learning", None)
+    path = os.path.join(root, song) if root else _resolve_song(song)
+    return song_preview.play(
+        path, song, app_state.midiports,
+        volume=lambda: song_volume.valid(getattr(learning, "song_volume", None)),
+        interrupted=lambda: bool(getattr(learning, "is_started_midi", False)))
+
+
+# --- music player: the piano plays by itself, one song after another ----------------
+@webinterface.route("/touch/reproductor")
+def touch_player_page():
+    if _needs_first_pin():
+        return redirect(url_for("touch_first_pin_page"))
+    learning = getattr(app_state, "learning", None)
+    return render_template("touch/player.html", theme=PICKER_THEME, cfg={
+        "volume": song_volume.valid(getattr(learning, "song_volume", None))})
+
+
+@webinterface.route("/touch/api/player", methods=["GET"])
+def touch_player_state():
+    return jsonify({"success": True, "now": jukebox.state()})
+
+
+@webinterface.route("/touch/api/player/songs", methods=["GET"])
+def touch_player_songs():
+    """What can be played: every song (the course lessons are marked), the genres and the lists."""
+    songs = [{"file": s["file"], "title": s["title"], "composer": s["composer"], "genre": s["genre"],
+              "lesson": s["section"] == "curso"} for s in load_catalog(_songs_root())]
+    present = {s["genre"] for s in songs if not s["lesson"]}
+    return jsonify({"success": True, "songs": songs, "genres": [g for g in GENRES if g in present],
+                    "lists": app_state.profile_manager.get_playlists()})
+
+
+def _songs_of(source):
+    """File names of {"kind": "all"}, {"kind": "genre", "value": name} or {"kind": "list", "value": id}."""
+    catalog = load_catalog(_songs_root())
+    kind, value = source.get("kind"), source.get("value")
+    if kind == "list":
+        there = {s["file"] for s in catalog}
+        chosen = next((p["songs"] for p in app_state.profile_manager.get_playlists() if p["id"] == value), [])
+        return [f for f in chosen if f in there]
+    if kind not in ("all", "genre"):
+        return []
+    return [s["file"] for s in catalog if s["section"] != "curso" and (kind == "all" or s["genre"] == value)]
+
+
+@webinterface.route("/touch/api/player", methods=["POST"])
+def touch_player_command():
+    """{"action": "play", "source": {...}, "song": file or null, "shuffle": bool, "repeat": bool};
+    {"action": "pause" | "resume" | "next" | "prev" | "stop"}; {"action": "shuffle" | "repeat", "on": bool}."""
+    data = _json_body() or {}
+    action = data.get("action")
+    if action == "play":
+        source, song = data.get("source"), data.get("song")
+        if not isinstance(source, dict) or not (song is None or isinstance(song, str)):
+            return _error("bad_request")
+        songs = _songs_of(source)
+        if not songs:
+            return _error("no_songs")
+        if song is not None and song not in songs:
+            return _error("invalid_song")
+        error = _music_blocked()
+        if error:
+            return error
+        root = _songs_root()           # the player's thread has no request to ask
+        jukebox.start(songs, lambda name: _play_on_piano(name, root), shuffle=data.get("shuffle") is True,
+                      repeat=data.get("repeat") is not False,
+                      source={"kind": source["kind"], "value": source.get("value")}, first=song)
+    elif action == "stop":
+        _stop_music()
+    elif action in ("pause", "resume", "next", "prev", "shuffle", "repeat"):
+        if action in ("shuffle", "repeat") and not isinstance(data.get("on"), bool):
+            return _error("bad_request")
+        if not jukebox.command(action, data.get("on")):
+            return _error("not_playing")
+    else:
+        return _error("bad_request")
+    return jsonify({"success": True, "now": jukebox.state()})
+
+
+@webinterface.route("/touch/api/playlists", methods=["POST"])
+def touch_playlists():
+    """{"action": "save", "name", "id"?} | {"action": "delete", "id"} | {"action": "add" | "remove",
+    "id", "song"}. Answers with all the lists."""
+    data, pm = _json_body() or {}, app_state.profile_manager
+    action, list_id, song = data.get("action"), data.get("id"), data.get("song")
+    if not (_is_id(list_id) or (action == "save" and list_id is None)):
+        return _error("bad_request")
+    made = list_id
+    try:
+        if action == "save" and isinstance(data.get("name"), str):
+            made = pm.save_playlist(data["name"], list_id)
+        elif action == "delete":
+            pm.delete_playlist(list_id)
+        elif action in ("add", "remove") and isinstance(song, str):
+            if action == "add" and not any(s["file"] == song for s in load_catalog(_songs_root())):
+                return _error("invalid_song")
+            pm.set_in_playlist(list_id, song, action == "add")
+        else:
+            return _error("bad_request")
+    except ValueError as e:
+        return _error(str(e))
+    return jsonify({"success": True, "id": made, "lists": pm.get_playlists()})
+
+
 @webinterface.route("/touch/api/preview", methods=["POST"])
 def touch_preview():
     """{"song": file} plays it on the piano without leaving the list; {"song": null} stops it."""
@@ -1084,21 +1235,17 @@ def touch_preview():
     if data is None or "song" not in data:
         return _error("bad_request")
     if data["song"] is None:
-        song_preview.stop()
+        _stop_music()
         return jsonify({"success": True})
     path = _resolve_song(data["song"])
     if path is None or not os.path.isfile(path):
         return _error("invalid_song")
-    learning, ports = getattr(app_state, "learning", None), getattr(app_state, "midiports", None)
-    if getattr(learning, "is_started_midi", False):
-        return _error("busy")
-    if getattr(ports, "playport", None) is None:
-        return _error("no_piano")
+    error = _music_blocked()
+    if error:
+        return error
+    jukebox.stop()
     try:
-        seconds = song_preview.play(
-            path, data["song"], ports,
-            volume=lambda: song_volume.valid(getattr(learning, "song_volume", None)),
-            interrupted=lambda: bool(getattr(learning, "is_started_midi", False)))
+        seconds = _play_on_piano(data["song"]).seconds
     except Exception as exc:  # mido raises many kinds for a damaged file
         logger.warning("preview: cannot play %s: %s", data["song"], exc)
         return _error("invalid_song")

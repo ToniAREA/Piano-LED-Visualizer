@@ -15,7 +15,8 @@
   <header class="lib-head" x-show="ready" style="display:none">
     <h1>Biblioteca</h1>
     <input type="search" class="lib-search" placeholder="Buscar por título, compositor o archivo" aria-label="Buscar" x-model="query" @input="refresh()">
-    <label class="btn btn-accent" :class="{ busy: work }">{{ icons.plus() }} Subir canciones
+    <button type="button" class="btn btn-accent" @click="playHere()" :disabled="!!work" title="Usa esta tablet u ordenador como pantalla del piano">{{ icons.play() }} Tocar aquí</button>
+    <label class="btn" :class="{ busy: work }">{{ icons.plus() }} Subir canciones
       <input type="file" class="lib-file" accept=".mid,audio/midi" multiple :disabled="!!work" @change="pickFiles($event.target)">
     </label>
     <button type="button" class="btn lib-backup" @click="backup()" :disabled="!!work" title="Canciones, usuarios, puntuaciones y ajustes en un ZIP">{{ icons.download() }} Copia de seguridad</button>
@@ -74,6 +75,7 @@
       <form x-show="picked.length > 0" @submit.prevent="save()">
         <h2 x-text="picked.length === 1 ? 'Editar canción' : picked.length + ' canciones elegidas'"></h2>
         <p class="lib-filename" x-show="picked.length === 1" x-text="picked[0]"></p>
+        <button type="button" class="btn btn-accent" x-show="picked.length === 1" @click="playHere(picked[0])" :disabled="!!work">{{ icons.play() }} Tocar esta canción aquí</button>
         <label x-show="picked.length === 1">Título <input type="text" maxlength="200" x-model="form.title"></label>
         <label x-show="picked.length === 1">Compositor <input type="text" maxlength="200" x-model="form.composer"></label>
         <label>Género

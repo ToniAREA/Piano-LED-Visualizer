@@ -49,17 +49,15 @@ test("offset keys: key number is the MIDI note minus 20, and the server pair is 
 test("readSettings validates what /api/get_settings returns", () => {
   const s = T.readSettings({
     led_count: "176", leds_per_meter: "144", led_shift: "-3", led_reverse: "1", led_gamma: "2.8",
-    backlight_brightness: "40", backlight_color: "#FFaa00", disable_backlight_on_idle: "1",
-    sides_color_mode: "RGB", sides_color: "#00ff00", skipped_notes: "Finger-based", led_pin: "19",
+    skipped_notes: "Finger-based", led_pin: "19",
     note_offsets: "[[100, 1]]"
   });
   assert.equal(s.led_count, 176); assert.equal(s.shift, -3); assert.equal(s.reverse, 1);
-  assert.equal(s.gamma, 2.8); assert.equal(s.backlight, 40); assert.equal(s.backlightColor, "FFAA00");
-  assert.equal(s.idleOff, true); assert.equal(s.sidesMode, "RGB"); assert.equal(s.sidesColor, "00FF00");
+  assert.equal(s.gamma, 2.8);
   assert.equal(s.skipped, "Finger-based"); assert.equal(s.pin, "19"); assert.deepEqual(s.offsets, [[100, 1]]);
-  const d = T.readSettings({ led_count: "99999", skipped_notes: "?", led_pin: "7", backlight_color: "red" });
+  const d = T.readSettings({ led_count: "99999", skipped_notes: "?", led_pin: "7" });
   assert.equal(d.led_count, 1000); assert.equal(d.skipped, "None"); assert.equal(d.pin, "");
-  assert.equal(d.backlightColor ?? "", ""); assert.equal(d.sidesMode, "Off"); assert.equal(d.reverse, 0);
+  assert.equal(d.reverse, 0);
 });
 
 test("calibStep follows the phases of /api/led_calibration", () => {

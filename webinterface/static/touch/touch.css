@@ -1417,16 +1417,16 @@ body.sample-sheet { overflow-y: auto; }
 .opt-text small { font-size: 15px; font-weight: 700; color: var(--text-muted); }
 
 /* ---------- screen 3: practice (playing, summary, review) ----------
-   ~60 % staff, ~25 % mini-keyboard, ~15 % bar. The clef panel stays fixed on the left;
+   The staff takes everything but the mini-keyboard; the buttons come over it. The clef panel stays fixed on the left;
    only the strip inside .staff-view moves (transform, from practice.js). Everything
    animated per frame is a transform or the canvas: no filters or shadows change. */
 .screen.practice.is-playing, .screen.practice.is-summary, .screen.practice.is-review { padding: 0; gap: 0; }
 .screen.practice.is-playing .prac-head, .screen.practice.is-summary .prac-head,
 .screen.practice.is-review .prac-head { display: none; }
-.prac-play { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.prac-play { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .prac-staff {
   position: relative;
-  flex: 60 1 0;
+  flex: 1 1 0;
   min-height: 0;
   display: flex;
   background: var(--bg);
@@ -1497,8 +1497,8 @@ body.sample-sheet { overflow-y: auto; }
    inline (only when the engine moves on). */
 .prac-keys {
   position: relative;
-  flex: 25 1 0;
-  min-height: 0;
+  flex: none;
+  height: clamp(92px, 19vh, 170px);
   overflow: hidden;
   background: var(--bg-2);
   border-top: 3px solid var(--accent);
@@ -1530,8 +1530,22 @@ body.sample-sheet { overflow-y: auto; }
 .pk.lit { border-right-color: rgba(0, 0, 0, 0.5); }
 .pk-black.lit { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.85); }
 
+.prac-controls {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--surface);
+  box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.45);
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 0.18s, transform 0.18s, visibility 0.18s;
+}
+.prac-controls.on { visibility: visible; opacity: 1; transform: none; }
+.is-summary .prac-controls { display: none; }
 .prac-bar {
-  flex: 15 1 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1573,7 +1587,7 @@ body.sample-sheet { overflow-y: auto; }
 .sec-flag::after {
   content: "";
   position: absolute;
-  top: 206px;
+  top: calc(206px + var(--cut, 0px));
   left: 3px;
   border: 11px solid transparent;
   border-left: 18px solid var(--accent-2);
@@ -1610,9 +1624,9 @@ body.sample-sheet { overflow-y: auto; }
 
 /* Summary: when the song ends by itself. */
 .summary {
-  width: 640px;
+  width: 752px;
   max-width: calc(100vw - 24px);
-  padding: 22px 26px 24px;
+  padding: 18px 22px 20px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1639,6 +1653,10 @@ body.sample-sheet { overflow-y: auto; }
 .sum-score { font-size: 18px; font-weight: 700; color: var(--text-muted); }
 .sum-score b { color: var(--text); font-size: 30px; font-variant-numeric: tabular-nums; }
 .sum-detail { font-size: 17px; font-weight: 700; color: var(--text-muted); }
+.sum-stats { display: flex; gap: 10px; margin-top: 6px; }
+.sum-stats p { min-width: 130px; padding: 8px 12px; border-radius: 14px; background: var(--surface-2, rgba(127, 127, 127, 0.16)); }
+.sum-stats b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+.sum-stats small { font-size: 14px; font-weight: 700; color: var(--text-muted); }
 .sum-actions { display: flex; gap: 12px; margin-top: 12px; }
 .sum-actions .btn { padding: 0 18px; white-space: nowrap; }
 .sum-actions .btn svg { width: 24px; height: 24px; }
@@ -1762,6 +1780,11 @@ body.sample-sheet { overflow-y: auto; }
   min-height: 64px; padding: 6px; border: 0; border-radius: 12px; background: #c62f45; color: #ffffff;
   font: inherit; font-size: 20px; font-weight: 700; cursor: pointer; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
+.screen.luz .tira-tabs { grid-template-columns: repeat(5, 1fr); }
+.screen.luz .tira-tabs .seg-btn { padding: 4px; font-size: 16px; }
+.lights-hands { width: 100%; min-height: 64px; }
+.lights-row.two > .lights-off { flex-direction: row; }
+.lights-note { padding: 4px 10px; color: var(--text-muted); font-size: 16px; line-height: 1.3; }
 .lights-off:active { transform: translateY(1px); box-shadow: 0 0 1px rgba(0, 0, 0, 0.35); }
 .lights-off svg { width: 34px; height: 34px; }
 
@@ -2072,6 +2095,7 @@ body.sample-sheet { overflow-y: auto; }
   .qr-code { width: 240px; height: 240px; }
   .tira-tabs, .sys-tabs { grid-template-columns: 1fr 1fr; }
   .midi-tabs { grid-template-columns: repeat(3, 1fr); }
+  .screen.luz .tira-tabs { grid-template-columns: 1fr 1fr; }
   .tira-tabs .seg-btn { min-height: 48px; min-width: 0; }
   .tira-row { flex-direction: column; align-items: stretch; gap: 8px; }
   .tira-text { flex: none; }
@@ -2090,4 +2114,48 @@ body.sample-sheet { overflow-y: auto; }
   .midi-hint { flex-basis: 100%; }
   .hand-swatch { flex: none; width: auto; min-width: 0; padding: 6px; }
   .hand-swatch .hand-text { display: none; }   /* the drawing says which hand; the name needs the room */
+}
+
+/* ---------- music player ---------- */
+.screen.player { padding: 8px 14px; gap: 8px; overflow: hidden; }
+.mus-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px 1fr; gap: 10px; }
+.mus-sources { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+.mus-source {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; min-height: 52px; padding: 4px 14px;
+  border: 0; border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 17px; font-weight: 700; text-align: left; cursor: pointer;
+}
+.mus-source span { min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
+.mus-source small { color: var(--text-muted); font-size: 15px; }
+.mus-source.own { box-shadow: inset 4px 0 0 var(--accent-2); }
+.mus-source.on, .mus-source.on small { background: var(--accent); color: var(--on-accent); }
+.mus-songs { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.mus-actions { display: flex; gap: 8px; }
+.mus-actions .btn { min-height: 52px; }
+.mus-actions .btn-round { width: 52px; height: 52px; min-width: 52px; }
+.mus-go { flex: 1; }
+.mus-list { flex: 1; min-height: 0; overflow-y: auto; }
+.mus-row { display: flex; align-items: center; gap: 6px; min-height: 58px; border-bottom: 1px solid var(--surface-2); }
+.mus-row .btn-round { flex: none; width: 52px; height: 52px; min-width: 52px; min-height: 52px; }
+.mus-song { flex: 1; min-width: 0; min-height: 56px; padding: 4px 10px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.mus-song b, .mus-song small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mus-song b { font-size: 18px; }
+.mus-song small { color: var(--text-muted); font-size: 15px; }
+.mus-row.on .mus-song b { color: var(--accent); }
+.mus-bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 16px; background: var(--surface); }
+.mus-bar .btn-round { flex: none; width: 54px; height: 54px; min-width: 54px; min-height: 54px; }
+.mus-bar .btn svg { width: 24px; height: 24px; }
+.mus-prev svg { transform: scaleX(-1); }
+.mus-now { flex: 1; min-width: 0; }
+.mus-now b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
+.mus-track { display: block; height: 8px; margin-top: 8px; border-radius: 4px; background: var(--bg); overflow: hidden; }
+.mus-track i { display: block; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left center; }
+.mus-switch.on { background: var(--accent); color: var(--on-accent); }
+.mus-volume { display: flex; align-items: center; gap: 4px; }
+.mus-volume b { display: flex; flex-direction: column; align-items: center; min-width: 52px; font-size: 16px; }
+.mus-volume svg { width: 20px; height: 20px; }
+@media (max-width: 600px) {
+  .mus-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .mus-sources { flex-direction: row; }
+  .mus-bar { flex-wrap: wrap; justify-content: center; }
+  .mus-now { flex: 1 0 100%; order: -1; }
 }

@@ -37,19 +37,6 @@
       </div>
 {% endmacro %}
 
-{# A palette of colour swatches (the hand palette from the server). #}
-{% macro swatches(key, setting) %}
-        <div class="tira-swatches">
-          <template x-for="c in colors" :key="c.hex">
-            <button type="button" class="swatch" :class="{ 'is-current': v.{{ key }} === c.hex }"
-                    :style="'background-color: #' + c.hex" @click="pickColor('{{ key }}', '{{ setting }}', c)"
-                    :aria-label="c.name" :aria-pressed="v.{{ key }} === c.hex ? 'true' : 'false'">
-              <span class="swatch-tick" :style="'color: ' + c.ink" x-show="v.{{ key }} === c.hex">{{ icons.check() }}</span>
-            </button>
-          </template>
-        </div>
-{% endmacro %}
-
 {% block body %}
 <main class="screen tira" x-data="adminTira()" data-palette="{{ palette|tojson|forceescape }}" x-init="init()">
   <header class="topbar">
@@ -62,7 +49,6 @@
     <nav class="tira-tabs" aria-label="Secciones">
       <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'size' }" @click="setTab('size')" :aria-pressed="tab === 'size' ? 'true' : 'false'">Tamaño y posición</button>
       <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'align' }" @click="setTab('align')" :aria-pressed="tab === 'align' ? 'true' : 'false'">Alineado</button>
-      <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'back' }" @click="setTab('back')" :aria-pressed="tab === 'back' ? 'true' : 'false'">Retroiluminación</button>
       <button type="button" class="seg-btn" :class="{ 'is-on': tab === 'advanced' }" @click="setTab('advanced')" :aria-pressed="tab === 'advanced' ? 'true' : 'false'">Avanzado</button>
     </nav>
 
@@ -137,35 +123,6 @@
       </template>
       <div class="tira-apply" x-show="v.offsets.length > 0" style="display:none">
         <button type="button" class="btn" @click="addOffset(true)">{{ icons.plus() }} Al final</button>
-      </div>
-    </section>
-
-    {# ---------------------------------------------------------- Retroiluminación #}
-    <section class="tira-body" x-show="tab === 'back'" style="display:none">
-      <h2 class="tira-title">Retroiluminación</h2>
-{{ num('backlight', 'Luz de fondo', 'Un brillo suave con todas las teclas encendidas. 0 es apagada.', '%') }}
-      <div class="tira-row tira-col">
-        <div class="tira-text">
-          <h3 class="tira-label">Color de la luz de fondo</h3>
-        </div>
-{{ swatches('backlightColor', 'backlight_color') }}
-      </div>
-      <div class="tira-row">
-        <div class="tira-text">
-          <h3 class="tira-label">Apagar al estar quieto</h3>
-          <p class="tira-hint">La luz de fondo se apaga cuando nadie toca el piano.</p>
-        </div>
-        <div class="tira-choices">
-          <button type="button" class="seg-btn" :class="{ 'is-on': v.idleOff }" @click="setIdleOff(true)" :aria-pressed="v.idleOff ? 'true' : 'false'">Sí</button>
-          <button type="button" class="seg-btn" :class="{ 'is-on': !v.idleOff }" @click="setIdleOff(false)" :aria-pressed="!v.idleOff ? 'true' : 'false'">No</button>
-        </div>
-      </div>
-{{ choice('Luces de los lados', 'Las luces junto a la tecla que pulsas. Pueden ir apagadas, del mismo color o de otro.', 'sidesMode', 'sides_color_mode', [('Off', 'Apagadas'), ('Main', 'Mismo color'), ('RGB', 'Otro color')]) }}
-      <div class="tira-row tira-col" x-show="v.sidesMode === 'RGB'" style="display:none">
-        <div class="tira-text">
-          <h3 class="tira-label">Color de las luces de los lados</h3>
-        </div>
-{{ swatches('sidesColor', 'sides_color') }}
       </div>
     </section>
 

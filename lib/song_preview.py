@@ -2,6 +2,7 @@
 
 One song at a time. It ends by itself, on stop(), or when the practice screen starts playing."""
 import threading
+import time
 
 import mido
 
@@ -38,35 +39,66 @@ class _Player(threading.Thread):
         self.volume, self.interrupted = volume, interrupted
         self.level = song_volume.level_of([m for _, m in steps])
         self.ended = threading.Event()
+        self.seconds = sum(wait for wait, _ in steps)
+        self.position = 0.0
+        self.finished = False          # it came to its end by itself
+        self._paused = False
+
+    def pause(self, on):
+        self._paused = on
+
+    def _over(self):
+        return self.ended.is_set() or self.interrupted()
+
+    def _wait_until(self, due):
+        """Wait for a moment, and as long as it is paused; returns the moment, moved by the pause."""
+        while not self._over():
+            if self._paused:
+                since = time.monotonic()
+                self._silence()
+                while self._paused and not self._over():
+                    self.ended.wait(0.05)
+                due += time.monotonic() - since
+            left = due - time.monotonic()
+            if left <= 0:
+                break
+            self.ended.wait(min(left, 0.1))
+        return due
+
+    def _silence(self):
+        for channel, note in self.sounding:
+            self._send(mido.Message("note_off", channel=channel, note=note, velocity=0))
+        self.sounding.clear()
+        for channel in self.channels:
+            self._send(mido.Message("control_change", channel=channel, control=64, value=0))
 
     def _send(self, msg):
         port = self.ports.playport     # read each time: the piano may be plugged in again
-        if port is not None:
+        if port is not None and msg is not None:
             port.send(msg)
 
     def run(self):
-        sounding, channels = set(), set()
+        self.sounding, self.channels = sounding, channels = set(), set()
+        due = time.monotonic()
         try:
             for wait, msg in self.steps:
-                while wait > 0 and not self.ended.is_set() and not self.interrupted():
-                    self.ended.wait(min(wait, 0.1))
-                    wait -= 0.1
-                if self.ended.is_set() or self.interrupted():
+                due = self._wait_until(due + wait)
+                if self._over():
                     break
+                self.position += wait
                 channels.add(msg.channel)
                 if msg.type != "control_change":
                     key = (msg.channel, msg.note)
                     sounding.add(key) if msg.type == "note_on" and msg.velocity else sounding.discard(key)
                 self._send(song_volume.at_volume(msg, self.level, self.volume()))
+            else:
+                self.finished = True
         except Exception as e:         # the piano was unplugged
             logger.warning("song preview: %s", e)
         finally:
             self.ended.set()
             try:
-                for channel, note in sounding:
-                    self._send(mido.Message("note_off", channel=channel, note=note, velocity=0))
-                for channel in channels:
-                    self._send(mido.Message("control_change", channel=channel, control=64, value=0))
+                self._silence()
             except Exception as e:
                 logger.warning("song preview: %s", e)
 
@@ -85,7 +117,7 @@ def stop():
 
 
 def play(path, name, ports, volume, interrupted):
-    """Start a song and return its length in seconds. volume() is asked at every note;
+    """Start a song and return its player (seconds, position, pause(), finished). volume() is asked at every note;
     interrupted() ends it. Raises when the file cannot be read."""
     global _current
     steps = _load(path)
@@ -93,7 +125,7 @@ def play(path, name, ports, volume, interrupted):
         _stop()
         _current = _Player(name, steps, ports, volume, interrupted)
         _current.start()
-    return sum(wait for wait, _ in steps)
+        return _current
 
 
 def playing():

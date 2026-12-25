@@ -188,7 +188,7 @@ def test_classic_index_loads_admin_pin_script_first(env):
     client, _ = env
     _with_pin(client)
     assert client.post("/touch/api/admin/login", json={"pin": "1234"}).status_code == 200
-    r = client.get("/")
+    r = client.get("/?antigua")
     assert r.status_code == 200
     html = r.get_data(as_text=True)
     tag = '/static/js/admin_pin.js"></script>'
@@ -270,7 +270,8 @@ def test_old_web_pages_open_for_an_adult(env):
     client, _ = env
     _with_pin(client)
     assert client.post("/touch/api/admin/login", json={"pin": "1234"}).status_code == 200
-    for path in OLD_PAGES:
+    assert client.get("/").headers["Location"].endswith("/touch")   # the bare address: our screens
+    for path in ("/?antigua",) + OLD_PAGES[1:]:
         assert client.get(path).status_code == 200, path
     client.post("/touch/api/admin/logout")
     assert client.get("/home").status_code == 403

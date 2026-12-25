@@ -329,6 +329,9 @@ _CHILD_OPEN = {
     ("POST", "/touch/api/screen"),  # brightness, only from the Pi's own screen
     ("GET", "/touch/api/profiles"), ("POST", "/touch/api/select"), ("POST", "/touch/api/me/prefs"),
     ("GET", "/touch/api/me/favorites"), ("POST", "/touch/api/me/favorites"), ("POST", "/touch/api/me/lesson"),
+    ("POST", "/touch/api/me/run"),
+    ("GET", "/touch/api/player"), ("POST", "/touch/api/player"), ("GET", "/touch/api/player/songs"),
+    ("POST", "/touch/api/playlists"),  # music player
     ("GET", "/touch/api/practice/state"), ("GET", "/touch/api/song_notes"), ("GET", "/touch/api/songs"),
 }
 

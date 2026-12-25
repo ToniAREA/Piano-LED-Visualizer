@@ -71,6 +71,8 @@ def adult_only_page(view):
 @webinterface.route('/')
 @adult_only_page
 def index():
+    if "antigua" not in request.args:      # the bare address opens our screens, also for an adult
+        return redirect(url_for("touch_home"))
     return render_template('index.html')
 
 

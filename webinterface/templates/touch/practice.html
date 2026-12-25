@@ -81,7 +81,7 @@
         <p class="range-hint">{{ icons.flag() }} Para repetir un trozo, márcalo con las banderitas mientras suena la canción.</p>
         <div class="pair">
           <button type="button" class="btn" :class="{ 'is-current': isWholeSong() }" @click="wholeSong()">Toda la canción</button>
-          <button type="button" class="btn toggle" role="switch" :aria-checked="loop ? 'true' : 'false'" @click="toggleLoop()">
+          <button type="button" class="btn toggle" role="switch" :aria-checked="loop ? 'true' : 'false'" @click="toggleLoop()" :disabled="isWholeSong()">
             {{ icons.repeat() }} Bucle <span class="switch" :class="{ on: loop }" aria-hidden="true"></span>
           </button>
         </div>
@@ -98,7 +98,7 @@
      practice.js draws into these places directly (strip, clef panel, effects canvas,
      keyboard, progress, score, combo); Alpine only switches the phase. #}
   <section class="prac-play" x-show="phase === 'playing' || phase === 'summary' || phase === 'review'" style="display:none">
-    <div class="prac-staff">
+    <div class="prac-staff" @click="tapScreen()">
       {# Fixed panel (clefs and key signature) that does not scroll; the strip scrolls
          inside staff-view under the reading line. #}
       <div class="staff-clefs" x-ref="clefs"></div>
@@ -113,15 +113,18 @@
       <p class="staff-msg" x-show="staffError" style="display:none">No se puede dibujar la partitura, pero el piano te guía con las luces.</p>
       <p class="staff-msg review-hint" x-show="phase === 'review'" style="display:none">Arrastra la partitura: las ✕ son tus fallos.</p>
     </div>
-    <div class="prac-keys" x-ref="keys" aria-hidden="true"></div>
+    <div class="prac-keys" x-ref="keys" @click="tapScreen()" aria-hidden="true"></div>
+    {# Over the keyboard, so the score never moves: a tap shows them, 2 s without touching hide them. #}
+    <div class="prac-controls" :class="{ on: controls || phase !== 'playing' }"
+         @pointerdown="showControls(true)" @pointerup="showControls()" @pointercancel="showControls()">
     {# The whole song: touch or drag to go to another place. The band is the section. #}
     <div class="song-bar" x-show="phase === 'playing' && !staffError" aria-label="Posición en la canción"
          @pointerdown="drag('down', $event, true)" @pointermove="drag('move', $event, true)"
          @pointerup="drag('up', $event, true)" @pointercancel="drag('up', $event, true)">
       <div class="song-track"><span class="song-band" x-ref="band"></span><span class="song-done" x-ref="progress"></span></div>
     </div>
-    <div class="prac-bar" :class="{ listening: practice === 2 }" x-show="phase !== 'review'">
-      <a class="btn btn-round bar-exit" href="{{ url_for('touch_catalog_page') }}" @click="stopIfRunning()" aria-label="Salir a canciones">{{ icons.back() }}</a>
+    <div class="prac-bar" :class="{ listening: practice === 2 }" x-show="phase === 'playing'">
+      <button type="button" class="btn btn-round bar-exit" @click="stop()" :disabled="phase !== 'playing'" aria-label="Volver a los ajustes de la canción">{{ icons.back() }}</button>
       <button type="button" class="btn btn-round btn-danger" @click="stop()" :disabled="phase !== 'playing'" aria-label="Parar">{{ icons.stop() }}</button>
       <div class="bar-speed">
         <button type="button" class="btn btn-round" @click="tempoBy(-10)" :disabled="!canSlower()" aria-label="Más despacio">{{ icons.minus() }}</button>
@@ -148,22 +151,30 @@
       <span class="bar-spacer"></span>
       <button type="button" class="btn btn-accent" @click="again()" :disabled="stopping">{{ icons.repeat() }} Otra vez</button>
     </div>
+    </div>
   </section>
 
   {# ---- summary: when the song ends by itself ---------------------------------------- #}
   <div class="overlay summary-overlay" x-show="phase === 'summary'" style="display:none">
     <div class="sheet summary" role="dialog" aria-modal="true" aria-labelledby="sum-title">
-      <h2 id="sum-title" x-text="sumStars === 3 ? '¡Genial!' : sumStars === 2 ? '¡Muy bien!' : '¡Buen intento!'">¡Muy bien!</h2>
-      <div class="sum-stars" :aria-label="sumStars + ' de 3 estrellas'">
+      <h2 id="sum-title" x-text="!sumWaited ? '¡Canción terminada!' : sumStars === 3 ? '¡Genial!' : sumStars === 2 ? '¡Muy bien!' : '¡Buen intento!'">¡Muy bien!</h2>
+      <div class="sum-stars" x-show="sumWaited" :aria-label="sumStars + ' de 3 estrellas'">
         <span :class="{ on: sumStars >= 1 }" x-text="starText(1)">☆</span><span :class="{ on: sumStars >= 2 }" x-text="starText(2)">☆</span><span :class="{ on: sumStars >= 3 }" x-text="starText(3)">☆</span>
       </div>
       <p class="sum-record" x-show="sumRecord">¡Nuevo récord!</p>
       <p class="sum-score" x-show="sumWaited"><b x-text="sumScoreText()">0</b> puntos</p>
       <p class="sum-detail" x-show="sumWaited" x-text="sumDetailText()"></p>
-      <p class="sum-detail" x-show="!sumWaited">Canción terminada</p>
+      <p class="sum-detail" x-show="!sumWaited">Los puntos y las estrellas salen en el modo «Esperar mis notas».</p>
+      <div class="sum-stats" x-show="sumWaited || sumStats">
+        <p x-show="sumWaited"><b x-text="accuracy() + ' %'"></b><small x-text="lastTimeText()"></small></p>
+        <p x-show="sumWaited"><b x-text="bestText()"></b><small>Tu récord</small></p>
+        <p x-show="sumStats"><b x-text="sumStats ? sumStats.plays : ''"></b><small>Veces tocada</small></p>
+        <p x-show="sumStats"><b x-text="sumStats ? sumStats.today : ''"></b><small>Canciones hoy</small></p>
+      </div>
       <div class="sum-actions">
         <button type="button" class="btn btn-accent" @click="again()" :disabled="stopping">{{ icons.repeat() }} Otra vez</button>
         <a class="btn" href="{{ url_for('touch_catalog_page') }}">{{ icons.back() }} Elegir otra</a>
+        <button type="button" class="btn" @click="stopPlaying()">Cambiar ajustes</button>
         <button type="button" class="btn" @click="showMistakes()" :disabled="!sumMisses">Ver mis fallos</button>
       </div>
     </div>

@@ -174,3 +174,67 @@ test("a finger that goes up or down does not move the song (it is the brightness
   await settle();
   assert.deepEqual([log, T.calls], [[], []]);
 });
+
+test("the whole song never loops: the loop is turned off before it starts", async () => {
+  for (const [end, sends] of [[100, true], [60, false]]) {
+    const T = fakeTouch([["/touch/api/practice/state", IDLE]]);
+    install(T);
+    const page = P.practicePage(CONFIG);
+    page.phase = "setup"; page.endPoint = end; page.loop = true;
+    page.start();
+    await until(() => T.calls.some((c) => settingName(c) === "start_learning_song"));
+    assert.equal(T.calls.some((c) => settingName(c) === "change_learning_loop"), sends);
+  }
+});
+
+test("a song that ended by itself always gives the summary, with its statistics", async () => {
+  const T = fakeTouch([["/touch/api/me/run", { ok: true, data: { plays: 3, today: 2, last_accuracy: 85 } }],
+    ["/touch/api/practice/state", { ok: true, data: { running: true, busy: true } }]]);
+  const { page } = playing(T);
+  let state = { running: true, busy: true, practice: 0, hands: 0, idx: 1, end_idx: 50 };
+  page.useLive({ update() {}, finish() {}, halt() {}, sectionNotes: () => 18 });
+  T.api = ((api) => (path, body) => path.startsWith("/touch/api/practice/state")
+    ? Promise.resolve({ ok: true, data: state }) : api(path, body))(T.api);
+  page.pollPlaying();
+  await settle();
+  state = { ...state, running: false, busy: false, ended: true, mistakes_total: 2, score: 40, start_point: 0, end_point: 100 };
+  await until(() => page.phase === "summary" && page.sumStats);
+  assert.equal(page.accuracy(), 90);
+  assert.equal(page.lastTimeText(), "La última vez: 85 %");
+  assert.equal(page.bestText(), "40");
+});
+
+test("the usual hand gives way, only this time, in a song that has nothing for it", async () => {
+  const T = fakeTouch([
+    ["/touch/api/song_notes", { ok: true, data: { notes: [{ i: 0, t: 0, n: 60, h: "R" }], bars: [], duration: 5 } }],
+    ["/touch/api/practice/state", IDLE],
+    ["/api/get_learning_status", { ok: true, data: { hands: 2, practice: 0, set_tempo: 100 } }],
+  ]);
+  install(T);
+  const page = P.practicePage(CONFIG);
+  page.load();
+  await until(() => page.phase === "setup");
+  await settle();
+  assert.equal(page.hands, 0);
+  assert.ok(T.calls.some((c) => settingName(c) === "change_hands" && c.endsWith("&once=1")));
+});
+
+test("a tap shows the buttons, another hides them, a drag does neither", async () => {
+  const T = fakeTouch([]);
+  T.api = () => Promise.resolve({ ok: true, data: { seek: 1 } });
+  const { page, ev } = playing(T);
+  page.tapScreen(); assert.equal(page.controls, true);
+  page.tapScreen(); assert.equal(page.controls, false);
+  page.drag("down", ev(300)); page.drag("move", ev(200)); page.drag("up", ev(200));
+  page.tapScreen(); assert.equal(page.controls, false);
+  page.tapScreen(); assert.equal(page.controls, true);
+  page.tapScreen();
+});
+
+test("fitStaff: big when the notes stay near the staves, smaller for ledger lines, wider for fast songs", () => {
+  const S = require("../../webinterface/static/touch/staff.js");
+  const song = (ns, dt) => ({ notes: ns.map((n, i) => ({ i, t: i * dt, d: dt, n, h: n < 60 ? "L" : "R" })), bars: [], duration: 9 });
+  const easy = P.fitStaff(S, song([48, 60, 64, 67], 0.5), 384), high = P.fitStaff(S, song([28, 60, 96], 0.5), 384);
+  assert.ok(easy.sp >= 20 && easy.sp > high.sp, JSON.stringify([easy, high]));
+  assert.ok(P.fitStaff(S, song([60, 62, 64, 65], 0.1), 384).pps > easy.pps);
+});

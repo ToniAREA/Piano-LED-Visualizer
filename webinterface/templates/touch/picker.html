@@ -32,6 +32,7 @@
   <footer class="picker-foot">
     <button type="button" class="btn amb-btn" :class="{ on: effect }" @click="open = true">{{ icons.bulb() }} <span x-text="effect ? names[effect] : 'Luces'">Luces</span></button>
     <button type="button" class="btn btn-round" x-show="effect" style="display:none" @click="set(null)" aria-label="Apagar las luces">{{ icons.power() }}</button>
+    <a class="btn amb-btn{% if music %} on{% endif %}" href="{{ url_for('touch_player_page') }}">{{ icons.music() }} Música</a>
     <p class="hint muted" x-show="!effect">
       {% if profiles %}Toca tu tarjeta para entrar.{% else %}Toca «+ Nuevo» para crear el primer usuario.{% endif %}
     </p>

@@ -21,6 +21,27 @@
     return hands === 1 ? note.h === "R" : hands === 2 ? note.h === "L" : true;
   }
 
+  /** The biggest staff that shows every note of the song in h pixels: both staves always, and
+      only the ledger lines the song uses. sp: a staff space in px; middle: the line, in spaces,
+      that goes to the middle of the view; pps: px per second, as few as keep
+      the notes apart, to see more of what comes. */
+  function fitStaff(S, song, h) {
+    var probe = S.layout(song.notes, Object.assign({}, song, { sp: 10 }));
+    var lo = 3, hi = 20;      // the staves are at 5-9 and 15-19 spaces; the treble clef stands out above
+    probe.items.forEach(function (it) { lo = Math.min(lo, it.y / 10 - 1.2); hi = Math.max(hi, it.y / 10 + 1.2); });
+    probe.stems.forEach(function (s) {
+      lo = Math.min(lo, Math.min(s.y1, s.y2) / 10 - 0.4); hi = Math.max(hi, Math.max(s.y1, s.y2) / 10 + 0.4);
+    });
+    var sp = Math.max(8, Math.min(30, Math.floor(h / (hi - lo) * 2) / 2));
+    var gaps = [], last = null;
+    song.notes.map(function (n) { return n.t; }).sort(function (a, b) { return a - b; }).forEach(function (t) {
+      if (last === null || t - last > GROUP_EPS) { if (last !== null) gaps.push(t - last); last = t; }
+    });
+    gaps.sort(function (a, b) { return a - b; });
+    var gap = gaps.length ? gaps[Math.floor(gaps.length / 10)] : 1;
+    return { sp: sp, middle: (lo + hi) / 2, pps: Math.round(Math.max(90, Math.min(16 * sp, 2.4 * sp / gap))) };
+  }
+
   /** Song position (s) now: pos advanced at tempo % since receivedAtMs. In mode 0 it stops
       at the first note with i >= idx and t > pos (the note the engine waits for). */
   function predictPos(state, nowMs, notes) {
@@ -339,17 +360,18 @@
       lineX = readline ? readline.offsetLeft + readline.offsetWidth / 2 : 104;
       if (key === built) return;
       built = key;
-      var sp = Math.max(8, Math.min(14, Math.floor(h / 24)));
-      L = S.layout(song.notes, Object.assign({}, song, { sp: sp }));
+      var fit = fitStaff(S, song, h);
+      L = S.layout(song.notes, Object.assign({}, song, { sp: fit.sp, pxPerSec: fit.pps }));
       items.clear();
       L.items.forEach(function (it) { items.set(it.i, it); });
-      var top = Math.max(0, Math.round((h - L.height) / 2));
+      var top = Math.round(h / 2 - fit.middle * fit.sp);
       if (!strip) {
         strip = document.createElement("div");
         refs.staffView.insertBefore(strip, refs.staffView.firstChild);
       }
       noteEls = S.buildStrip(strip, L, { names: opts.noteNames, handColors: opts.handColors }).noteEls;
       strip.style.top = top + "px";
+      strip.style.setProperty("--cut", Math.max(0, -top) + "px");   // the flags stay in sight
       markers = [];
       classed = [];
       nextEls = [];
@@ -708,6 +730,8 @@
     sectionTimes: sectionTimes,
     perNoteScore: perNoteScore,
     createLive: createLive,
+    forHand: forHand,
+    fitStaff: fitStaff,
     mistakesTotal: mistakesTotal,
     formatScore: formatScore,
   };

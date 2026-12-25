@@ -58,19 +58,19 @@ def test_admin_pages_have_no_inner_html(env):
         assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|x-html", html), path
 
 
-def test_hub_has_the_eight_tiles_and_footer(env):
+def test_hub_has_the_seven_tiles_and_footer(env):
     client, _ = env
     _with_pin(client)
     html = _html(client, "/touch/admin")
-    for label in ("Usuarios", "Colores de manos", "Luces", "Canciones", "Tira LED", "MIDI", "Red",
+    for label in ("Usuarios", "Luces", "Canciones", "Tira LED", "MIDI", "Red",
                   "Sistema"):
         assert re.search(r'class="hub-label">\s*' + re.escape(label) + r"\s*<", html), label
-    assert len(re.findall(r'class="hub-label"', html)) == 8
+    assert len(re.findall(r'class="hub-label"', html)) == 7
     assert "Web completa" not in html
     for href in ("tira", "midi", "red"):
         assert 'href="/touch/admin/%s"' % href in html
     assert 'href="/touch/admin/usuarios"' in html
-    assert 'href="/touch/admin/colores"' in html
+    assert 'href="/touch/admin/colores"' not in html      # inside Luces
     assert 'href="/touch/admin/sistema"' in html
     assert "Cambiar PIN" in html and "changePin()" in html
     assert "Salir de administración" in html
@@ -152,10 +152,9 @@ def test_lights_page(env):
     assert re.search(r'<h1 class="hello">\s*Luces', html)
     assert "Modo adulto" in html and 'data-theme="noche"' in html
     assert 'href="/touch/admin"' in html
-    for text in ("Brillo", "Color de las teclas", "Al pulsar teclas", "Animaciones", "Apagar luces", "Parar animación"):
+    for text in ("Brillo al tocar", "Color al tocar libremente", "Al soltar la tecla", "Color de cada mano", "Apagar luces"):
         assert text in html, text
-    for anim in ("rainbow", "breathing", "fireworks", "aurora", "fireplace", "stop"):
-        assert f"'{anim}'" in html, anim
+    assert 'href="/touch/admin/colores"' in html and "animate(" not in html   # animations: home screen only
     assert "clean_ledstrip" in open(os.path.join(ROOT, "webinterface", "static", "touch", "touch.js"),
                                     encoding="utf-8").read()
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|x-html", html)
@@ -261,10 +260,10 @@ def test_tira_page(env):
     assert "Modo adulto" in html and 'data-theme="noche"' in html
     assert 'href="/touch/admin"' in html
     assert "touch/admin_tira.js" in html and 'x-data="adminTira()"' in html
-    for text in ("Tamaño y posición", "Alineado con las teclas", "Retroiluminación", "Avanzado",
+    for text in ("Tamaño y posición", "Alineado con las teclas", "Avanzado",
                  "Cantidad de luces", "Luces por metro", "Desplazamiento", "Sentido de la tira",
                  "Corrección de color (gamma)", "Notas que se saltan", "Pin de datos", "Limpiar la tira",
-                 "Luces de los lados", "Apagar al estar quieto", "Consumo estimado",
+                 "Consumo estimado",
                  "Alineado automático", "No hay tecla", "Deshacer", "Guardar", "Cancelar"):
         assert text in html, text
     assert "Corrige los colores para que los tonos suaves no se vean demasiado fuertes" in html
@@ -315,14 +314,15 @@ def test_lights_more_page(env):
     html = _html(client, "/touch/admin/luces/mas")
     assert re.search(r'<h1 class="hello">\s*Luces avanzadas', html)
     assert "Modo adulto" in html and 'data-theme="noche"' in html
-    assert 'href="/touch/admin"' in html
+    assert 'href="/touch/admin/luces"' in html
     assert "touch/admin_luces_mas.js" in html and 'x-data="adminLucesMas()"' in html
-    for text in ("Color", "Al pulsar", "Animaciones", "Presets", "Cómo se colorean las luces",
+    for text in ("Color", "Al pulsar", "Fondo y lados", "Sin tocar", "Presets", "Luz de fondo",
+                 "Apagar al estar quieto", "Luces de los lados", "Cómo se colorean las luces",
                  "Color de las teclas", "Colores y zonas", "Añadir color", "Cambiar de color en cada nota",
                  "Colores del arcoíris", "Colores por fuerza", "Color al tocar despacio", "Color al tocar deprisa",
                  "Notas para ir", "Color del principio", "Color del final", "Escala", "Mayor", "Menor",
                  "Qué hace la luz al pulsar", "Velocidad del pulso", "Rapidez del parpadeo",
-                 "Velocidad de las animaciones", "Animación cuando nadie toca", "Qué animación sale",
+                 "Velocidad de esta animación", "Animación cuando nadie toca", "Qué animación sale",
                  "Horario de la animación", "Añadir horario", "Salvapantallas tras", "Apagar la pantalla tras",
                  "Cargar", "Guardar encima", "Guardar como", "Renombrar", "Borrar", "web antigua"):
         assert text in html, text
@@ -421,7 +421,7 @@ def test_system_extra_script_has_no_inner_html_and_uses_the_real_endpoints():
         js = f.read()
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|x-html", js)
     for needle in ("/api/get_homepage_data", "/api/get_logs?last_logs=", "/api/get_timezones",
-                   '"timezone"', '"screen_on"', '"display_type"', '"reset_to_default"', 'location.href = "/"'):
+                   '"timezone"', '"screen_on"', '"display_type"', '"reset_to_default"', 'location.href = "/?antigua"'):
         assert needle in js, needle
     # the status refresh only runs while the tab is showing
     assert "visibilityState" in js
