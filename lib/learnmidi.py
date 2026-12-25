@@ -11,6 +11,7 @@ import os
 
 from lib import song_volume
 from lib.functions import clamp, fastColorWipe, find_between, get_note_position
+from lib.next_notes import NextNotes
 from lib.rpi_drivers import Color
 from lib.song_position import nonmeta_before
 
@@ -120,6 +121,7 @@ class LearnMIDI:
         self.seek_done = 0     # last request obeyed
         self.play_idx = None   # non-meta messages of the song behind the playing position
         self.from_idx = 0      # play_idx where this pass began
+        self.next_notes = NextNotes(self)   # the notes that come, dimmer
         self.score_manager = ScoreManager()
         self.right_hand_timing = []
         self.left_hand_timing = []
@@ -180,7 +182,10 @@ class LearnMIDI:
             left = until - time.monotonic()
             if left <= 0:
                 return
-            time.sleep(min(left, 0.05))
+            if left > 0.012:                 # drawing takes a few ms: never delay a note
+                self.next_notes.step()
+                left = max(0.0, until - time.monotonic())
+            time.sleep(min(left, 0.03))
 
     def _play(self, msg):
         """Send a message of the song to the piano, at the chosen volume."""
@@ -375,56 +380,6 @@ class LearnMIDI:
             self.loading = 5  # 5 = Error!
             self.is_loaded_midi.clear()
 
-    # predict future notes in MIDI messages
-    def predict_future_notes(self, starting_note, ending_note, notes_to_press):
-
-        if self.show_future_notes != 1:
-            return
-
-        predicted_future_notes = []
-        current_note = starting_note
-        for msg in self.song_tracks[starting_note:ending_note]:
-            # Get time delay
-            tDelay = mido.tick2second(msg.time, self.ticks_per_beat, self.song_tempo * 100 / self.set_tempo)
-
-            if not msg.is_meta and tDelay > 0 and (
-                    msg.type == 'note_on' or msg.type == 'note_off') and predicted_future_notes and self.practice == 0:
-                self.light_up_predicted_future_notes(predicted_future_notes)
-                return
-
-            if msg.type == 'note_on' and msg.velocity > 0:
-                # make sure msg.note is not in notes_to_press list
-                if msg.note not in notes_to_press:
-                    predicted_future_notes.append(msg)
-
-            current_note += 1
-
-    def light_up_predicted_future_notes(self, notes):
-        dim = 10
-        for msg in notes:
-            # Light-up LEDs with the notes to press
-            if not msg.is_meta:
-                # Calculate note position on the strip and display
-                if msg.type == 'note_on' or msg.type == 'note_off':
-                    note_position = get_note_position(msg.note, self.ledstrip, self.ledsettings)
-
-                    brightness = 0.5
-                    brightness /= dim
-                    red, green, blue = [0, 0, 0]
-                    if msg.channel == 1:
-                        # red = int(self.hand_colorList[self.hand_colorR][0] * brightness)
-                        # green = int(self.hand_colorList[self.hand_colorR][1] * brightness)
-                        # blue = int(self.hand_colorList[self.hand_colorR][2] * brightness)
-                        red, green, blue = [int(c * brightness) for c in self.hand_colorList[self.hand_colorR]]
-                    if msg.channel == 2:
-                        # red = int(self.hand_colorList[self.hand_colorL][0] * brightness)
-                        # green = int(self.hand_colorList[self.hand_colorL][1] * brightness)
-                        # blue = int(self.hand_colorList[self.hand_colorL][2] * brightness)
-                        red, green, blue = [int(c * brightness) for c in self.hand_colorList[self.hand_colorL]]
-
-                    self.ledstrip.strip.setPixelColor(note_position, Color(red, green, blue))
-                    self.ledstrip.strip.show()
-
     def handle_wrong_notes(self, wrong_notes, hand_hint_notesL, hand_hint_notesR):
 
         if self.show_wrong_notes != 1:
@@ -443,6 +398,7 @@ class LearnMIDI:
             note_position = get_note_position(note, self.ledstrip, self.ledsettings)
             if velocity > 0:
                 self.ledstrip.strip.setPixelColor(note_position, Color(255, 0, 0))
+                self.next_notes.mistake(note_position, True)
                 self.mistakes_count += 1
                 if self.is_led_activeL == 0:
                     for expected_note in hand_hint_notesL:
@@ -468,6 +424,7 @@ class LearnMIDI:
                 }))
             else:
                 self.ledstrip.strip.setPixelColor(note_position, Color(0, 0, 0))
+                self.next_notes.mistake(note_position, False)
 
         if self.mistakes_count > self.number_of_mistakes > 0:
             self.mistakes_count = 0
@@ -543,6 +500,7 @@ class LearnMIDI:
             }))
             try:
                 fastColorWipe(self.ledstrip.strip, True, self.ledsettings)
+                self.next_notes.reset()
                 time_prev = time.time()
                 notes_to_press = []
 
@@ -577,6 +535,8 @@ class LearnMIDI:
                     if place is not None and absolute_idx == start_idx:
                         tDelay = place[2] * 100 / self.set_tempo
 
+                    self.next_notes.place = (absolute_idx, end_idx)
+
                     # Check notes to press
                     if not msg.is_meta:
                         try:
@@ -591,7 +551,6 @@ class LearnMIDI:
                                 msg.type == 'note_on' or msg.type == 'note_off') and notes_to_press and self.practice == 0:
                             notes_pressed = []
                             wrong_notes = []
-                            self.predict_future_notes(absolute_idx, end_idx, notes_to_press)
 
                             # Store timing information for next note
                             self.next_note_time = time.time() + tDelay
@@ -689,9 +648,8 @@ class LearnMIDI:
                                 self.handle_wrong_notes(wrong_notes, hand_hint_notesL, hand_hint_notesR)
                                 wrong_notes.clear()
 
-                                # light up predicted future notes again in case the future note was pressed
-                                # and color was overwritten
-                                self.predict_future_notes(absolute_idx, end_idx, notes_to_press)
+                                self.next_notes.step()
+                                time.sleep(0.003)
                             
                             hand_hint_notesL = []
                             hand_hint_notesR = []
@@ -702,8 +660,11 @@ class LearnMIDI:
                                 self.pending_software_notes.clear()
 
                             # Turn off the pressed LEDs
-                            fastColorWipe(self.ledstrip.strip, True,
+                            fastColorWipe(self.ledstrip.strip, False,
                                           self.ledsettings)  # ideally clear only pressed notes!
+                            self.next_notes.wiped()
+                            self.next_notes.step()   # the coming notes stay lit, without a blink
+                            self.ledstrip.strip.show()
                             notes_to_press.clear()
 
                     # Realize time delay, consider also the time lost during computation
@@ -722,7 +683,7 @@ class LearnMIDI:
                             if msg.velocity == 0:
                                 brightness = 0
                             else:
-                                brightness = 0.5
+                                brightness = 1      # the notes to play now: the strip's own limit applies
 
                             red, green, blue = [0, 0, 0]
                             if msg.channel == 1:
@@ -746,6 +707,7 @@ class LearnMIDI:
                                         except ValueError:
                                             pass  # do nothing
                             self.ledstrip.strip.setPixelColor(note_position, Color(red, green, blue))
+                            self.next_notes.current(note_position, brightness > 0)
                             self.ledstrip.strip.show()
                         # Save notes to press
                         if msg.type == 'note_on' and msg.velocity > 0 and (

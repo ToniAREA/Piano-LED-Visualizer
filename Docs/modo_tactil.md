@@ -300,7 +300,8 @@ opciones y después se toca.
   - **Bucle** repite sin parar el tramo, o la canción entera si no hay tramo.
 - **Ayudas**:
   - **Notas falladas**: si pulsas una tecla equivocada, se enciende en rojo.
-  - **Notas siguientes**: las luces enseñan también las notas que vienen.
+  - **Notas siguientes**: las notas que vienen aparecen poco a poco, en la pantalla y en la tira, con el
+    color de su mano pero más suaves. Las de ahora se ven a plena luz.
   - **Nombres de notas**: Do, Re, Mi… escritos dentro de cada nota de la partitura.
 - **▶ EMPEZAR** arranca la canción.
 
