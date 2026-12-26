@@ -348,9 +348,12 @@
           var mine = res.ok && (res.data.songs || []).filter(function (x) { return x.file === config.song; })[0];
           best = mine && mine.best ? Number(mine.best) || 0 : 0;
         });
-        // After Alpine has shown the section, so the places have their size.
-        requestAnimationFrame(function () {
+        // Once Alpine has shown the section, which can take more than a frame on the piano:
+        // the size of the score comes from the place it has.
+        var frames = 0;
+        requestAnimationFrame(function shown() {
           if (self.phase !== "playing") return;
+          if (!self.$refs.staffView.clientHeight && frames++ < 120) { requestAnimationFrame(shown); return; }
           if (!live) {
             self.staffError = !song;
             live = createLive(self.liveRefs(), song || { notes: [], bars: [], duration: 0 },
@@ -367,7 +370,7 @@
       liveRefs: function () {
         var r = this.$refs;
         return { clefs: r.clefs, staffView: r.staffView, fx: r.fx, keys: r.keys,
-          progress: r.progress, band: r.band, score: r.liveScore, combo: r.combo };
+          progress: r.progress, line: r.line, band: r.band, score: r.liveScore, combo: r.combo };
       },
 
       pollPlaying: function () {

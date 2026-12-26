@@ -1436,11 +1436,14 @@ body.sample-sheet { overflow-y: auto; }
   position: relative;
   z-index: 2;
   flex: none;
-  width: 96px;
+  width: 64px;
   background: var(--bg);
   box-shadow: 6px 0 10px -6px rgba(0, 0, 0, 0.45);
 }
 .staff-clefs-svg { display: block; overflow: visible; }
+.staff-time { position: absolute; left: 0; right: 0; transform: translateY(-50%); text-align: center; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.staff-time b, .staff-time small { display: block; font-size: 17px; font-weight: 700; }
+.staff-time small { color: var(--text-muted); font-size: 14px; }
 .staff-view { position: relative; flex: 1; min-width: 0; overflow: hidden; contain: strict; }
 .is-playing .staff-view, .is-review .staff-view { touch-action: none; cursor: grab; }
 /* Static decoration around the reading line (painted once, never animated). */
@@ -1449,7 +1452,7 @@ body.sample-sheet { overflow-y: auto; }
   z-index: 0;
   top: 0;
   bottom: 0;
-  left: 76px;
+  left: 36px;
   width: 60px;
   background: linear-gradient(to right, transparent, var(--accent) 50%, transparent);
   opacity: 0.13;
@@ -1459,7 +1462,7 @@ body.sample-sheet { overflow-y: auto; }
   z-index: 1;
   top: 0;
   bottom: 0;
-  left: 104px;
+  left: 64px;
   width: 4px;
   border-radius: 2px;
   background: var(--accent);
@@ -1471,7 +1474,7 @@ body.sample-sheet { overflow-y: auto; }
   top: 0;
   bottom: 0;
   left: 0;
-  width: 48px;
+  width: 28px;
   background: linear-gradient(to right, var(--bg), transparent);
   pointer-events: none;
 }
@@ -1501,8 +1504,9 @@ body.sample-sheet { overflow-y: auto; }
   height: clamp(92px, 19vh, 170px);
   overflow: hidden;
   background: var(--bg-2);
-  border-top: 3px solid var(--accent);
 }
+.prac-line { flex: none; height: 5px; background: var(--surface-2); }
+.prac-line i { display: block; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left center; }
 .pk { position: absolute; top: 0; box-sizing: border-box; }
 .pk-white {
   bottom: 0;

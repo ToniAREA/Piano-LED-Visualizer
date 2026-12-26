@@ -238,3 +238,26 @@ test("fitStaff: big when the notes stay near the staves, smaller for ledger line
   assert.ok(easy.sp >= 20 && easy.sp > high.sp, JSON.stringify([easy, high]));
   assert.ok(P.fitStaff(S, song([60, 62, 64, 65], 0.1), 384).pps > easy.pps);
 });
+
+test("the score is not drawn until its place has a size", async () => {
+  const T = fakeTouch([["/touch/api/practice/state", IDLE]]);
+  install(T);
+  const frames = [];
+  globalThis.requestAnimationFrame = (f) => frames.push(f);
+  const page = P.practicePage(CONFIG), log = [];
+  page.useLive({ prepare: () => log.push("prepare"), begin: () => log.push("begin"), update() {}, halt() {} });
+  page.$refs = { staffView: { clientHeight: 0 } };
+  page.startPlaying({});
+  frames.shift()(); frames.shift()();
+  assert.deepEqual(log, []);              // still hidden: it would come out tiny and cut
+  page.$refs.staffView.clientHeight = 388;
+  frames.shift()();
+  assert.deepEqual(log, ["prepare", "begin"]);
+  page.phase = "setup";
+  await settle();
+});
+
+test("clock: m:ss", () => {
+  const live = require("../../webinterface/static/touch/practice_live.js");
+  assert.deepEqual([0, 9.99, 60, 605].map(live.clock), ["0:00", "0:09", "1:00", "10:05"]);
+});

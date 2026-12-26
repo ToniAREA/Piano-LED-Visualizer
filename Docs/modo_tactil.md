@@ -354,6 +354,8 @@ gesto mueve la lista: hazlo en la parte de arriba. Solo funciona en la pantalla 
   de lectura**. Las notas tienen el color de su mano, igual que las luces; las que aciertas se
   ponen en verde y las que fallas en rojo.
 - **Mini-teclado** debajo, para ver qué teclas hay que pulsar.
+- **Cuánto queda**: la línea fina entre la partitura y el teclado se va llenando, y entre las dos claves
+  salen el minuto por el que vas y lo que dura la canción.
 - **Botones** (salen al tocar la pantalla una vez): **■ Parar**, **←** (para y vuelve a los ajustes de la canción),
   velocidad (− y +), progreso, puntos y **combo** (aciertos seguidos).
 - Si la partitura no se puede dibujar, la pantalla avisa y puedes seguir con las luces del piano.

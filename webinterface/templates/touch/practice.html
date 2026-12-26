@@ -113,6 +113,8 @@
       <p class="staff-msg" x-show="staffError" style="display:none">No se puede dibujar la partitura, pero el piano te guía con las luces.</p>
       <p class="staff-msg review-hint" x-show="phase === 'review'" style="display:none">Arrastra la partitura: las ✕ son tus fallos.</p>
     </div>
+    {# Always in sight: how much of the song has gone. #}
+    <div class="prac-line" aria-hidden="true"><i x-ref="line"></i></div>
     <div class="prac-keys" x-ref="keys" @click="tapScreen()" aria-hidden="true"></div>
     {# Over the keyboard, so the score never moves: a tap shows them, 2 s without touching hide them. #}
     <div class="prac-controls" :class="{ on: controls || phase !== 'playing' }"

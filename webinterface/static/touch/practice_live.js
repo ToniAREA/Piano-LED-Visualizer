@@ -184,6 +184,12 @@
     return scoreDelta / hits / mult;
   }
 
+  /** Seconds as m:ss. */
+  function clock(sec) {
+    var s = Math.max(0, Math.floor(sec + 1e-6));
+    return Math.floor(s / 60) + ":" + ("0" + s % 60).slice(-2);
+  }
+
   // ------------------------------------------------------------- live view (DOM)
   // Everything here runs outside Alpine: closure state, direct DOM writes, and per
   // frame only the strip's transform and the effects canvas.
@@ -321,17 +327,18 @@
   }
 
   /** The live staff, keyboard and effects of one song. refs: clefs, staffView, fx, keys,
-      progress, score, combo. opts: noteNames, handColors {R, L}. */
+      progress, line, score, combo. opts: noteNames, handColors {R, L}. */
   function createLive(refs, song, opts) {
     var S = window.PLVStaff;
     var notes = song.notes.slice().sort(function (a, b) { return a.i - b.i; });
     var L = null, strip = null, noteEls = null, items = new Map();
-    var lineX = 104, built = "";
+    var lineX = 64, built = "";
     var displayed = 0, lastShift = null, anchor = null, cap = 0, rafId = 0, lastFrame = 0;
     var practice = 0, hands = 0, future = false, startIdx = 0, endIdx = 0;
     var staleIdx = -1, beganAt = 0, synced = false;
     var cursor = null, donePtr = 0, classed = [], nextEls = [];
-    var lastScore = 0, lastCombo = 0, mistakesSeen = 0, markers = [];
+    var lastScore = 0, lastCombo = 0, mistakesSeen = 0, markers = [], misses = [];
+    var timeEl = null, shownTime = "";
     var keyEls = new Map(), litKeys = [], lastProgress = -1, shownCombo = -1;
     var debug = !!opts.debug, frames = { n: 0, sum: 0, worst: 0, list: [] };
     var dragging = null, reviewing = false;
@@ -357,7 +364,7 @@
       if (!fx) fx = createFx(refs.fx, theme);
       fx.resize();
       var readline = refs.staffView.querySelector(".staff-readline");
-      lineX = readline ? readline.offsetLeft + readline.offsetWidth / 2 : 104;
+      lineX = readline ? readline.offsetLeft + readline.offsetWidth / 2 : 64;
       if (key === built) return;
       built = key;
       var fit = fitStaff(S, song, h);
@@ -376,15 +383,57 @@
       classed = [];
       nextEls = [];
       drawnFlags = "";
-      var svg = S.buildClefs(refs.clefs, L, 96);
+      var svg = S.buildClefs(refs.clefs, L, 0);
       svg.style.marginTop = top + "px";
-      refs.clefs.style.width = Math.max(96, svg.getAttribute("width")) + "px";
+      refs.clefs.style.width = svg.getAttribute("width") + "px";
+      showTimeBetweenClefs(top + 12.4 * fit.sp);
       var lo = Infinity, hi = -Infinity;
       notes.forEach(function (n) { lo = Math.min(lo, n.n); hi = Math.max(hi, n.n); });
       if (lo === Infinity) { lo = 48; hi = 72; }
       keyEls = buildKeys(refs.keys, keyboardRange(refs.keys.clientWidth, lo, hi));
       litKeys = [];
       lastShift = null;
+    }
+
+    /** Where the song is and how long it lasts, in the clef panel between both staves: no note
+        passes there. */
+    function showTimeBetweenClefs(y) {
+      timeEl = document.createElement("div");
+      timeEl.className = "staff-time";
+      timeEl.style.top = Math.round(y) + "px";
+      ["b", "small"].forEach(function (tag) { timeEl.appendChild(document.createElement(tag)); });
+      timeEl.lastChild.textContent = clock(Math.round(songEnd));
+      refs.clefs.appendChild(timeEl);
+      shownTime = "";
+      showTime();
+    }
+
+    function showTime() {
+      var text = clock(Math.min(displayed, songEnd));
+      if (text === shownTime || !timeEl) return;
+      shownTime = text;
+      timeEl.firstChild.textContent = text;
+    }
+
+    /** The place got another size (it was not laid out yet, or the screen was turned): draw the
+        score again for it and put back what was marked. */
+    function refit() {
+      if (!built || !refs.staffView.clientHeight) return;
+      var was = built, missed = misses.slice(), cur = cursor;
+      prepare(opts.noteNames);
+      if (built === was) return;
+      clearMarks();
+      cursor = null;
+      if (cur) setCursor(cur);
+      else if (anchor && rafId) lightKeys(nextGroup(notes, anchor.idx, hands));
+      missed.forEach(addMarker);
+      drawSection();
+      place(displayed);
+    }
+    if (window.ResizeObserver) {
+      var watch = new window.ResizeObserver(refit);
+      watch.observe(refs.staffView);
+      watch.observe(refs.keys);
     }
 
     function headY(i) { var it = items.get(i); return it ? it.y + (parseFloat(strip.style.top) || 0) : 0; }
@@ -431,6 +480,7 @@
       while (donePtr < notes.length && notes[donePtr].i < fromIdx) donePtr++;   // not in the section
       markers.forEach(function (m) { if (m.parentNode) m.parentNode.removeChild(m); });
       markers = [];
+      misses = [];
     }
 
     function markDone(done) {
@@ -476,6 +526,7 @@
       m.style.top = (L.height / 2) + "px";
       strip.appendChild(m);
       markers.push(m);
+      misses.push(t);
     }
 
     function setCursor(cur) {
@@ -570,10 +621,11 @@
     function setSection(from, to) { startIdx = from || 0; endIdx = to || 0; drawSection(); }
 
     function showProgress() {
+      showTime();
       var p = Math.max(0, Math.min(1, displayed / songEnd));
       if (Math.abs(p - lastProgress) < 0.001) return;
       lastProgress = p;
-      refs.progress.style.transform = "scaleX(" + p.toFixed(3) + ")";
+      refs.progress.style.transform = refs.line.style.transform = "scaleX(" + p.toFixed(3) + ")";
     }
 
     return {
@@ -601,7 +653,7 @@
         refs.score.textContent = "0";
         refs.combo.textContent = "";
         refs.combo.classList.remove("on", "pop");
-        refs.progress.style.transform = "scaleX(0)";
+        refs.progress.style.transform = refs.line.style.transform = "scaleX(0)";
         fx.clear();
         frames = { n: 0, sum: 0, worst: 0, list: [] };   // only filled with ?debug=1
         var first = nextGroup(notes, startIdx, practice === 0 ? hands : 0)[0] || { i: startIdx, t: 0 };
@@ -732,6 +784,7 @@
     createLive: createLive,
     forHand: forHand,
     fitStaff: fitStaff,
+    clock: clock,
     mistakesTotal: mistakesTotal,
     formatScore: formatScore,
   };

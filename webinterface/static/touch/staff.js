@@ -345,27 +345,29 @@ var PLVStaff = (function () {
 
   /** Both clefs and the key signature, from x = 0: {clef, dots, accThin, accThick, width}. */
   function clefAndKey(sp, keySig) {
-    var clef = pathAt(GLYPH.treble, 0.5 * sp, yOf("treble", 2, sp), sp) + " " +
-      pathAt(GLYPH.bass, 0.5 * sp, yOf("bass", 6, sp), sp);
-    var dots = circleAt(0.5 * sp + GLYPH.trebleDot[0] * sp, yOf("treble", 2, sp) + GLYPH.trebleDot[1] * sp,
+    // Close together: what they take is lost for the notes to come.
+    var LEFT = 0.25 * sp, KEY = 3.85 * sp, STEP = 0.8 * sp;
+    var clef = pathAt(GLYPH.treble, LEFT, yOf("treble", 2, sp), sp) + " " +
+      pathAt(GLYPH.bass, LEFT, yOf("bass", 6, sp), sp);
+    var dots = circleAt(LEFT + GLYPH.trebleDot[0] * sp, yOf("treble", 2, sp) + GLYPH.trebleDot[1] * sp,
       GLYPH.trebleDot[2] * sp);
     GLYPH.bassDots.forEach(function (d) {
-      dots += circleAt(0.5 * sp + d[0] * sp, yOf("bass", 6, sp) + d[1] * sp, d[2] * sp);
+      dots += circleAt(LEFT + d[0] * sp, yOf("bass", 6, sp) + d[1] * sp, d[2] * sp);
     });
     var out = { clef: clef, dots: dots, accThin: "", accThick: "" };
     var nSharps = SHARP_KEYS[keySig] || 0, nFlats = FLAT_KEYS[keySig] || 0;
     ["treble", "bass"].forEach(function (c) {
       var off = c === "bass" ? -2 : 0;
       for (var k = 0; k < nSharps; k++) {
-        var a = accidentalD("#", 4.5 * sp + k * 0.95 * sp, yOf(c, SHARP_STEPS[k] + off, sp), sp);
+        var a = accidentalD("#", KEY + k * STEP, yOf(c, SHARP_STEPS[k] + off, sp), sp);
         out.accThin += a.thin; out.accThick += a.thick;
       }
       for (var k2 = 0; k2 < nFlats; k2++) {
-        var a2 = accidentalD("b", 4.5 * sp + k2 * 0.95 * sp, yOf(c, FLAT_STEPS[k2] + off, sp), sp);
+        var a2 = accidentalD("b", KEY + k2 * STEP, yOf(c, FLAT_STEPS[k2] + off, sp), sp);
         out.accThin += a2.thin; out.accThick += a2.thick;
       }
     });
-    out.width = Math.ceil(4.5 * sp + Math.max(nSharps, nFlats) * 0.95 * sp + (nSharps || nFlats ? 0.6 * sp : 0));
+    out.width = Math.ceil(nSharps || nFlats ? KEY + Math.max(nSharps, nFlats) * STEP : 3.3 * sp);
     return out;
   }
 
