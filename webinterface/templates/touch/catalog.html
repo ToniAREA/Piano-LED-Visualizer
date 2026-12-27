@@ -43,6 +43,7 @@
       <button type="button" class="chip" :class="{ on: hands }" @click="openSheet('hands')">
         <span class="chip-text" x-text="hands ? handsLabel(hands) : 'Manos'">Manos</span>{{ icons.chevron_down() }}
       </button>
+      <button type="button" class="chip chip-icon" x-show="tab !== 'course'" :class="{ on: sort !== 'level' }" @click="openSheet('sort')" aria-label="Orden de las canciones">{{ icons.sort() }}</button>
     </div>
   </nav>
 
@@ -107,6 +108,11 @@
         <button type="button" class="btn opt" :class="{ on: hands === 2 }" @click="pick('hands', 2)">
           <span class="hands-icon two">{{ icons.hand() }}{{ icons.hand() }}</span>Dos manos
         </button>
+      </div>
+      <div class="filter-options" x-show="sheet === 'sort'">
+        <template x-for="o in sorts" :key="o.id">
+          <button type="button" class="btn opt" :class="{ on: sort === o.id }" @click="pickSort(o.id)" x-text="o.name"></button>
+        </template>
       </div>
     </div>
   </div>

@@ -513,6 +513,12 @@ h1, h2, h3, p { margin: 0; }
 .chip:active { transform: translateY(1px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.22), inset 0 0 0 2px var(--surface-2); }
 .chip .chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip svg { flex: none; width: 18px; height: 18px; }
+.chip.chip-icon { flex: none; justify-content: center; padding: 0; }
+.chip.chip-icon svg { width: 26px; height: 26px; }
+/* a chosen filter needs its room for the value, not for the arrow */
+.cat-bar .chip.on:not(.chip-icon) { flex: none; padding: 0 12px; justify-content: center; }
+.cat-bar .chip.on:not(.chip-icon) svg { display: none; }
+.cat-bar .tab { padding: 0 12px; white-space: nowrap; }
 
 /* Finger scrolling, no paging. Cards stay cheap to paint: no blur, no animated
    shadows, no filters (up to ~300 cards on a Pi 4). */

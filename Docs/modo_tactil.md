@@ -19,7 +19,8 @@ http://<ip-de-la-pi>/touch
   «Ajustes» piden el PIN.
 - **Canciones de <nombre>** (sin PIN): pestañas «Mis favoritas», «Todas» y «Curso» (solo
   si hay lecciones), filtros de género, nivel y manos, y «Buscar…» con el teclado de la
-  pantalla. ♡/♥ marca una favorita; tocar la tarjeta abre la canción. El avatar de la
+  pantalla. El botón de las rayas con la flecha cambia el orden: por nivel, de la A a la Z o
+  las últimas añadidas primero (se recuerda para cada usuario; el Curso sigue su propio orden). ♡/♥ marca una favorita; tocar la tarjeta abre la canción. El avatar de la
   cabecera abre «Mi perfil».
 - **Mi perfil** (sin PIN): 6 temas (Noche, Océano, Bosque, Atardecer, Violeta y Clásico)
   y 20 avatares (instrumentos y símbolos). Cada usuario cambia solo los suyos.

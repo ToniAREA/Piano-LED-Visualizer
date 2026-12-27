@@ -889,6 +889,14 @@ def touch_bench_page():
                                 "stateUrl": url_for("touch_practice_state")})
 
 
+def _added(root, name):
+    """When a song came to the library, in seconds: the date of its file (editing its data keeps it)."""
+    try:
+        return int(os.path.getmtime(os.path.join(root, name)))
+    except OSError:
+        return 0
+
+
 @webinterface.route("/touch/api/songs", methods=["GET"])
 def touch_songs():
     """The catalog for the current profile, with its favorites, best scores and course
@@ -901,10 +909,11 @@ def touch_songs():
     favorites = set(pm.get_favorites(pid))
     best = pm.get_highscores(pid)
     lessons = pm.get_lessons(pid)
-    songs = [dict(song, favorite=song["file"] in favorites,
+    root = _songs_root()
+    songs = [dict(song, favorite=song["file"] in favorites, added=_added(root, song["file"]),
                   best=best.get(song["file"]) or None,  # 0 is the "never played" row
                   lesson_stars=lessons.get(song["file"]))
-             for song in load_catalog(_songs_root())]
+             for song in load_catalog(root)]
     # Passed = at least 2 stars (the route also stores 1-star rows, which do not count).
     pending = [s for s in songs if s["section"] == "curso" and (s["lesson_stars"] or 0) < 2]
     pending.sort(key=lambda s: (s["lesson"] is None, s["lesson"] or 0, s["file"]))

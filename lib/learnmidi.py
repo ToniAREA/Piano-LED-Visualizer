@@ -84,6 +84,9 @@ class LearnMIDI:
 
         # Store software's notes that need to be played when user presses their key
         self.pending_software_notes = []
+        self._sounding = set()   # (channel, note) the software holds on the piano
+        self._pedals = set()     # channels where the software holds the pedal down
+        self._channels = ()      # channels of the song's notes
         # Store the next note's timing information
         self.next_note_time = None
         self.next_note_delay = None
@@ -188,13 +191,39 @@ class LearnMIDI:
             time.sleep(min(left, 0.03))
 
     def _play(self, msg):
-        """Send a message of the song to the piano, at the chosen volume."""
+        """Send a message of the song to the piano, at the chosen volume.
+
+        Only notes and the pedal. In a file these come on any channel, often 0, which is the one
+        of the piano's own keys: a pedal, sound or effect sent there would change how they sound.
+        """
         tracks = self.song_tracks
         if self._level_for is not tracks:
             self._level, self._level_for = song_volume.level_of(tracks), tracks
-        msg = song_volume.at_volume(msg, self._level, self.song_volume)
-        if msg is not None:
-            self.midiports.playport.send(msg)
+            self._channels = sorted({m.channel for m in tracks if m.type == "note_on"})
+        if msg.type == "control_change" and msg.control == 64:
+            for channel in self._channels:
+                self._pedal(channel, msg.value)
+        elif msg.type in ("note_on", "note_off"):
+            key = (msg.channel, msg.note)
+            if msg.type == "note_on" and msg.velocity > 0:
+                self._sounding.add(key)
+            else:
+                self._sounding.discard(key)
+            self.midiports.playport.send(song_volume.at_volume(msg, self._level, self.song_volume))
+
+    def _pedal(self, channel, value):
+        if value:
+            self._pedals.add(channel)
+        else:
+            self._pedals.discard(channel)
+        self.midiports.playport.send(mido.Message("control_change", channel=channel, control=64, value=value))
+
+    def _drop_pending(self):
+        """Forget the software's notes that were waiting, but do release the ones that sound."""
+        for msg in self.pending_software_notes:
+            if msg.type != "note_on" or msg.velocity == 0:
+                self._play(msg)
+        self.pending_software_notes.clear()
 
     def set_song_volume(self, value):
         self.song_volume = song_volume.valid(value)
@@ -203,22 +232,14 @@ class LearnMIDI:
     def _end_cut(self):
         return int(self.end_point * len(self.song_tracks) / 100)
 
-    def _silence(self, cut):
-        """Release what the software was playing when it leaves the song at cut."""
-        sounding = {}
-        for msg in self.song_tracks[:cut]:
-            if msg.type in ("note_on", "note_off"):
-                if msg.type == "note_on" and msg.velocity > 0:
-                    sounding[(msg.channel, msg.note)] = True
-                else:
-                    sounding.pop((msg.channel, msg.note), None)
+    def _silence(self):
+        """Release every note and pedal the software holds on the piano."""
         self.pending_software_notes.clear()
-        for channel, note in sounding:
-            if self.practice == 2 or (self.hands and channel != self.hands):
-                self.midiports.playport.send(mido.Message("note_off", channel=channel, note=note, velocity=0))
-        if self.practice == 2 and cut < len(self.song_tracks):
-            for channel in (1, 2):
-                self.midiports.playport.send(mido.Message("control_change", channel=channel, control=64, value=0))
+        for channel, note in sorted(self._sounding):
+            self.midiports.playport.send(mido.Message("note_off", channel=channel, note=note, velocity=0))
+        self._sounding.clear()
+        for channel in sorted(self._pedals):
+            self._pedal(channel, 0)
 
     def restart_loop(self):
         self.awaiting_restart_loop = True
@@ -592,7 +613,7 @@ class LearnMIDI:
                                             if msg.channel == 2:
                                                 self.left_hand_mistakes.append(midi_time)
                                                 score_logger.debug("left hand mistakes: %s", self.left_hand_mistakes)
-                                            self.pending_software_notes.clear()
+                                            self._drop_pending()
                                         continue
                                     
                                     # check if note is in the list of notes to press
@@ -750,7 +771,7 @@ class LearnMIDI:
                         self.awaiting_restart_loop = False
                         break
 
-                self._silence(absolute_idx)
+                self._silence()
                 if self.seeks and self.is_started_midi:
                     continue
 

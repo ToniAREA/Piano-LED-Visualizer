@@ -59,3 +59,13 @@ test("lessonState: ✓ on passed lessons, «Siguiente» on next_lesson, nothing 
   assert.equal(C.lessonState(song({ file: "L3.mid", section: "curso", lesson_stars: 1 }), next), "");
   assert.equal(C.lessonState(song({ file: "L2.mid", section: "curso", lesson_stars: 1 }), next), "next");
 });
+
+test("sortSongs: by level as they come, by title, and the last added first", () => {
+  const songs = [song({ title: "Zeta", added: 10 }), song({ title: "Álamo", added: 10 }), song({ title: "Mar", added: 30 })];
+  const titles = (sort, tab) => C.sortSongs(songs, sort, tab || "all").map((s) => s.title);
+  assert.deepEqual(titles("level"), ["Zeta", "Álamo", "Mar"]);
+  assert.deepEqual(titles("title"), ["Álamo", "Mar", "Zeta"]);
+  assert.deepEqual(titles("added"), ["Mar", "Álamo", "Zeta"]);   // same day: by title
+  assert.deepEqual(titles("added", "course"), ["Zeta", "Álamo", "Mar"]);   // the lessons keep their order
+  assert.equal(songs[0].title, "Zeta");
+});

@@ -17,7 +17,9 @@
     "Actualidad y pop": "Pop",
     "Sin clasificar": "Otras"
   };
-  var SHEET_TITLES = { genre: "Género", level: "Nivel", hands: "Manos" };
+  var SHEET_TITLES = { genre: "Género", level: "Nivel", hands: "Manos", sort: "Orden" };
+  var SORTS = [{ id: "level", name: "Por nivel" }, { id: "title", name: "De la A a la Z" },
+    { id: "added", name: "Últimas añadidas" }];
   var STAR = "★";
 
   /** Lower-case text without accents, so "fur elise" finds "Für Elise". */
@@ -37,6 +39,15 @@
       if (view.level && s.level !== view.level) return false;
       if (view.hands && s.hands !== view.hands) return false;
       return !q || s._key.indexOf(q) >= 0;
+    });
+  }
+
+  /** Songs in the chosen order; "level" is the one they come in. The course keeps its lessons in order. */
+  function sortSongs(songs, sort, tab) {
+    if (tab === "course" || (sort !== "title" && sort !== "added")) return songs;
+    var compare = new Intl.Collator("es", { numeric: true, sensitivity: "base" }).compare;
+    return songs.slice().sort(function (a, b) {
+      return (sort === "added" ? (b.added || 0) - (a.added || 0) : 0) || compare(a.title, b.title);
     });
   }
 
@@ -64,6 +75,7 @@
 
   function catalogPage(config) {
     var storeKey = "touchCatalog:" + config.profileId;
+    var sortKey = "touchCatalogSort:" + config.profileId;   // kept for the next days too
     var T = window.Touch;
     // Non-reactive: written on every scroll event, so kept out of Alpine's data.
     var scrollTop = 0;
@@ -84,12 +96,15 @@
       level: null,
       hands: null,
       query: "",
-      sheet: null,          // genre | level | hands while a filter sheet is open
+      sort: "level",        // level | title | added
+      sorts: SORTS,
+      sheet: null,          // genre | level | hands | sort while a filter sheet is open
 
       listening: null,      // file of the song that sounds on the piano
 
       init: function () {
         var self = this;
+        try { this.sort = this.validSort(window.localStorage.getItem(sortKey)); } catch (e) { /* private mode */ }
         this.load();
         // Leaving the list, also into a song, ends it. keepalive: sent although the page goes.
         window.addEventListener("pagehide", function () {
@@ -130,7 +145,7 @@
         return { tab: this.tab, genre: this.genre, level: this.level, hands: this.hands, query: this.query };
       },
       refresh: function () {
-        this.visible = filterSongs(this.songs, this.view());
+        this.visible = sortSongs(filterSongs(this.songs, this.view()), this.sort, this.tab);
       },
 
       // ---- remembered view (back from the practice screen lands in the same place)
@@ -237,6 +252,13 @@
         this.sheet = null;
         this.changed();
       },
+      validSort: function (id) {
+        return SORTS.some(function (s) { return s.id === id; }) ? id : "level";
+      },
+      pickSort: function (id) {
+        try { window.localStorage.setItem(sortKey, id); } catch (e) { /* private mode */ }
+        this.pick("sort", id);
+      },
       clearFilters: function () {
         this.genre = this.level = this.hands = null;
         this.query = "";
@@ -270,7 +292,7 @@
     };
   }
 
-  var api = { catalogPage: catalogPage, filterSongs: filterSongs, emptyMessage: emptyMessage, fold: fold,
+  var api = { catalogPage: catalogPage, filterSongs: filterSongs, sortSongs: sortSongs, emptyMessage: emptyMessage, fold: fold,
     lessonState: lessonState };
   if (typeof window !== "undefined") window.catalogPage = catalogPage;
   if (typeof module !== "undefined") module.exports = api;
